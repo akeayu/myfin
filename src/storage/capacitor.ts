@@ -8,6 +8,8 @@ export interface EncryptionSecretProvider {
   getOrCreateSecret(database: string): Promise<string>;
   /** Reconcile interrupted key rotation before any encrypted database connection is opened. */
   prepareForDatabaseOpen?(database: string): Promise<void>;
+  /** Independently open and cipher-integrity-check the actual SQLCipher file with the Keystore key. */
+  verifyDatabaseKey(database: string, secret: string): Promise<boolean>;
 }
 
 export interface AsyncSqliteDatabase {
@@ -56,20 +58,23 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
     readonly?: boolean;
   }): Promise<CapacitorSqliteDatabase> {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(options.database)) throw new Error("Invalid MYFIN database name.");
+    if (options.encrypted && !options.encryptionSecretProvider) {
+      throw new Error("Every encrypted MYFIN database open requires the Android Keystore-backed key provider.");
+    }
     if (options.encrypted && options.encryptionSecretProvider?.prepareForDatabaseOpen) {
       await options.encryptionSecretProvider.prepareForDatabaseOpen(options.database);
     }
     const sqlite = new SQLiteConnection((await import("@capacitor-community/sqlite")).CapacitorSQLite);
     const consistent = (await sqlite.checkConnectionsConsistency()).result;
     const exists = (await sqlite.isConnection(options.database, options.readonly ?? false)).result;
+    let verifiedDatabaseSecret: string | null = null;
     if (options.encrypted) {
       if (!(await sqlite.isInConfigEncryption()).result) throw new Error("Capacitor SQLite encryption is disabled in capacitor.config.");
+      verifiedDatabaseSecret = await options.encryptionSecretProvider!.getOrCreateSecret(options.database);
+      if (verifiedDatabaseSecret.length < 32) throw new Error("The Android Keystore provider returned an insufficient secret.");
       const secretStored = (await sqlite.isSecretStored()).result;
       if (!secretStored) {
-        if (!options.encryptionSecretProvider) throw new Error("Encrypted MYFIN storage requires an Android Keystore-backed encryption secret provider.");
-        const secret = await options.encryptionSecretProvider.getOrCreateSecret(options.database);
-        if (secret.length < 32) throw new Error("The encryption secret provider returned an insufficient secret.");
-        await sqlite.setEncryptionSecret(secret);
+        await sqlite.setEncryptionSecret(verifiedDatabaseSecret);
         if (!(await sqlite.isSecretStored()).result) throw new Error("The SQLite plugin did not persist the provisioned encryption secret.");
       }
     }
@@ -77,9 +82,15 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
       ? await sqlite.retrieveConnection(options.database, options.readonly ?? false)
       : await sqlite.createConnection(options.database, options.encrypted, options.mode ?? (options.encrypted ? "secret" : "no-encryption"), options.version ?? 1, options.readonly ?? false);
     await connection.open();
-    if (options.encrypted && !(await sqlite.isDatabaseEncrypted(options.database)).result) {
-      await connection.close();
-      throw new Error("SQLCipher did not report the MYFIN database as encrypted.");
+    if (options.encrypted) {
+      if (!(await sqlite.isDatabaseEncrypted(options.database)).result) {
+        await connection.close();
+        throw new Error("SQLCipher did not report the MYFIN database as encrypted.");
+      }
+      if (!verifiedDatabaseSecret || !(await options.encryptionSecretProvider!.verifyDatabaseKey(options.database, verifiedDatabaseSecret))) {
+        await connection.close();
+        throw new Error("Android Keystore key did not independently open and integrity-check the MYFIN SQLCipher database.");
+      }
     }
     const adapter = new CapacitorSqliteDatabase(connection);
     await adapter.execute("PRAGMA foreign_keys = ON");
