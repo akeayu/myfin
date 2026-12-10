@@ -129,8 +129,8 @@ jobs:
           emulator -version
           echo "===== ADB DEVICES BEFORE SECOND EMULATOR ====="
           adb devices -l
-      - name: Test standalone WebView control on second emulator image/provider
-        timeout-minutes: 25
+      - name: Verify MYFIN SQLCipher, Keystore rotation, fresh-install recovery and encrypted sidecars
+        timeout-minutes: 35
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -144,4 +144,4 @@ jobs:
           disable-animations: true
           disable-linux-hardware-acceleration: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
-          script: bash scripts/verify-webview-control-only.sh
+          script: bash scripts/verify-android-smoke.sh
