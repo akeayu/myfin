@@ -27,7 +27,7 @@ describe("ledger reversal integrity",()=>{
 
 describe("Capacitor SQLite integer binding",()=>{
  it("preserves signed 64-bit values without converting them to JavaScript numbers",async()=>{
-  const run=vi.fn(async()=>({changes:{changes:1}}));
+  const run=vi.fn(async(_sql:string,_values:unknown[])=>({changes:{changes:1}}));
   const connection={run,execute:vi.fn(async()=>({changes:{changes:0}})),query:vi.fn(async()=>({values:[]})),beginTransaction:vi.fn(async()=>({})),commitTransaction:vi.fn(async()=>({})),rollbackTransaction:vi.fn(async()=>({})),close:vi.fn(async()=>({}))};
   const db=(await import("../src/storage/capacitor.js")).CapacitorSqliteDatabase.fromConnection(connection as never);
   await db.run("INSERT INTO amounts(value) VALUES(?)",[9223372036854775807n]);
