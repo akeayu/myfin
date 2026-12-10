@@ -174,4 +174,28 @@ describe("real SQLite ledger integrity", () => {
     ] }))).rejects.toThrow(/signed 64-bit/i);
     expect(count("journal_entries")).toBe(1);
   });
+
+  it("rolls back entry and all lines when SQLite fails after the inserts but before posting", async () => {
+    db.exec(`CREATE TRIGGER injected_posting_failure
+      BEFORE UPDATE OF status ON journal_entries
+      WHEN OLD.status = 'draft' AND NEW.status = 'posted'
+      BEGIN SELECT RAISE(ABORT, 'injected posting failure after inserts'); END;`);
+    await expect(post()).rejects.toThrow(/injected posting failure after inserts/i);
+    expect(count("journal_entries")).toBe(0);
+    expect(count("journal_lines")).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM journal_entries WHERE idempotency_key='once-1'")
+      .get()).toMatchObject({ n: 0 });
+  });
+
+  it("serializes concurrent identical posting requests into one posted journal and one duplicate", async () => {
+    const sameCommand = entry();
+    const results = await Promise.all([post(sameCommand), post(sameCommand)]);
+    expect(results.map(result => result.status).sort()).toEqual(["duplicate", "posted"]);
+    expect(results[0].entry.id).toBe("journal-1");
+    expect(results[1].entry.id).toBe("journal-1");
+    expect(count("journal_entries")).toBe(1);
+    expect(count("journal_lines")).toBe(2);
+    expect(db.prepare("SELECT status FROM journal_entries WHERE id='journal-1'")
+      .get()).toMatchObject({ status: "posted" });
+  });
 });
