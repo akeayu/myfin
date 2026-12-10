@@ -18,7 +18,10 @@ export interface AppliedMigration { readonly id: string; readonly checksum: stri
 
 function rows<T>(value: unknown): T[] { return value as T[]; }
 function row<T>(value: unknown): T | undefined { return value as T | undefined; }
-function changed(value: number | bigint): number { return Number(value); }
+function changedExactlyOne(value: number | bigint): boolean { return value === 1 || value === 1n; }
+const SQLITE_INT64_MIN = -(1n << 63n);
+const SQLITE_INT64_MAX = (1n << 63n) - 1n;
+function assertSqliteInt64(value: bigint, field: string): void { if (value < SQLITE_INT64_MIN || value > SQLITE_INT64_MAX) throw new Error(field + " exceeds SQLite signed 64-bit INTEGER range."); }
 function checksum(sql: string): string { return createHash("sha256").update(sql).digest("hex"); }
 
 /** Applies ordered, immutable migrations. A changed historical migration fails closed. */
@@ -53,7 +56,7 @@ export function applyMigrations(db: SqliteDatabase, migrations: readonly SqlMigr
 interface EntryRow {
   id: string; entity_id: string; idempotency_key: string; effective_date: string; recorded_at: string;
   calendar_system: "ETHIOPIAN" | "GREGORIAN"; calendar_algorithm_version: string; source_reference: string;
-  posted_at: string; content_hash: string;
+  posted_at: string; content_hash: string; reverses_entry_id: string | null;
 }
 interface LineRow { account_id: string; currency: string; debit_minor: number | bigint; credit_minor: number | bigint; memo: string | null; }
 
@@ -63,6 +66,7 @@ function mapPosted(db: SqliteDatabase, r: EntryRow): PostedJournalEntry {
     id: r.id, entityId: r.entity_id, idempotencyKey: r.idempotency_key, effectiveDate: r.effective_date,
     recordedAt: r.recorded_at, calendarSystem: r.calendar_system, calendarAlgorithmVersion: r.calendar_algorithm_version,
     sourceReference: r.source_reference,
+    ...(r.reverses_entry_id === null ? {} : { reversesEntryId: r.reverses_entry_id }),
     lines: Object.freeze(lines.map(l => Object.freeze({
       accountId: l.account_id, currency: l.currency as PostedJournalEntry["lines"][number]["currency"],
       debitMinor: BigInt(l.debit_minor), creditMinor: BigInt(l.credit_minor), ...(l.memo === null ? {} : { memo: l.memo })
@@ -88,7 +92,11 @@ export class SqliteLedgerRepository implements LedgerRepository {
     this.db.exec("BEGIN IMMEDIATE");
     const tx: LedgerTransaction = {
       findPostedByIdempotencyKey: async (entityId, key) => {
-        const found = row<EntryRow>(this.db.prepare("SELECT id, entity_id, idempotency_key, effective_date, recorded_at, calendar_system, calendar_algorithm_version, source_reference, posted_at, content_hash FROM journal_entries WHERE entity_id = ? AND idempotency_key = ? AND status = 'posted'").get(entityId, key));
+        const found = row<EntryRow>(this.db.prepare("SELECT id, entity_id, idempotency_key, effective_date, recorded_at, calendar_system, calendar_algorithm_version, source_reference, posted_at, content_hash, reverses_entry_id FROM journal_entries WHERE entity_id = ? AND idempotency_key = ? AND status = 'posted'").get(entityId, key));
+        return found ? mapPosted(this.db, found) : null;
+      },
+      findPostedById: async entryId => {
+        const found = row<EntryRow>(this.db.prepare("SELECT id, entity_id, idempotency_key, effective_date, recorded_at, calendar_system, calendar_algorithm_version, source_reference, posted_at, content_hash, reverses_entry_id FROM journal_entries WHERE id = ? AND status = 'posted'").get(entryId));
         return found ? mapPosted(this.db, found) : null;
       },
       assertAccountsBelongToEntity: async (entityId, accountLines) => {
@@ -98,12 +106,13 @@ export class SqliteLedgerRepository implements LedgerRepository {
         }
       },
       insertPostedEntry: async entry => {
-        this.db.prepare("INSERT INTO journal_entries(id, entity_id, idempotency_key, effective_date, recorded_at, calendar_system, calendar_algorithm_version, source_reference, status, posted_at, content_hash) VALUES(?,?,?,?,?,?,?,?, 'draft', NULL, NULL)")
-          .run(entry.id, entry.entityId, entry.idempotencyKey, entry.effectiveDate, entry.recordedAt, entry.calendarSystem, entry.calendarAlgorithmVersion, entry.sourceReference);
+        entry.lines.forEach(line => { assertSqliteInt64(line.debitMinor, "Debit amount"); assertSqliteInt64(line.creditMinor, "Credit amount"); });
+        this.db.prepare("INSERT INTO journal_entries(id, entity_id, idempotency_key, effective_date, recorded_at, calendar_system, calendar_algorithm_version, source_reference, reverses_entry_id, status, posted_at, content_hash) VALUES(?,?,?,?,?,?,?,?,?, 'draft', NULL, NULL)")
+          .run(entry.id, entry.entityId, entry.idempotencyKey, entry.effectiveDate, entry.recordedAt, entry.calendarSystem, entry.calendarAlgorithmVersion, entry.sourceReference, entry.reversesEntryId ?? null);
         const insert = this.db.prepare("INSERT INTO journal_lines(id, journal_entry_id, entity_id, account_id, currency, debit_minor, credit_minor, memo) VALUES(?,?,?,?,?,?,?,?)");
         entry.lines.forEach((line, index) => insert.run(entry.id + ":" + index, entry.id, entry.entityId, line.accountId, line.currency, line.debitMinor, line.creditMinor, line.memo ?? null));
         const result = this.db.prepare("UPDATE journal_entries SET status = 'posted', posted_at = ?, content_hash = ? WHERE id = ? AND status = 'draft'").run(entry.postedAt, entry.contentHash, entry.id);
-        if (changed(result.changes) !== 1) throw new Error("Journal posting did not update exactly one draft.");
+        if (!changedExactlyOne(result.changes)) throw new Error("Journal posting did not update exactly one draft.");
       }
     };
     try {
