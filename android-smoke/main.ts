@@ -112,6 +112,12 @@ async function run(): Promise<void> {
     if (!recoveredBackup.includes("MYFIN-ENCRYPTED-BACKUP") || recoveredBackup.includes("MYFIN_ANDROID_SMOKE_SENTINEL")) fail("Encrypted backup is missing or exposes plaintext.");
     await keyVault.writeSmokeBackupFile(recoveredBackup);
     await recoveredDb.close();
+    // Destructively remove the real AndroidKeyStore alias only after the
+    // encrypted database backup and recovery envelope are safely staged.
+    if (!(await keyVault.verifyKeystoreAliasLossFailsClosed(dbName))) {
+      fail("Actual Android Keystore alias loss did not fail closed.");
+    }
+    report("MYFIN_ANDROID_SMOKE:KEYSTORE_ALIAS_LOSS_FAIL_CLOSED alias-absent-wrapped-key-preserved");
     report("MYFIN_ANDROID_SMOKE:BACKUP_READY rotation-reconciled-encrypted-export");
     return;
   }

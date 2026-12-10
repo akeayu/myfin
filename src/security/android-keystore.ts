@@ -15,6 +15,7 @@ export interface RecoveryEnvelopeV1 {
 interface NativeKeyVault {
   getOrCreateDatabaseKey(options: { database: string }): Promise<{ secret: string }>;
   verifyMissingKeyFailsClosed(options: { database: string }): Promise<{ protected: boolean }>;
+  verifyKeystoreAliasLossFailsClosed(options: { database: string }): Promise<{ protected: boolean; aliasAbsent: boolean; wrappedKeyPreserved: boolean }>;
   getKeystoreDiagnostics(): Promise<{ insideSecureHardware: boolean; securityLevel: string; strongBoxBacked: boolean; androidApi: number; deviceModel: string }>;
   exportRecoveryEnvelope(options: { passphrase: string; database: string }): Promise<RecoveryEnvelopeV1>;
   restoreRecoveryEnvelope(options: RecoveryEnvelopeV1 & { passphrase: string; database: string }): Promise<void>;
@@ -78,6 +79,12 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     requireAndroid();
     const result = await nativeVault.verifyMissingKeyFailsClosed({ database });
     return result.protected === true;
+  }
+
+  async verifyKeystoreAliasLossFailsClosed(database: string): Promise<boolean> {
+    requireAndroid();
+    const result = await nativeVault.verifyKeystoreAliasLossFailsClosed({ database });
+    return result.protected === true && result.aliasAbsent === true && result.wrappedKeyPreserved === true;
   }
 
   async getKeystoreDiagnostics(): Promise<{ insideSecureHardware: boolean; securityLevel: string; strongBoxBacked: boolean; androidApi: number; deviceModel: string }> {

@@ -90,7 +90,9 @@ wait_for_marker() {
     # requested marker uses "TAG:MESSAGE". Normalize that separator before
     # matching so a real native lifecycle event cannot be missed.
     local logcat_marker="${marker/:/: }"
-    if grep -Fq "$logcat_marker" <<<"$log"; then set -x; return 0; fi
+    # Native logcat adds a separator after the tag, while the emitted message
+    # may itself begin with the same tag prefix. Accept either representation.
+    if grep -Fq "$marker" <<<"$log" || grep -Fq "$logcat_marker" <<<"$log"; then set -x; return 0; fi
     if grep -Fq "MYFIN_ANDROID_SMOKE: FAIL" <<<"$log"; then
       diagnostic_snapshot "application failure while waiting for $marker"
       set -x

@@ -145,6 +145,44 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void verifyKeystoreAliasLossFailsClosed(PluginCall call) {
+        try {
+            if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0)
+                throw new SecurityException("The Keystore-alias-loss destructive probe is debug-build only.");
+            String database = call.getString("database", "");
+            java.io.File file = databaseFile(database);
+            if (!file.isFile()) throw new IllegalStateException("The alias-loss probe requires an existing encrypted database file.");
+            String wrapped = prefs().getString(ACTIVE, null);
+            if (wrapped == null) throw new IllegalStateException("The alias-loss probe requires an active wrapped database key.");
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+            ks.load(null);
+            if (!ks.containsAlias(ALIAS)) throw new IllegalStateException("The alias-loss probe requires the original Android Keystore alias.");
+            ks.deleteEntry(ALIAS);
+            if (ks.containsAlias(ALIAS)) throw new IllegalStateException("Android Keystore alias deletion did not take effect.");
+            boolean refused = false;
+            try {
+                unwrap(Base64.decode(wrapped, Base64.NO_WRAP));
+            } catch (Exception expected) {
+                refused = expected.getMessage() != null &&
+                    expected.getMessage().contains("wrapping key is missing");
+            }
+            if (!refused) throw new IllegalStateException("MYFIN did not fail closed after actual Android Keystore alias loss.");
+            if (!wrapped.equals(prefs().getString(ACTIVE, null)))
+                throw new IllegalStateException("MYFIN modified the existing wrapped database key after alias loss.");
+            ks.load(null);
+            if (ks.containsAlias(ALIAS))
+                throw new IllegalStateException("MYFIN silently provisioned a replacement Android Keystore alias after alias loss.");
+            JSObject ret = new JSObject();
+            ret.put("protected", true);
+            ret.put("aliasAbsent", true);
+            ret.put("wrappedKeyPreserved", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("MYFIN actual Keystore-alias-loss fail-closed probe failed.", e);
+        }
+    }
+
+    @PluginMethod
     public void getKeystoreDiagnostics(PluginCall call) {
         try {
             SecretKey key = wrappingKey(false);
