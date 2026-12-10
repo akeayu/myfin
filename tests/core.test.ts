@@ -13,7 +13,7 @@ describe("offline and IROKA",()=>{it("creates pending commands",()=>expect(creat
 describe("ledger reversal integrity",()=>{
  const original:PostedJournalEntry={id:"posted-1",entityId:"personal",idempotencyKey:"orig",effectiveDate:"2026-11-12",recordedAt:"2026-11-12T10:00:00Z",calendarSystem:"ETHIOPIAN",calendarAlgorithmVersion:"ec-v1",sourceReference:"manual",lines:[{accountId:"cash",currency:"ETB" as never,debitMinor:10000n,creditMinor:0n},{accountId:"income",currency:"ETB" as never,debitMinor:0n,creditMinor:10000n}],status:"posted",postedAt:"2026-11-12T10:01:00Z",contentHash:"a".repeat(64)};
  const reversal:JournalEntryInput={id:"reversal-1",entityId:"personal",idempotencyKey:"reverse-once",effectiveDate:"2026-11-13",recordedAt:"2026-11-13T10:00:00Z",calendarSystem:"ETHIOPIAN",calendarAlgorithmVersion:"ec-v1",sourceReference:"reversal",reversesEntryId:"posted-1",lines:[{accountId:"cash",currency:"ETB" as never,debitMinor:0n,creditMinor:10000n},{accountId:"income",currency:"ETB" as never,debitMinor:10000n,creditMinor:0n}]};
- it("requires reversal linkage and exact account-level inversion",()=>{expect(()=>validateReversal({reversesEntryId:original.id,reversalEntry:reversal},original)).not.toThrow();expect(()=>validateReversal({reversesEntryId:original.id,reversalEntry:{...reversal,reversesEntryId:undefined}},original)).toThrow(/reference/i);expect(()=>validateReversal({reversesEntryId:original.id,reversalEntry:{...reversal,lines:[{...reversal.lines[0]!,accountId:"income"},{...reversal.lines[1]!,accountId:"cash"}]}},original)).toThrow(/account/i);});
+ it("requires reversal linkage and exact account-level inversion",()=>{expect(()=>validateReversal({reversesEntryId:original.id,reversalEntry:reversal},original)).not.toThrow();expect(()=>validateReversal({reversesEntryId:original.id,reversalEntry:(({reversesEntryId:_omit,...rest})=>rest)(reversal)},original)).toThrow(/reference/i);expect(()=>validateReversal({reversesEntryId:original.id,reversalEntry:{...reversal,lines:[{...reversal.lines[0]!,accountId:"income"},{...reversal.lines[1]!,accountId:"cash"}]}},original)).toThrow(/account/i);});
  it("rejects a reversal targeting another entity",()=>expect(()=>validateReversal({reversesEntryId:original.id,reversalEntry:{...reversal,entityId:"business"}},original)).toThrow(/entity/i));
  it("validates reversal against the original before repository insertion",async()=>{
   let inserted=0;
@@ -22,5 +22,16 @@ describe("ledger reversal integrity",()=>{
   const result=await postJournalEntry(reversal,repo,()=>"2026-11-13T10:02:00Z");
   expect(result.status).toBe("posted");expect(inserted).toBe(1);
   await expect(postJournalEntry({...reversal,reversesEntryId:"missing"},repo)).rejects.toThrow(/does not exist/i);
+ });
+});
+
+describe("Capacitor SQLite integer binding",()=>{
+ it("preserves signed 64-bit values without converting them to JavaScript numbers",async()=>{
+  const run=vi.fn(async()=>({changes:{changes:1}}));
+  const connection={run,execute:vi.fn(async()=>({changes:{changes:0}})),query:vi.fn(async()=>({values:[]})),beginTransaction:vi.fn(async()=>({})),commitTransaction:vi.fn(async()=>({})),rollbackTransaction:vi.fn(async()=>({})),close:vi.fn(async()=>({}))};
+  const db=(await import("../src/storage/capacitor.js")).CapacitorSqliteDatabase.fromConnection(connection as never);
+  await db.run("INSERT INTO amounts(value) VALUES(?)",[9223372036854775807n]);
+  expect(run.mock.calls[0]?.[1]).toEqual(["9223372036854775807"]);
+  await expect(db.run("INSERT INTO amounts(value) VALUES(?)",[9223372036854775808n])).rejects.toThrow(/signed 64-bit/);
  });
 });
