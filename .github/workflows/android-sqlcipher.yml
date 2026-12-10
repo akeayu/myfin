@@ -142,6 +142,6 @@ jobs:
           ram-size: 2048M
           heap-size: 256M
           disable-animations: true
-          disable-linux-hardware-acceleration: false
+          disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-android-smoke.sh
