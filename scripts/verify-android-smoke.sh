@@ -177,6 +177,7 @@ timeout 120s adb shell am force-stop com.myfin.app
 timeout 60s adb logcat -c
 timeout 120s adb shell am start -n com.myfin.app/.MainActivity
 wait_for_marker "MYFIN_ANDROID_SMOKE:BACKUP_READY"
+wait_for_marker "MYFIN_ANDROID_SMOKE:KEYSTORE_ALIAS_LOSS_FAIL_CLOSED"
 timeout 120s adb exec-out run-as com.myfin.app cat files/myfin-smoke-backup.json > "$BACKUP"
 python3 - <<'PY'
 from pathlib import Path
