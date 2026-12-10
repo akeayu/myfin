@@ -157,6 +157,15 @@ async function run(): Promise<void> {
     database: dbName, encrypted: true, mode: "secret", encryptionSecretProvider: keyVault
   });
   checkpoint("SQLITE_OPEN_COMPLETE");
+  // Keep the plugin's file-state classifier as diagnostic evidence only.
+  // The adapter has already required an independent native SQLCipher open
+  // with the exact Keystore key and cipher_integrity_check == "ok".
+  try {
+    const detector = await sqlite.isDatabaseEncrypted({ database: dbName });
+    report("MYFIN_ANDROID_SMOKE:PLUGIN_ENCRYPTION_STATE result=" + String(detector.result));
+  } catch (error) {
+    report("MYFIN_ANDROID_SMOKE:PLUGIN_ENCRYPTION_STATE_ERROR " + String(error));
+  }
   await db.execute("CREATE TABLE IF NOT EXISTS smoke_records (id TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)");
   await db.run("INSERT OR REPLACE INTO smoke_records(id,value) VALUES(?,?)", ["committed", "MYFIN_ANDROID_SMOKE_SENTINEL"]);
   try {
