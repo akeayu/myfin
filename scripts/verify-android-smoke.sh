@@ -224,6 +224,10 @@ PY
 # Uninstall removes the original app data and Android Keystore namespace.
 timeout 180s adb uninstall com.myfin.app
 timeout 240s adb install "$APK"
+# Android creates the app-private files/ directory lazily on first access.
+# The fresh-install recovery handoff must create it before copying the portable
+# encrypted backup; do not launch MYFIN before the backup is staged.
+timeout 120s adb shell run-as com.myfin.app mkdir -p files
 timeout 120s adb shell run-as com.myfin.app sh -c 'cat > files/myfin-smoke-backup.json' < "$BACKUP"
 timeout 60s adb logcat -c
 timeout 120s adb shell am start -n com.myfin.app/.MainActivity
