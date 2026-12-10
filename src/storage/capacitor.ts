@@ -170,7 +170,7 @@ export async function applyAsyncMigrations(db: AsyncSqliteDatabase, migrations: 
 interface EntryRow {
   id: string; entity_id: string; idempotency_key: string; effective_date: string; recorded_at: string;
   calendar_system: "ETHIOPIAN" | "GREGORIAN"; calendar_algorithm_version: string; source_reference: string;
-  posted_at: string; content_hash: string;
+  posted_at: string; content_hash: string; reverses_entry_id: string | null;
 }
 interface LineRow { account_id: string; currency: string; debit_minor: number | string; credit_minor: number | string; memo: string | null; }
 
@@ -180,6 +180,7 @@ async function mapPosted(db: AsyncSqliteDatabase, entry: EntryRow): Promise<Post
     id: entry.id, entityId: entry.entity_id, idempotencyKey: entry.idempotency_key, effectiveDate: entry.effective_date,
     recordedAt: entry.recorded_at, calendarSystem: entry.calendar_system, calendarAlgorithmVersion: entry.calendar_algorithm_version,
     sourceReference: entry.source_reference,
+    ...(entry.reverses_entry_id === null ? {} : { reversesEntryId: entry.reverses_entry_id }),
     lines: Object.freeze(lines.map(line => Object.freeze({
       accountId: line.account_id, currency: line.currency as PostedJournalEntry["lines"][number]["currency"],
       debitMinor: BigInt(line.debit_minor), creditMinor: BigInt(line.credit_minor),
@@ -198,8 +199,15 @@ export class CapacitorLedgerRepository implements LedgerRepository {
       const tx: LedgerTransaction = {
         findPostedByIdempotencyKey: async (entityId, key) => {
           const found = await connection.query<EntryRow>(
-            "SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",
+            "SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",
             [entityId, key]
+          );
+          return found[0] ? mapPosted(connection, found[0]) : null;
+        },
+        findPostedById: async entryId => {
+          const found = await connection.query<EntryRow>(
+            "SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND status='posted'",
+            [entryId]
           );
           return found[0] ? mapPosted(connection, found[0]) : null;
         },
@@ -228,8 +236,8 @@ export class CapacitorLedgerRepository implements LedgerRepository {
         },
         insertPostedEntry: async entry => {
           await connection.run(
-            "INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?, 'draft',NULL,NULL)",
-            [entry.id, entry.entityId, entry.idempotencyKey, entry.effectiveDate, entry.recordedAt, entry.calendarSystem, entry.calendarAlgorithmVersion, entry.sourceReference]
+            "INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?,?, 'draft',NULL,NULL)",
+            [entry.id, entry.entityId, entry.idempotencyKey, entry.effectiveDate, entry.recordedAt, entry.calendarSystem, entry.calendarAlgorithmVersion, entry.sourceReference, entry.reversesEntryId ?? null]
           );
           for (const [index, line] of entry.lines.entries()) {
             await connection.run(
