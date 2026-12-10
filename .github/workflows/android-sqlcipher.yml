@@ -67,10 +67,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Record second-emulator runner capacity and Android tooling
+        shell: bash
         run: |
           echo "===== RUNNER CAPACITY ====="
           free -h
           df -h "$RUNNER_TEMP"
+          echo "===== ANDROID SDK PATH ====="
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
+          export ANDROID_SDK_ROOT="$SDK_ROOT"
+          export ANDROID_HOME="$SDK_ROOT"
+          export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$PATH"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          command -v adb
+          command -v emulator
           echo "===== ANDROID TOOLING ====="
           adb version
           emulator -version
