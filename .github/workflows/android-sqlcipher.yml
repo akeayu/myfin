@@ -77,11 +77,35 @@ jobs:
           test -d "$SDK_ROOT"
           export ANDROID_SDK_ROOT="$SDK_ROOT"
           export ANDROID_HOME="$SDK_ROOT"
-          export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$PATH"
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          echo "===== DISCOVER INSTALLED EMULATOR BINARY ====="
+          SEARCH_ROOTS=()
+          for root in "$SDK_ROOT" /opt /usr/local/lib/android /usr/lib/android-sdk /usr/local/android-sdk; do
+            if [ -d "$root" ]; then
+              SEARCH_ROOTS+=("$root")
+            fi
+          done
+          EMULATOR_BIN=""
+          if [ "${#SEARCH_ROOTS[@]}" -gt 0 ]; then
+            EMULATOR_BIN="$(find "${SEARCH_ROOTS[@]}" -type f -name emulator -perm -111 -print -quit 2>/dev/null || true)"
+          fi
+          if [ -z "$EMULATOR_BIN" ]; then
+            echo "ERROR: no executable Android emulator binary found in installed SDK search roots:"
+            printf '  %s\n' "${SEARCH_ROOTS[@]}"
+            echo "SDK emulator directory inventory:"
+            find "$SDK_ROOT" -maxdepth 3 -type d -print 2>/dev/null | sort | head -200
+            exit 1
+          fi
+          EMULATOR_DIR="$(dirname "$EMULATOR_BIN")"
+          export PATH="$EMULATOR_DIR:$PATH"
+          echo "ANDROID_EMULATOR_BINARY=$EMULATOR_BIN"
+          echo "ANDROID_EMULATOR_REALPATH=$(readlink -f "$EMULATOR_BIN")"
+          echo "===== VERIFY EXECUTABLE RESOLUTION ====="
           command -v adb
           command -v emulator
-          echo "===== ANDROID TOOLING ====="
+          test "$(readlink -f "$(command -v emulator)")" = "$(readlink -f "$EMULATOR_BIN")"
+          echo "===== ANDROID TOOLING VERSIONS ====="
           adb version
           emulator -version
           echo "===== ADB DEVICES BEFORE SECOND EMULATOR ====="
