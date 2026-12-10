@@ -45,7 +45,18 @@ async function run(): Promise<void> {
   const dbName = "myfin_android_smoke";
   const backupPassphrase = "synthetic-backup-passphrase-2026";
   checkpoint("BACKUP_FILE_READ_BEGIN");
-  const stagedBackup = await keyVault.readSmokeBackupFile();
+  let backupReadTimeout: ReturnType<typeof setTimeout> | undefined;
+  const stagedBackup = await Promise.race([
+    keyVault.readSmokeBackupFile(),
+    new Promise<never>((_, reject) => {
+      backupReadTimeout = setTimeout(
+        () => reject(new Error("Android Keystore plugin readSmokeBackupFile did not resolve within 15 seconds.")),
+        15000
+      );
+    })
+  ]).finally(() => {
+    if (backupReadTimeout !== undefined) clearTimeout(backupReadTimeout);
+  });
   checkpoint("BACKUP_FILE_READ_COMPLETE");
 
   // Second-install path: app data and Android Keystore namespace are new. Only
