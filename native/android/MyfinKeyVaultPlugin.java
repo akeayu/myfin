@@ -35,11 +35,22 @@ public class MyfinKeyVaultPlugin extends Plugin {
         return getContext().getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
     }
 
+    private void trace(String step) { android.util.Log.i("MYFIN_KEYVAULT_TRACE", step); }
+
     private SecretKey wrappingKey(boolean createIfMissing) throws Exception {
+        trace("WRAPPING_KEY_KEYSTORE_INSTANCE_BEGIN");
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        trace("WRAPPING_KEY_KEYSTORE_LOAD_BEGIN");
         ks.load(null);
-        if (ks.containsAlias(ALIAS)) return (SecretKey) ks.getKey(ALIAS, null);
+        trace("WRAPPING_KEY_KEYSTORE_LOAD_COMPLETE");
+        if (ks.containsAlias(ALIAS)) {
+            trace("WRAPPING_KEY_ALIAS_PRESENT_GET_BEGIN");
+            SecretKey existing = (SecretKey) ks.getKey(ALIAS, null);
+            trace("WRAPPING_KEY_ALIAS_PRESENT_GET_COMPLETE");
+            return existing;
+        }
         if (!createIfMissing) throw new IllegalStateException("MYFIN Android Keystore wrapping key is missing; refusing to generate a replacement.");
+        trace("WRAPPING_KEY_GENERATOR_BEGIN");
         javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -47,14 +58,23 @@ public class MyfinKeyVaultPlugin extends Plugin {
             .setRandomizedEncryptionRequired(true)
             .setUserAuthenticationRequired(false)
             .build());
-        return generator.generateKey();
+        trace("WRAPPING_KEY_GENERATE_BEGIN");
+        SecretKey generated = generator.generateKey();
+        trace("WRAPPING_KEY_GENERATE_COMPLETE");
+        return generated;
     }
 
     private byte[] wrap(byte[] plaintext) throws Exception {
+        trace("WRAP_CIPHER_BEGIN");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, wrappingKey(true));
+        trace("WRAP_KEY_FETCH_BEGIN");
+        SecretKey key = wrappingKey(true);
+        trace("WRAP_KEY_FETCH_COMPLETE");
+        cipher.init(Cipher.ENCRYPT_MODE, key);
+        trace("WRAP_CIPHER_INIT_COMPLETE");
         byte[] iv = cipher.getIV();
         byte[] ciphertext = cipher.doFinal(plaintext);
+        trace("WRAP_CIPHER_FINAL_COMPLETE");
         byte[] result = new byte[1 + iv.length + ciphertext.length];
         result[0] = (byte) iv.length;
         System.arraycopy(iv, 0, result, 1, iv.length);
@@ -63,12 +83,19 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private byte[] unwrap(byte[] wrapped) throws Exception {
+        trace("UNWRAP_BEGIN");
         int ivLength = wrapped[0] & 0xff;
         byte[] iv = java.util.Arrays.copyOfRange(wrapped, 1, 1 + ivLength);
         byte[] ciphertext = java.util.Arrays.copyOfRange(wrapped, 1 + ivLength, wrapped.length);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, wrappingKey(false), new GCMParameterSpec(GCM_TAG_BITS, iv));
-        return cipher.doFinal(ciphertext);
+        trace("UNWRAP_KEY_FETCH_BEGIN");
+        SecretKey key = wrappingKey(false);
+        trace("UNWRAP_KEY_FETCH_COMPLETE");
+        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+        trace("UNWRAP_CIPHER_INIT_COMPLETE");
+        byte[] plaintext = cipher.doFinal(ciphertext);
+        trace("UNWRAP_CIPHER_FINAL_COMPLETE");
+        return plaintext;
     }
 
     private java.io.File databaseFile(String database) {
@@ -89,26 +116,37 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private byte[] activeKey(String database) throws Exception {
+        trace("ACTIVE_KEY_PREF_READ_BEGIN");
         String stored = prefs().getString(ACTIVE, null);
+        trace("ACTIVE_KEY_PREF_READ_COMPLETE stored=" + (stored != null));
         if (stored == null) {
             refuseProvisioningIfDatabaseArtifactsExist(database);
             byte[] key = new byte[KEY_BYTES];
             new SecureRandom().nextBytes(key);
+            trace("ACTIVE_KEY_NEW_WRAP_BEGIN");
             String wrapped = Base64.encodeToString(wrap(key), Base64.NO_WRAP);
+            trace("ACTIVE_KEY_NEW_WRAP_COMPLETE");
             if (!prefs().edit().putString(ACTIVE, wrapped).commit())
                 throw new IllegalStateException("Unable to persist wrapped MYFIN database key.");
+            trace("ACTIVE_KEY_NEW_PREF_COMMIT_COMPLETE");
             return key;
         }
-        return unwrap(Base64.decode(stored, Base64.NO_WRAP));
+        trace("ACTIVE_KEY_UNWRAP_BEGIN");
+        byte[] unwrapped = unwrap(Base64.decode(stored, Base64.NO_WRAP));
+        trace("ACTIVE_KEY_UNWRAP_COMPLETE");
+        return unwrapped;
     }
 
     @PluginMethod
     public void getOrCreateDatabaseKey(PluginCall call) {
+        trace("GET_OR_CREATE_CALL_BEGIN");
         try {
             String database = call.getString("database", "");
             JSObject ret = new JSObject();
             ret.put("secret", Base64.encodeToString(activeKey(database), Base64.NO_WRAP));
+            trace("GET_OR_CREATE_ACTIVE_KEY_COMPLETE");
             call.resolve(ret);
+            trace("GET_OR_CREATE_CALL_RESOLVED");
         } catch (Exception e) { call.reject("MYFIN Keystore key unavailable.", e); }
     }
 
@@ -348,6 +386,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
 
     @PluginMethod
     public void exportRecoveryEnvelope(PluginCall call) {
+        trace("RECOVERY_EXPORT_CALL_BEGIN");
         char[] passphrase = call.getString("passphrase", "").toCharArray();
         if (passphrase.length < 12) { call.reject("Recovery passphrase must contain at least 12 characters."); return; }
         PBEKeySpec spec = null;
@@ -355,11 +394,17 @@ public class MyfinKeyVaultPlugin extends Plugin {
             byte[] salt = new byte[16]; new SecureRandom().nextBytes(salt);
             SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
             spec = new PBEKeySpec(passphrase, salt, PBKDF2_ITERATIONS, 256);
+            trace("RECOVERY_PBKDF2_BEGIN iterations=" + PBKDF2_ITERATIONS);
             byte[] derived = factory.generateSecret(spec).getEncoded();
+            trace("RECOVERY_PBKDF2_COMPLETE");
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(derived, "AES"));
             String database = call.getString("database", "");
-            byte[] ciphertext = cipher.doFinal(activeKey(database));
+            trace("RECOVERY_ACTIVE_KEY_BEGIN");
+            byte[] databaseKey = activeKey(database);
+            trace("RECOVERY_ACTIVE_KEY_COMPLETE");
+            byte[] ciphertext = cipher.doFinal(databaseKey);
+            trace("RECOVERY_ENCRYPTION_COMPLETE");
             JSObject ret = new JSObject();
             ret.put("version", 1); ret.put("kdf", "PBKDF2-HMAC-SHA256");
             ret.put("iterations", PBKDF2_ITERATIONS);
@@ -367,7 +412,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             ret.put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP));
             ret.put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP));
             call.resolve(ret);
-        } catch (Exception e) { call.reject("Unable to create encrypted recovery envelope.", e); }
+            trace("RECOVERY_EXPORT_CALL_RESOLVED");
+        } catch (Exception e) { trace("RECOVERY_EXPORT_ERROR " + e.getClass().getSimpleName()); call.reject("Unable to create encrypted recovery envelope.", e); }
         finally { if (spec != null) spec.clearPassword(); java.util.Arrays.fill(passphrase, '\0'); }
     }
 
