@@ -80,18 +80,34 @@ timeout 60s adb shell am force-stop "$CONTROL_PACKAGE"
 timeout 180s adb uninstall "$CONTROL_PACKAGE"
 echo "===== CONTROL PAGE COMPLETE; STARTING MYFIN SMOKE APK ====="
 
+LOGCAT_CAPTURE="/tmp/myfin-android-logcat.txt"
+LOGCAT_CAPTURE_PID=""
+start_logcat_capture() {
+  : > "$LOGCAT_CAPTURE"
+  # Keep a continuous host-side copy. The emulator's main buffer can roll over
+  # quickly under Google Play Services noise, losing lifecycle markers before
+  # a polling command reads them.
+  adb logcat -b all -v threadtime > "$LOGCAT_CAPTURE" 2>&1 &
+  LOGCAT_CAPTURE_PID=$!
+  sleep 1
+  kill -0 "$LOGCAT_CAPTURE_PID"
+}
+stop_logcat_capture() {
+  if [ -n "$LOGCAT_CAPTURE_PID" ]; then
+    kill "$LOGCAT_CAPTURE_PID" 2>/dev/null || true
+    wait "$LOGCAT_CAPTURE_PID" 2>/dev/null || true
+    LOGCAT_CAPTURE_PID=""
+  fi
+}
+trap stop_logcat_capture EXIT
+
 wait_for_marker() {
   local marker="$1"
   set +x
   for attempt in $(seq 1 180); do
     local log
-    log="$(timeout 20s adb logcat -d -t 3000 2>/dev/null || true)"
-    # Android logcat renders the tag and message as "TAG: MESSAGE"; the
-    # requested marker uses "TAG:MESSAGE". Normalize that separator before
-    # matching so a real native lifecycle event cannot be missed.
+    log="$(cat "$LOGCAT_CAPTURE" 2>/dev/null || true)"
     local logcat_marker="${marker/:/: }"
-    # Native logcat adds a separator after the tag, while the emitted message
-    # may itself begin with the same tag prefix. Accept either representation.
     if grep -Fq "$marker" <<<"$log" || grep -Fq "$logcat_marker" <<<"$log"; then set -x; return 0; fi
     if grep -Fq "MYFIN_ANDROID_SMOKE: FAIL" <<<"$log"; then
       diagnostic_snapshot "application failure while waiting for $marker"
@@ -109,7 +125,7 @@ wait_for_marker() {
     sleep 2
   done
   local log
-  log="$(timeout 60s adb logcat -d -t 1500 2>/dev/null || true)"
+  log="$(cat "$LOGCAT_CAPTURE" 2>/dev/null || true)"
   diagnostic_snapshot "timeout waiting for $marker"
   set -x
   printf '%s\n' "$log" | tail -n 350
@@ -132,6 +148,7 @@ if [ "$install_rc" -ne 0 ]; then
 fi
 
 timeout 60s adb logcat -c
+start_logcat_capture
 set +e
 start_output="$(timeout 120s adb shell am start -W -n com.myfin.app/.MainActivity 2>&1)"
 start_rc=$?
@@ -151,7 +168,7 @@ wait_for_console_marker() {
   set +x
   for attempt in $(seq 1 180); do
     local log
-    log="$(timeout 20s adb logcat -d -t 3000 2>/dev/null || true)"
+    log="$(cat "$LOGCAT_CAPTURE" 2>/dev/null || true)"
     if grep -Fq "$marker" <<<"$log"; then set -x; return 0; fi
     if [ "$attempt" -ge 20 ] && ! timeout 10s adb shell pidof com.myfin.app >/dev/null 2>&1; then
       diagnostic_snapshot "application process exited before JavaScript bootstrap marker"
@@ -162,6 +179,7 @@ wait_for_console_marker() {
     sleep 2
   done
   diagnostic_snapshot "timeout waiting for JavaScript bootstrap console marker"
+  printf '%s\n' "$(cat "$LOGCAT_CAPTURE" 2>/dev/null || true)" | tail -n 350
   set -x
   echo "Timed out waiting for console marker: $marker" >&2
   return 1
