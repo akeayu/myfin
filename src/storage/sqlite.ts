@@ -77,19 +77,35 @@ function mapPosted(db: SqliteDatabase, r: EntryRow): PostedJournalEntry {
 
 /**
  * SQLite-backed LedgerRepository. The supplied connection must be private to the
- * application process and configured with foreign_keys=ON. Callbacks are serialized
- * by BEGIN IMMEDIATE; nested transactions are intentionally rejected.
+ * application process and configured with foreign_keys=ON. Calls sharing this
+ * repository are serialized before BEGIN IMMEDIATE so concurrent commands cannot
+ * overlap transactions on one SQLite connection.
  */
 export class SqliteLedgerRepository implements LedgerRepository {
+  private transactionTail: Promise<void> = Promise.resolve();
   private inTransaction = false;
   constructor(private readonly db: SqliteDatabase) {
     this.db.exec("PRAGMA foreign_keys = ON");
   }
 
   async transaction<T>(work: (tx: LedgerTransaction) => Promise<T>): Promise<T> {
-    if (this.inTransaction) throw new Error("Nested ledger transactions are not supported.");
+    let release!: () => void;
+    const turn = new Promise<void>(resolve => { release = resolve; });
+    const previous = this.transactionTail;
+    this.transactionTail = previous.then(() => turn);
+    await previous;
+    if (this.inTransaction) {
+      release();
+      throw new Error("Nested ledger transactions are not supported.");
+    }
     this.inTransaction = true;
-    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+    } catch (error) {
+      this.inTransaction = false;
+      release();
+      throw error;
+    }
     const tx: LedgerTransaction = {
       findPostedByIdempotencyKey: async (entityId, key) => {
         const found = row<EntryRow>(this.db.prepare("SELECT id, entity_id, idempotency_key, effective_date, recorded_at, calendar_system, calendar_algorithm_version, source_reference, posted_at, content_hash, reverses_entry_id FROM journal_entries WHERE entity_id = ? AND idempotency_key = ? AND status = 'posted'").get(entityId, key));
@@ -124,6 +140,7 @@ export class SqliteLedgerRepository implements LedgerRepository {
       throw error;
     } finally {
       this.inTransaction = false;
+      release();
     }
   }
 }
