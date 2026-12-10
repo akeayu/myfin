@@ -83,10 +83,10 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
       : await sqlite.createConnection(options.database, options.encrypted, options.mode ?? (options.encrypted ? "secret" : "no-encryption"), options.version ?? 1, options.readonly ?? false);
     await connection.open();
     if (options.encrypted) {
-      if (!(await sqlite.isDatabaseEncrypted(options.database)).result) {
-        await connection.close();
-        throw new Error("SQLCipher did not report the MYFIN database as encrypted.");
-      }
+      // The plugin's isDatabaseEncrypted() is a file-state heuristic based on
+      // empty-key and plugin SharedPreferences-key probes. MYFIN uses a
+      // per-database Android Keystore key, so the security boundary is an
+      // independent SQLCipher open and cipher_integrity_check with that key.
       if (!verifiedDatabaseSecret || !(await options.encryptionSecretProvider!.verifyDatabaseKey(options.database, verifiedDatabaseSecret))) {
         await connection.close();
         throw new Error("Android Keystore key did not independently open and integrity-check the MYFIN SQLCipher database.");
