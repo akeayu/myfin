@@ -72,6 +72,15 @@ jobs:
           echo "===== RUNNER CAPACITY ====="
           free -h
           df -h "$RUNNER_TEMP"
+          echo "===== KVM HARDWARE ACCELERATION AVAILABILITY ====="
+          id
+          if [ ! -c /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is unavailable; hardware-accelerated Android emulator boot cannot run."
+            exit 1
+          fi
+          ls -l /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
           echo "===== ANDROID SDK PATH ====="
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           test -d "$SDK_ROOT"
@@ -130,5 +139,6 @@ jobs:
           ram-size: 2048M
           heap-size: 256M
           disable-animations: true
+          disable-linux-hardware-acceleration: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-webview-control-only.sh
