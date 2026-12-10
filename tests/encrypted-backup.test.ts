@@ -27,7 +27,8 @@ function makeHarness() {
   const keyVault = {
     getOrCreateSecret: vi.fn(async (_database: string) => "A".repeat(44)),
     exportRecoveryEnvelope: vi.fn(async (_passphrase: string, _database: string) => recovery),
-    restoreRecoveryEnvelope: vi.fn(async (_envelope: RecoveryEnvelopeV1, _passphrase: string, _database: string) => undefined)
+    restoreRecoveryEnvelope: vi.fn(async (_envelope: RecoveryEnvelopeV1, _passphrase: string, _database: string) => undefined),
+    verifyDatabaseKey: vi.fn(async (_database: string, _secret: string) => true)
   };
   return { service: new MyfinEncryptedBackupService(sqlite, keyVault), sqlite, keyVault, state: () => ({ exists, secretStored, encrypted }) };
 }
@@ -48,7 +49,18 @@ describe("MYFIN encrypted backup", () => {
     expect(target.keyVault.restoreRecoveryEnvelope).toHaveBeenCalledWith(recovery, "correct-horse-battery-staple", "myfin_test");
     expect(target.sqlite.setEncryptionSecret).toHaveBeenCalled();
     expect(target.sqlite.importFromJson).toHaveBeenCalledOnce();
+    expect(target.keyVault.verifyDatabaseKey).toHaveBeenCalledWith("myfin_test", "A".repeat(44));
     expect(target.state()).toEqual({ exists: true, secretStored: true, encrypted: true });
+  });
+
+  it("rejects a restored database that fails independent SQLCipher key verification", async () => {
+    const source = makeHarness();
+    const serialized = await source.service.exportBackup("myfin_test", "correct-horse-battery-staple");
+    const target = makeHarness();
+    (target.keyVault.verifyDatabaseKey as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    await expect(target.service.restoreBackup(serialized, "correct-horse-battery-staple")).rejects.toThrow(/cipher_integrity_check/);
+    expect(target.sqlite.deleteDatabase).toHaveBeenCalledWith({ database: "myfin_test" });
+    expect(target.state().exists).toBe(false);
   });
 
   it("rejects a wrong passphrase and tampered ciphertext before touching storage", async () => {
