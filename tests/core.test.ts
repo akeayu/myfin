@@ -1,4 +1,4 @@
-import {describe,it,expect} from "vitest";
+import {describe,it,expect,vi} from "vitest";
 import {money,parseDecimalAmount,addMoney} from "../src/domain/money.js";
 import {addEthiopianMonths,daysInEthiopianMonth,ethiopianToGregorian,gregorianToEthiopian,isEthiopianLeapYear} from "../src/calendar/ethiopian.js";
 import {validateJournalEntry,validateReversal,type JournalEntryInput,type PostedJournalEntry} from "../src/ledger/ledger.js";
