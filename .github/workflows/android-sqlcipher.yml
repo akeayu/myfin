@@ -72,6 +72,9 @@ jobs:
           echo "===== RUNNER CAPACITY ====="
           free -h
           df -h "$RUNNER_TEMP"
+          echo "===== INSTALL NARROW KVM ACCESS SUPPORT AND EMULATOR HOST LIBRARIES ====="
+          sudo apt-get update
+          sudo apt-get install --yes acl libpulse0
           echo "===== KVM HARDWARE ACCELERATION AVAILABILITY ====="
           id
           if [ ! -c /dev/kvm ]; then
@@ -79,8 +82,11 @@ jobs:
             exit 1
           fi
           ls -l /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          getfacl /dev/kvm
           test -r /dev/kvm
           test -w /dev/kvm
+          echo "PASS: runner has read/write access to the existing KVM device."
           echo "===== ANDROID SDK PATH ====="
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           test -d "$SDK_ROOT"
@@ -92,9 +98,6 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install "emulator"
-          echo "===== INSTALL EMULATOR HOST RUNTIME LIBRARIES ====="
-          sudo apt-get update
-          sudo apt-get install --yes libpulse0
           echo "===== DISCOVER INSTALLED EMULATOR BINARY ====="
           SEARCH_ROOTS=()
           for root in "$SDK_ROOT" /opt /usr/local/lib/android /usr/lib/android-sdk /usr/local/android-sdk; do
