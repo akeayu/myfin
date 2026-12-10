@@ -227,8 +227,11 @@ timeout 240s adb install "$APK"
 # Android creates the app-private files/ directory lazily on first access.
 # The fresh-install recovery handoff must create it before copying the portable
 # encrypted backup; do not launch MYFIN before the backup is staged.
-timeout 120s adb shell run-as com.myfin.app mkdir -p files
-timeout 120s adb shell run-as com.myfin.app sh -c 'cat > files/myfin-smoke-backup.json' < "$BACKUP"
+# Keep directory creation and backup import in one run-as shell, with an
+# explicit app-data working directory and post-write verification. This avoids
+# relying on the run-as caller's implicit cwd across separate invocations.
+timeout 120s adb shell run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && mkdir -p files && test -d files && cat > files/myfin-smoke-backup.json && test -s files/myfin-smoke-backup.json' < "$BACKUP"
+timeout 30s adb shell run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && wc -c files/myfin-smoke-backup.json && test -s files/myfin-smoke-backup.json'
 timeout 60s adb logcat -c
 timeout 120s adb shell am start -n com.myfin.app/.MainActivity
 
