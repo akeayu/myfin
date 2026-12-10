@@ -79,6 +79,10 @@ jobs:
           export ANDROID_HOME="$SDK_ROOT"
           export PATH="$SDK_ROOT/platform-tools:$PATH"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          echo "===== ENSURE ANDROID EMULATOR SDK COMPONENT IS INSTALLED ====="
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install "emulator"
           echo "===== DISCOVER INSTALLED EMULATOR BINARY ====="
           SEARCH_ROOTS=()
           for root in "$SDK_ROOT" /opt /usr/local/lib/android /usr/lib/android-sdk /usr/local/android-sdk; do
