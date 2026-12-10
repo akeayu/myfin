@@ -224,7 +224,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
     public void getKeystoreDiagnostics(PluginCall call) {
         try {
             SecretKey key = wrappingKey(false);
-            java.security.KeyFactory factory = java.security.KeyFactory.getInstance(key.getAlgorithm(), "AndroidKeyStore");
+            javax.crypto.SecretKeyFactory factory = javax.crypto.SecretKeyFactory.getInstance("AndroidKeyStore");
             android.security.keystore.KeyInfo info = (android.security.keystore.KeyInfo) factory.getKeySpec(key, android.security.keystore.KeyInfo.class);
             JSObject ret = new JSObject();
             ret.put("insideSecureHardware", info.isInsideSecureHardware());
