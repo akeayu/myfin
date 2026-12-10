@@ -114,7 +114,7 @@ async function decryptPayload(backup: EncryptedBackupFileV1, passphrase: string)
 export class MyfinEncryptedBackupService {
   constructor(
     private readonly sqlite: SqliteBackupPort,
-    private readonly keyVault: Pick<AndroidKeystoreSecretProvider, "exportRecoveryEnvelope" | "restoreRecoveryEnvelope" | "getOrCreateSecret">
+    private readonly keyVault: Pick<AndroidKeystoreSecretProvider, "exportRecoveryEnvelope" | "restoreRecoveryEnvelope" | "getOrCreateSecret" | "verifyDatabaseKey">
   ) {}
 
   async exportBackup(database: string, passphrase: string): Promise<string> {
@@ -157,7 +157,13 @@ export class MyfinEncryptedBackupService {
       const imported = await this.sqlite.importFromJson({ jsonstring: importJson });
       if ((imported.changes?.changes ?? 0) < 0) throw new Error("SQLite rejected the encrypted backup import.");
       if (!(await this.sqlite.isDatabase({ database })).result) throw new Error("Imported database was not created.");
-      if (!(await this.sqlite.isDatabaseEncrypted({ database })).result) throw new Error("Imported database is not encrypted.");
+      // Verify the imported file with the recovered per-database Keystore
+      // key. The SQLite plugin's isDatabaseEncrypted() is only a heuristic
+      // over its SharedPreferences/global secrets and is not authoritative
+      // for MYFIN's independently managed key lifecycle.
+      if (!(await this.keyVault.verifyDatabaseKey(database, secret))) {
+        throw new Error("Imported database failed SQLCipher key and cipher_integrity_check verification.");
+      }
       return { database };
     } catch (error) {
       try {
