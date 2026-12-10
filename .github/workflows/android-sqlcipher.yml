@@ -83,6 +83,9 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install "emulator"
+          echo "===== INSTALL EMULATOR HOST RUNTIME LIBRARIES ====="
+          sudo apt-get update
+          sudo apt-get install --yes libpulse0
           echo "===== DISCOVER INSTALLED EMULATOR BINARY ====="
           SEARCH_ROOTS=()
           for root in "$SDK_ROOT" /opt /usr/local/lib/android /usr/lib/android-sdk /usr/local/android-sdk; do
