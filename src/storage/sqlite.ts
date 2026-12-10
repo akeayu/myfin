@@ -83,7 +83,6 @@ function mapPosted(db: SqliteDatabase, r: EntryRow): PostedJournalEntry {
  */
 export class SqliteLedgerRepository implements LedgerRepository {
   private transactionTail: Promise<void> = Promise.resolve();
-  private inTransaction = false;
   constructor(private readonly db: SqliteDatabase) {
     this.db.exec("PRAGMA foreign_keys = ON");
   }
@@ -94,15 +93,9 @@ export class SqliteLedgerRepository implements LedgerRepository {
     const previous = this.transactionTail;
     this.transactionTail = previous.then(() => turn);
     await previous;
-    if (this.inTransaction) {
-      release();
-      throw new Error("Nested ledger transactions are not supported.");
-    }
-    this.inTransaction = true;
     try {
       this.db.exec("BEGIN IMMEDIATE");
     } catch (error) {
-      this.inTransaction = false;
       release();
       throw error;
     }
@@ -139,7 +132,6 @@ export class SqliteLedgerRepository implements LedgerRepository {
       try { this.db.exec("ROLLBACK"); } catch { /* retain original transaction error */ }
       throw error;
     } finally {
-      this.inTransaction = false;
       release();
     }
   }
