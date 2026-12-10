@@ -361,27 +361,38 @@ public class MyfinKeyVaultPlugin extends Plugin {
 
     @PluginMethod
     public void readSmokeBackupFile(PluginCall call) {
+        trace("READ_SMOKE_BACKUP_CALL_BEGIN");
         try {
             java.io.File file = new java.io.File(getContext().getFilesDir(), "myfin-smoke-backup.json");
+            trace("READ_SMOKE_BACKUP_FILE_CHECK exists=" + file.isFile());
             JSObject ret = new JSObject();
             if (!file.isFile()) {
                 ret.put("content", (String) null);
+                trace("READ_SMOKE_BACKUP_NO_FILE");
             } else {
                 long length = file.length();
+                trace("READ_SMOKE_BACKUP_FILE_SIZE bytes=" + length);
                 if (length < 64 || length > 100000000) throw new IllegalStateException("Staged MYFIN smoke backup has an invalid size.");
                 byte[] bytes = new byte[(int) length];
                 try (java.io.FileInputStream input = new java.io.FileInputStream(file)) {
                     int offset = 0;
+                    trace("READ_SMOKE_BACKUP_STREAM_BEGIN");
                     while (offset < bytes.length) {
                         int read = input.read(bytes, offset, bytes.length - offset);
                         if (read < 0) throw new java.io.EOFException("Unexpected end of staged backup file.");
                         offset += read;
                     }
+                    trace("READ_SMOKE_BACKUP_STREAM_COMPLETE bytes=" + offset);
                 }
                 ret.put("content", new String(bytes, StandardCharsets.UTF_8));
             }
+            trace("READ_SMOKE_BACKUP_RESOLVE_BEGIN");
             call.resolve(ret);
-        } catch (Exception e) { call.reject("Unable to read staged encrypted MYFIN smoke backup.", e); }
+            trace("READ_SMOKE_BACKUP_RESOLVED");
+        } catch (Exception e) {
+            trace("READ_SMOKE_BACKUP_ERROR " + e.getClass().getSimpleName());
+            call.reject("Unable to read staged encrypted MYFIN smoke backup.", e);
+        }
     }
 
     @PluginMethod
