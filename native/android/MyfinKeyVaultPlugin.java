@@ -270,8 +270,18 @@ public class MyfinKeyVaultPlugin extends Plugin {
             database.getVersion();
             trace("VERIFY_DATABASE_KEY_INTEGRITY_BEGIN");
             try (android.database.Cursor cursor = database.rawQuery("PRAGMA cipher_integrity_check", null)) {
-                if (!cursor.moveToFirst() || !"ok".equalsIgnoreCase(cursor.getString(0)))
-                    throw new IllegalStateException("SQLCipher integrity check did not return ok.");
+                boolean hasRow = cursor.moveToFirst();
+                int rowCount = cursor.getCount();
+                int columnCount = cursor.getColumnCount();
+                trace("VERIFY_DATABASE_KEY_INTEGRITY_RESULT rows=" + rowCount + " columns=" + columnCount + " hasRow=" + hasRow);
+                if (!hasRow || columnCount < 1) {
+                    throw new IllegalStateException("SQLCipher cipher_integrity_check returned no result row (rows=" + rowCount + ", columns=" + columnCount + ").");
+                }
+                String integrityResult = cursor.getString(0);
+                trace("VERIFY_DATABASE_KEY_INTEGRITY_VALUE " + integrityResult);
+                if (!"ok".equalsIgnoreCase(integrityResult)) {
+                    throw new IllegalStateException("SQLCipher cipher_integrity_check returned: " + integrityResult);
+                }
             }
             trace("VERIFY_DATABASE_KEY_INTEGRITY_COMPLETE");
             JSObject ret = new JSObject();
@@ -279,7 +289,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             call.resolve(ret);
             trace("VERIFY_DATABASE_KEY_RESOLVED");
         } catch (Exception e) {
-            trace("VERIFY_DATABASE_KEY_ERROR " + e.getClass().getSimpleName());
+            trace("VERIFY_DATABASE_KEY_ERROR " + e.getClass().getSimpleName() + " message=" + String.valueOf(e.getMessage()));
             call.reject("SQLCipher database-key verification failed.", e);
         } finally {
             if (database != null) database.close();
