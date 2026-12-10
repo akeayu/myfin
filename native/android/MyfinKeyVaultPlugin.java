@@ -222,20 +222,30 @@ public class MyfinKeyVaultPlugin extends Plugin {
 
     @PluginMethod
     public void getKeystoreDiagnostics(PluginCall call) {
+        trace("KEYSTORE_DIAGNOSTICS_CALL_BEGIN");
         try {
             SecretKey key = wrappingKey(false);
-            javax.crypto.SecretKeyFactory factory = javax.crypto.SecretKeyFactory.getInstance("AndroidKeyStore");
-            android.security.keystore.KeyInfo info = (android.security.keystore.KeyInfo) factory.getKeySpec(key, android.security.keystore.KeyInfo.class);
+            trace("KEYSTORE_DIAGNOSTICS_KEY_FETCH_COMPLETE algorithm=" + key.getAlgorithm());
+            // AndroidKeyStore is the provider; the secret-key algorithm is AES.
+            javax.crypto.SecretKeyFactory factory =
+                javax.crypto.SecretKeyFactory.getInstance(key.getAlgorithm(), "AndroidKeyStore");
+            trace("KEYSTORE_DIAGNOSTICS_FACTORY_READY");
+            android.security.keystore.KeyInfo info =
+                (android.security.keystore.KeyInfo) factory.getKeySpec(key, android.security.keystore.KeyInfo.class);
+            trace("KEYSTORE_DIAGNOSTICS_KEY_INFO_COMPLETE");
+            boolean insideSecureHardware = info.isInsideSecureHardware();
+            trace("KEYSTORE_DIAGNOSTICS_HARDWARE_RESULT insideSecureHardware=" + insideSecureHardware);
             JSObject ret = new JSObject();
-            ret.put("insideSecureHardware", info.isInsideSecureHardware());
+            ret.put("insideSecureHardware", insideSecureHardware);
             String level = "UNKNOWN";
             boolean strongBox = false;
             if (android.os.Build.VERSION.SDK_INT >= 31) {
                 int securityLevel = info.getSecurityLevel();
+                trace("KEYSTORE_DIAGNOSTICS_SECURITY_LEVEL_RESULT value=" + securityLevel);
                 if (securityLevel == android.security.keystore.KeyProperties.SECURITY_LEVEL_SOFTWARE) level = "SOFTWARE";
                 else if (securityLevel == android.security.keystore.KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT) level = "TRUSTED_ENVIRONMENT";
                 else if (securityLevel == android.security.keystore.KeyProperties.SECURITY_LEVEL_STRONGBOX) { level = "STRONGBOX"; strongBox = true; }
-            } else if (info.isInsideSecureHardware()) {
+            } else if (insideSecureHardware) {
                 level = "HARDWARE_UNSPECIFIED";
             } else {
                 level = "SOFTWARE";
@@ -245,7 +255,12 @@ public class MyfinKeyVaultPlugin extends Plugin {
             ret.put("androidApi", android.os.Build.VERSION.SDK_INT);
             ret.put("deviceModel", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
             call.resolve(ret);
-        } catch (Exception e) { call.reject("Unable to inspect MYFIN Android Keystore security level.", e); }
+            trace("KEYSTORE_DIAGNOSTICS_CALL_RESOLVED level=" + level);
+        } catch (Exception e) {
+            trace("KEYSTORE_DIAGNOSTICS_ERROR " + e.getClass().getSimpleName() + " message=" + String.valueOf(e.getMessage()));
+            call.reject("Unable to inspect MYFIN Android Keystore security level: " +
+                e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()), e);
+        }
     }
 
     @PluginMethod
