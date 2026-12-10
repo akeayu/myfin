@@ -269,18 +269,36 @@ public class MyfinKeyVaultPlugin extends Plugin {
             trace("VERIFY_DATABASE_KEY_OPEN_COMPLETE");
             database.getVersion();
             trace("VERIFY_DATABASE_KEY_INTEGRITY_BEGIN");
+            // SQLCipher's cipher_integrity_check is an error-reporting PRAGMA:
+            // zero rows means every page HMAC verified; each returned row is an error.
             try (android.database.Cursor cursor = database.rawQuery("PRAGMA cipher_integrity_check", null)) {
-                boolean hasRow = cursor.moveToFirst();
                 int rowCount = cursor.getCount();
-                int columnCount = cursor.getColumnCount();
-                trace("VERIFY_DATABASE_KEY_INTEGRITY_RESULT rows=" + rowCount + " columns=" + columnCount + " hasRow=" + hasRow);
-                if (!hasRow || columnCount < 1) {
-                    throw new IllegalStateException("SQLCipher cipher_integrity_check returned no result row (rows=" + rowCount + ", columns=" + columnCount + ").");
+                trace("VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_RESULT errorRows=" + rowCount);
+                if (rowCount > 0) {
+                    StringBuilder errors = new StringBuilder();
+                    int columnCount = cursor.getColumnCount();
+                    while (cursor.moveToNext()) {
+                        if (errors.length() > 0) errors.append("; ");
+                        errors.append(columnCount > 0 ? cursor.getString(0) : "unspecified SQLCipher page-integrity error");
+                    }
+                    throw new IllegalStateException("SQLCipher cipher_integrity_check reported page errors: " + errors);
+                }
+            }
+            trace("VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE");
+
+            // Also run SQLite's logical b-tree check; unlike cipher_integrity_check,
+            // integrity_check(1) returns the literal value "ok" for a healthy database.
+            try (android.database.Cursor cursor = database.rawQuery("PRAGMA integrity_check(1)", null)) {
+                if (!cursor.moveToFirst()) {
+                    throw new IllegalStateException("SQLite integrity_check returned no result.");
                 }
                 String integrityResult = cursor.getString(0);
-                trace("VERIFY_DATABASE_KEY_INTEGRITY_VALUE " + integrityResult);
+                trace("VERIFY_DATABASE_KEY_SQLITE_INTEGRITY_RESULT " + integrityResult);
                 if (!"ok".equalsIgnoreCase(integrityResult)) {
-                    throw new IllegalStateException("SQLCipher cipher_integrity_check returned: " + integrityResult);
+                    throw new IllegalStateException("SQLite integrity_check reported: " + integrityResult);
+                }
+                if (cursor.moveToNext()) {
+                    throw new IllegalStateException("SQLite integrity_check returned additional error rows.");
                 }
             }
             trace("VERIFY_DATABASE_KEY_INTEGRITY_COMPLETE");
