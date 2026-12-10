@@ -87,10 +87,19 @@ start_logcat_capture() {
   # Keep a continuous host-side copy. The emulator's main buffer can roll over
   # quickly under Google Play Services noise, losing lifecycle markers before
   # a polling command reads them.
-  adb logcat -b all -v threadtime > "$LOGCAT_CAPTURE" 2>&1 &
+  # Capture only MYFIN and platform failure tags. The unfiltered all-buffer
+  # stream is dominated by emulator/Play Services traffic and can starve the
+  # marker poller on hosted runners.
+  adb logcat -b main -b system -b crash -v threadtime \
+    -s MYFIN_ANDROID_SMOKE:I MYFIN_KEYVAULT_TRACE:I Capacitor/Console:I AndroidRuntime:E \
+    > "$LOGCAT_CAPTURE" 2>&1 &
   LOGCAT_CAPTURE_PID=$!
   sleep 1
-  kill -0 "$LOGCAT_CAPTURE_PID"
+  if ! kill -0 "$LOGCAT_CAPTURE_PID" 2>/dev/null; then
+    echo "FAIL: filtered Android logcat capture exited during startup."
+    cat "$LOGCAT_CAPTURE" || true
+    return 1
+  fi
 }
 stop_logcat_capture() {
   if [ -n "$LOGCAT_CAPTURE_PID" ]; then
@@ -105,6 +114,13 @@ wait_for_marker() {
   local marker="$1"
   set +x
   for attempt in $(seq 1 180); do
+    if ! kill -0 "$LOGCAT_CAPTURE_PID" 2>/dev/null; then
+      diagnostic_snapshot "continuous logcat capture exited while waiting for $marker"
+      set -x
+      echo "Android logcat capture stopped before marker: $marker" >&2
+      cat "$LOGCAT_CAPTURE" 2>/dev/null || true
+      return 1
+    fi
     local log
     log="$(cat "$LOGCAT_CAPTURE" 2>/dev/null || true)"
     local logcat_marker="${marker/:/: }"
