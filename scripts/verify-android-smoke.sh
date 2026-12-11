@@ -264,6 +264,9 @@ timeout 120s adb shell am start -n com.myfin.app/.MainActivity
 # the new installation's Android Keystore key, using only the encrypted backup.
 # Snapshot app-private files while WAL, rollback-journal and TEMP probes are live.
 wait_for_marker "MYFIN_ANDROID_SMOKE:SIDECAR_READY"
+echo "===== LIVE APP-PRIVATE SIDECAR INVENTORY ====="
+timeout 20s adb shell pidof com.myfin.app || true
+timeout 30s adb shell run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && ls -la databases && find . -type f | grep -E "(\\.db(-wal|-shm|-journal)?$|etilqs_)" | sort' || true
 timeout 120s adb exec-out run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && toybox tar -cf - .' > /tmp/myfin-app-private.tar
 python3 - <<'PY'
 from pathlib import Path
@@ -274,6 +277,8 @@ assert archive_path.stat().st_size > 4096, "app-private snapshot is unexpectedly
 with tarfile.open(archive_path, "r:") as archive:
     members = [item for item in archive.getmembers() if item.isfile()]
     names = [item.name for item in members]
+    print("APP_PRIVATE_FILES: " + ", ".join(names))
+    print("SIDECAR_CANDIDATES: " + ", ".join(name for name in names if name.endswith(("-wal", "-shm", "-journal")) or "etilqs_" in name.lower()))
     required = [
         "databases/myfin_android_smokeSQLite.db-wal",
         "databases/myfin_android_smokeSQLite.db-shm",
