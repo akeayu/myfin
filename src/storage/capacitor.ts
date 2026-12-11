@@ -20,6 +20,23 @@ export interface AsyncSqliteDatabase {
   close(): Promise<void>;
 }
 
+// Capacitor SQLite 8.1.1 keeps its native connection registry in the
+// SQLiteConnection instance. A fresh wrapper per database sends an empty
+// connection list to checkConnectionsConsistency(), which closes every
+// already-open native connection. Share one wrapper for this WebView process.
+let sqliteConnectionPromise: Promise<SQLiteConnection> | undefined;
+function getSQLiteConnectionManager(): Promise<SQLiteConnection> {
+  if (!sqliteConnectionPromise) {
+    sqliteConnectionPromise = import("@capacitor-community/sqlite")
+      .then(({ CapacitorSQLite }) => new SQLiteConnection(CapacitorSQLite))
+      .catch(error => {
+        sqliteConnectionPromise = undefined;
+        throw error;
+      });
+  }
+  return sqliteConnectionPromise;
+}
+
 type PluginValue = string | number | null | Blob | ArrayBuffer;
 function pluginValues(values: readonly SqlValue[] = []): PluginValue[] {
   return values.map(value => {
@@ -42,11 +59,14 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
   private transactionActive = false;
   private closed = false;
 
-  private constructor(private readonly connection: SQLiteDBConnection) {}
+  private constructor(
+    private readonly connection: SQLiteDBConnection,
+    private readonly connectionManager?: SQLiteConnection
+  ) {}
 
   /** Injection seam for deterministic bridge-contract tests; production uses open(). */
-  static fromConnection(connection: SQLiteDBConnection): CapacitorSqliteDatabase {
-    return new CapacitorSqliteDatabase(connection);
+  static fromConnection(connection: SQLiteDBConnection, connectionManager?: SQLiteConnection): CapacitorSqliteDatabase {
+    return new CapacitorSqliteDatabase(connection, connectionManager);
   }
 
   static async open(options: {
@@ -64,7 +84,7 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
     if (options.encrypted && options.encryptionSecretProvider?.prepareForDatabaseOpen) {
       await options.encryptionSecretProvider.prepareForDatabaseOpen(options.database);
     }
-    const sqlite = new SQLiteConnection((await import("@capacitor-community/sqlite")).CapacitorSQLite);
+    const sqlite = await getSQLiteConnectionManager();
     const consistent = (await sqlite.checkConnectionsConsistency()).result;
     const exists = (await sqlite.isConnection(options.database, options.readonly ?? false)).result;
     let verifiedDatabaseSecret: string | null = null;
@@ -88,13 +108,18 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
       // per-database Android Keystore key, so the security boundary is an
       // independent SQLCipher open and cipher_integrity_check with that key.
       if (!verifiedDatabaseSecret || !(await options.encryptionSecretProvider!.verifyDatabaseKey(options.database, verifiedDatabaseSecret))) {
-        await connection.close();
+        await sqlite.closeConnection(options.database, options.readonly ?? false);
         throw new Error("Android Keystore key did not independently open and integrity-check the MYFIN SQLCipher database.");
       }
     }
-    const adapter = new CapacitorSqliteDatabase(connection);
-    await adapter.execute("PRAGMA foreign_keys = ON");
-    return adapter;
+    const adapter = new CapacitorSqliteDatabase(connection, sqlite);
+    try {
+      await adapter.execute("PRAGMA foreign_keys = ON");
+      return adapter;
+    } catch (error) {
+      await sqlite.closeConnection(options.database, options.readonly ?? false).catch(() => undefined);
+      throw error;
+    }
   }
 
   async execute(sql: string): Promise<void> {
@@ -137,7 +162,15 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
   async close(): Promise<void> {
     if (this.closed) return;
     if (this.transactionActive) throw new Error("Cannot close MYFIN SQLite while a transaction is active.");
-    await this.connection.close();
+    if (this.connectionManager) {
+      // Keep SQLiteConnection's instance-local registry in sync with native.
+      await this.connectionManager.closeConnection(
+        this.connection.getConnectionDBName(),
+        this.connection.getConnectionReadOnly()
+      );
+    } else {
+      await this.connection.close();
+    }
     this.closed = true;
   }
 
