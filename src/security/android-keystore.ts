@@ -25,7 +25,11 @@ interface NativeKeyVault {
   abortDatabaseKeyRotation(options: { rotationId: string }): Promise<void>;
   writeSmokeBackupFile(options: { content: string }): Promise<{ saved: boolean }>;
   readSmokeBackupFile(): Promise<{ content: string | null }>;
-  verifyDatabaseKey(options: { database: string; secret: string }): Promise<{ valid: boolean }>;
+  verifyDatabaseKey(options: { database: string; secret: string }): Promise<{
+    valid: boolean;
+    cipherIntegrityErrorRows: number;
+    sqliteIntegrityResult: string;
+  }>;
 }
 
 const nativeVault = registerPlugin<NativeKeyVault>("MyfinKeyVault");
@@ -96,8 +100,20 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     requireAndroid();
     try {
       const result = await nativeVault.verifyDatabaseKey({ database, secret });
-      return result.valid === true;
+      const valid = result.valid === true &&
+        result.cipherIntegrityErrorRows === 0 &&
+        result.sqliteIntegrityResult === "ok";
+      // Publish only non-secret integrity evidence so the Android smoke gate
+      // can independently inspect the exact SQLCipher and SQLite results.
+      console.info(
+        "MYFIN_SQLCIPHER_VERIFY database=" + database +
+        " cipherIntegrityErrorRows=" + String(result.cipherIntegrityErrorRows) +
+        " sqliteIntegrityResult=" + String(result.sqliteIntegrityResult) +
+        " valid=" + String(valid)
+      );
+      return valid;
     } catch {
+      console.error("MYFIN_SQLCIPHER_VERIFY_ERROR database=" + database);
       return false;
     }
   }
