@@ -13,8 +13,8 @@ function makeHarness() {
   let encrypted = false;
   const sqlite: SqliteBackupPort = {
     exportToJson: vi.fn(async () => ({ export: {
-      database: "myfin_test", version: 1, overwrite: false, encrypted: true, mode: "full",
-      tables: [{ name: "synthetic", schema: [], indexes: [], triggers: [], values: [["sentinel"]] }]
+      // Native encrypted exports are wrapped as { expData }, not plaintext JsonSQLite.
+      expData: "c2FtcGxlLWVuY3J5cHRlZC1zcWxpdGUtZXhwb3J0LWRhdGE="
     } })),
     isDatabase: vi.fn(async () => ({ result: exists })),
     isDatabaseEncrypted: vi.fn(async () => ({ result: encrypted })),
@@ -49,6 +49,11 @@ describe("MYFIN encrypted backup", () => {
     expect(target.keyVault.restoreRecoveryEnvelope).toHaveBeenCalledWith(recovery, "correct-horse-battery-staple", "myfin_test");
     expect(target.sqlite.setEncryptionSecret).toHaveBeenCalled();
     expect(target.sqlite.importFromJson).toHaveBeenCalledOnce();
+    expect(target.sqlite.importFromJson).toHaveBeenCalledWith({
+      jsonstring: JSON.stringify({ expData: "c2FtcGxlLWVuY3J5cHRlZC1zcWxpdGUtZXhwb3J0LWRhdGE=" })
+    });
+    // The native plugin decrypts expData and validates the recovered JsonSQLite object.
+    expect(target.sqlite.isJsonValid).not.toHaveBeenCalled();
     expect(target.keyVault.verifyDatabaseKey).toHaveBeenCalledWith("myfin_test", "A".repeat(44));
     expect(target.state()).toEqual({ exists: true, secretStored: true, encrypted: true });
   });
@@ -74,14 +79,13 @@ describe("MYFIN encrypted backup", () => {
     expect(target.sqlite.importFromJson).not.toHaveBeenCalled();
   });
 
-  it("rejects a structurally invalid SQLite export before import", async () => {
+  it("rejects a native encrypted SQLite export that omits expData", async () => {
     const source = makeHarness();
-    const serialized = await source.service.exportBackup("myfin_test", "correct-horse-battery-staple");
-    const target = makeHarness();
-    (target.sqlite.isJsonValid as ReturnType<typeof vi.fn>).mockResolvedValue({ result: false });
-    await expect(target.service.restoreBackup(serialized, "correct-horse-battery-staple")).rejects.toThrow(/structure/);
-    expect(target.sqlite.importFromJson).not.toHaveBeenCalled();
-    expect(target.sqlite.deleteDatabase).not.toHaveBeenCalled();
+    (source.sqlite.exportToJson as ReturnType<typeof vi.fn>).mockResolvedValue({
+      export: { database: "myfin_test", encrypted: true, mode: "full" }
+    });
+    await expect(source.service.exportBackup("myfin_test", "correct-horse-battery-staple"))
+      .rejects.toThrow(/valid encrypted full database export/);
   });
 
   it("never overwrites an existing database", async () => {
