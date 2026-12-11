@@ -62,6 +62,7 @@ async function run(): Promise<void> {
   // Second-install path: app data and Android Keystore namespace are new. Only
   // the encrypted backup file is carried across the uninstall/reinstall boundary.
   if (stagedBackup) {
+    checkpoint("FRESH_INSTALL_RESTORE_BEGIN");
     const restored = await backupService.restoreBackup(stagedBackup, backupPassphrase);
     if (restored.database !== dbName) fail("Fresh-install restore returned an unexpected database name.");
     const restoredDb = await CapacitorSqliteDatabase.open({ database: dbName, encrypted: true, encryptionSecretProvider: keyVault });
@@ -111,7 +112,7 @@ async function run(): Promise<void> {
       await tx.run("INSERT INTO sidecar_journal_probe(value) VALUES(?)", ["MYFIN_JOURNAL_SENTINEL"]);
       report("MYFIN_ANDROID_SMOKE:JOURNAL_READY");
       signalJournalReady?.();
-      await new Promise(resolve => setTimeout(resolve, 25000));
+      await new Promise(resolve => setTimeout(resolve, 90000));
     });
     await journalReady;
     report("MYFIN_ANDROID_SMOKE:SIDECAR_READY wal-temp-rollback-journal-open");
