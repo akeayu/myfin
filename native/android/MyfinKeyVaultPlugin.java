@@ -354,6 +354,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             trace("VERIFY_DATABASE_KEY_INTEGRITY_COMPLETE");
             JSObject ret = new JSObject();
             ret.put("valid", true);
+            ret.put("cipherIntegrityErrorRows", 0);
+            ret.put("sqliteIntegrityResult", "ok");
             call.resolve(ret);
             trace("VERIFY_DATABASE_KEY_RESOLVED");
         } catch (Exception e) {
