@@ -323,6 +323,13 @@ with tarfile.open(archive_path, "r:") as archive:
 PY
 wait_for_marker "MYFIN_ANDROID_SMOKE:SIDECAR_PASS"
 wait_for_marker "MYFIN_ANDROID_SMOKE:RESTORE_PASS"
+integrity_count="$(grep -F 'MYFIN_SQLCIPHER_VERIFY database=myfin_android_smoke cipherIntegrityErrorRows=0 sqliteIntegrityResult=ok valid=true' "$LOGCAT_CAPTURE" | wc -l | tr -d ' ')"
+if [ "${integrity_count:-0}" -lt 2 ]; then
+  echo "FAIL: expected at least two exact per-database SQLCipher/SQLite integrity results from restore and reopen; found ${integrity_count:-0}."
+  grep -F 'MYFIN_SQLCIPHER_VERIFY' "$LOGCAT_CAPTURE" || true
+  exit 1
+fi
+echo "PASS: independently captured ${integrity_count} exact SQLCipher cipher_integrity_check errorRows=0 and SQLite integrity_check=ok results."
 timeout 120s adb shell run-as com.myfin.app ls -l databases
 timeout 120s adb exec-out run-as com.myfin.app cat databases/myfin_android_smokeSQLite.db > /tmp/myfin-android-smoke.db
 python3 - <<'PY'
