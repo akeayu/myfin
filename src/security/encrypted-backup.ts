@@ -95,8 +95,8 @@ async function decryptPayload(backup: EncryptedBackupFileV1, passphrase: string)
   if (payload.magic !== BACKUP_MAGIC || payload.version !== BACKUP_VERSION ||
       !/^[a-zA-Z0-9_-]{1,64}$/.test(payload.database) ||
       !payload.sqliteExport || typeof payload.sqliteExport !== "object" ||
-      payload.sqliteExport.database !== payload.database || payload.sqliteExport.encrypted !== true ||
-      payload.sqliteExport.mode !== "full" ||
+      typeof payload.sqliteExport.expData !== "string" ||
+      fromBase64(payload.sqliteExport.expData.replace(/\\s/g, "")).length < 32 ||
       !payload.recovery || payload.recovery.version !== 1 ||
       payload.recovery.kdf !== "PBKDF2-HMAC-SHA256" || payload.recovery.iterations !== 600000) {
     throw new Error("MYFIN backup payload validation failed.");
@@ -121,7 +121,11 @@ export class MyfinEncryptedBackupService {
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(database)) throw new Error("Invalid MYFIN database name.");
     requirePassphrase(passphrase);
     const result = await this.sqlite.exportToJson({ database, jsonexportmode: "full", encrypted: true });
-    if (!result.export || typeof result.export !== "object") throw new Error("SQLite did not return a full database export.");
+    if (!result.export || typeof result.export !== "object" ||
+        typeof result.export.expData !== "string" ||
+        fromBase64(result.export.expData.replace(/\\s/g, "")).length < 32) {
+      throw new Error("SQLite did not return a valid encrypted full database export (expData).");
+    }
     const recovery = await this.keyVault.exportRecoveryEnvelope(passphrase, database);
     const backup: BackupPayloadV1 = {
       magic: BACKUP_MAGIC, version: BACKUP_VERSION, database,
@@ -149,11 +153,11 @@ export class MyfinEncryptedBackupService {
     if (!(await this.sqlite.isSecretStored()).result) await this.sqlite.setEncryptionSecret({ passphrase: secret });
 
     try {
-      const importObject = { ...payload.sqliteExport, database, overwrite: false, encrypted: true };
-      const importJson = JSON.stringify(importObject);
-      if (!(await this.sqlite.isJsonValid({ jsonstring: importJson })).result) {
-        throw new Error("SQLite rejected the backup structure during pre-import validation.");
-      }
+      // Native Capacitor SQLite encrypted exports contain only { expData }.
+      // isJsonValid() validates plaintext JsonSQLite objects and cannot inspect
+      // this encrypted wrapper; importFromJson() decrypts expData natively and
+      // validates the recovered JsonSQLite structure before creating the DB.
+      const importJson = JSON.stringify({ expData: payload.sqliteExport.expData });
       const imported = await this.sqlite.importFromJson({ jsonstring: importJson });
       if ((imported.changes?.changes ?? 0) < 0) throw new Error("SQLite rejected the encrypted backup import.");
       if (!(await this.sqlite.isDatabase({ database })).result) throw new Error("Imported database was not created.");
