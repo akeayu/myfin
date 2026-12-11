@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type { SQLiteDBConnection } from "@capacitor-community/sqlite";
+import type { SQLiteConnection, SQLiteDBConnection } from "@capacitor-community/sqlite";
 import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/capacitor.js";
 
 function fakeConnection() {
@@ -24,6 +24,8 @@ function fakeConnection() {
     commitTransaction: vi.fn(async () => { active = false; calls.push({ method: "commit", args: [] }); return { changes: { changes: 0 } }; }),
     rollbackTransaction: vi.fn(async () => { active = false; calls.push({ method: "rollback", args: [] }); return { changes: { changes: 0 } }; }),
     close: vi.fn(async () => { calls.push({ method: "close", args: [] }); }),
+    getConnectionDBName: vi.fn(() => "fake_db"),
+    getConnectionReadOnly: vi.fn(() => false),
     isTransactionActive: vi.fn(async () => ({ result: active }))
   };
   return { connection: connection as unknown as SQLiteDBConnection, calls, native: connection };
@@ -54,6 +56,15 @@ describe("Capacitor SQLite async adapter contract", () => {
     await expect(db.transaction(async tx => tx.transaction(async () => undefined))).rejects.toThrow(/nested/i);
     await db.close();
     await expect(db.query("SELECT 1")).rejects.toThrow(/closed/i);
+  });
+
+  it("closes through the owning SQLiteConnection registry", async () => {
+    const fake = fakeConnection();
+    const manager = { closeConnection: vi.fn(async () => undefined) } as unknown as SQLiteConnection;
+    const db = CapacitorSqliteDatabase.fromConnection(fake.connection, manager);
+    await db.close();
+    expect(manager.closeConnection).toHaveBeenCalledWith("fake_db", false);
+    expect(fake.native.close).not.toHaveBeenCalled();
   });
 
   it("applies migrations asynchronously and detects immutable migration drift", async () => {
