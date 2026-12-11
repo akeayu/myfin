@@ -265,8 +265,15 @@ timeout 120s adb shell am start -n com.myfin.app/.MainActivity
 # Snapshot app-private files while WAL, rollback-journal and TEMP probes are live.
 wait_for_marker "MYFIN_ANDROID_SMOKE:SIDECAR_READY"
 echo "===== LIVE APP-PRIVATE SIDECAR INVENTORY ====="
-timeout 20s adb shell pidof com.myfin.app || true
+APP_PID="$(timeout 20s adb shell pidof com.myfin.app 2>/dev/null | tr -d '\\r' || true)"
+echo "MYFIN_APP_PID=$APP_PID"
 timeout 30s adb shell run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && ls -la databases && find . -type f | grep -E "(\\.db(-wal|-shm|-journal)?$|etilqs_)" | sort' || true
+: > /tmp/myfin-app-fds.txt
+if [ -n "$APP_PID" ]; then
+  timeout 30s adb shell run-as com.myfin.app sh -c "ls -l /proc/$APP_PID/fd" > /tmp/myfin-app-fds.txt 2>&1 || true
+fi
+echo "===== OPEN APP FILE DESCRIPTORS ====="
+cat /tmp/myfin-app-fds.txt
 timeout 120s adb exec-out run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && toybox tar -cf - .' > /tmp/myfin-app-private.tar
 python3 - <<'PY'
 from pathlib import Path
@@ -287,7 +294,9 @@ with tarfile.open(archive_path, "r:") as archive:
     for suffix in required:
         assert any(name.endswith(suffix) for name in names), f"expected live sidecar missing: {suffix}"
     temp_files = [name for name in names if "etilqs_" in name.lower()]
-    assert temp_files, "SQLite file-backed TEMP database file was not found in app-private storage"
+    fd_dump = Path("/tmp/myfin-app-fds.txt").read_text(errors="replace") if Path("/tmp/myfin-app-fds.txt").exists() else ""
+    temp_fd_files = [line for line in fd_dump.splitlines() if "etilqs_" in line.lower()]
+    assert temp_files or temp_fd_files, "SQLite file-backed TEMP database file was not found in app-private storage or open file descriptors"
     sentinels = (b"MYFIN_WAL_SENTINEL", b"MYFIN_JOURNAL_SENTINEL", b"MYFIN_TEMP_SENTINEL_")
     leaks = []
     for member in members:
