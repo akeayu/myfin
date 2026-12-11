@@ -102,6 +102,14 @@ async function run(): Promise<void> {
     await restoredDb.execute("PRAGMA temp.cache_size=10");
     const tempCacheSize = await restoredDb.query<{ cache_size: number }>("PRAGMA temp.cache_size");
     if (Number(tempCacheSize[0]?.cache_size) !== 10) fail("SQLite did not apply the bounded TEMP page cache.");
+    const tempCompileOptions = await restoredDb.query<{ compile_options: string }>("PRAGMA compile_options");
+    const tempDatabaseList = await restoredDb.query<{ seq: number; name: string; file: string }>("PRAGMA database_list");
+    report("MYFIN_ANDROID_SMOKE:TEMP_STORAGE_DIAGNOSTICS " + JSON.stringify({
+      tempStore: Number(tempStore[0]?.temp_store),
+      tempCacheSize: Number(tempCacheSize[0]?.cache_size),
+      tempDatabases: tempDatabaseList.filter(item => item.name === "temp"),
+      compileOptions: tempCompileOptions.map(item => item.compile_options).filter(value => /TEMP_STORE|TEMP_CACHE/i.test(value))
+    }));
     await restoredDb.execute("CREATE TEMP TABLE sidecar_temp_probe(value TEXT NOT NULL)");
     for (let i = 0; i < 512; i++) {
       await restoredDb.run("INSERT INTO sidecar_temp_probe(value) VALUES(?)", ["MYFIN_TEMP_SENTINEL_" + i + "_" + "x".repeat(4096)]);
