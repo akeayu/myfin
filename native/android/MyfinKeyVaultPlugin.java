@@ -35,7 +35,9 @@ public class MyfinKeyVaultPlugin extends Plugin {
         java.io.File external = getContext().getExternalFilesDir(null);
         if (external == null) throw new IllegalStateException("App-specific external files directory is unavailable for staged recovery.");
         java.io.File staged = new java.io.File(external, "myfin-smoke-backup.json");
-        trace("RECOVERY_BACKUP_IMPORT_CHECK stagedExists=" + staged.isFile());
+        trace("RECOVERY_BACKUP_IMPORT_CHECK externalDir=" + external.getAbsolutePath() +
+            " stagedPath=" + staged.getAbsolutePath() + " stagedExists=" + staged.isFile() +
+            " stagedBytes=" + (staged.isFile() ? staged.length() : 0));
         if (!staged.isFile()) return;
         java.io.File directory = getContext().getFilesDir();
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
