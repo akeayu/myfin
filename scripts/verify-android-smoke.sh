@@ -112,6 +112,7 @@ trap stop_logcat_capture EXIT
 
 wait_for_marker() {
   local marker="$1"
+  local dependency_retry=0
   set +x
   for attempt in $(seq 1 180); do
     if ! kill -0 "$LOGCAT_CAPTURE_PID" 2>/dev/null; then
@@ -154,7 +155,8 @@ wait_for_marker() {
       printf '%s\\n' "$log" | tail -n 350
       echo "Application process exited before marker: $marker" >&2
       return 1
-    fi    sleep 2
+    fi
+    sleep 2
   done
   local log
   log="$(cat "$LOGCAT_CAPTURE" 2>/dev/null || true)"
