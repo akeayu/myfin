@@ -101,6 +101,26 @@ async function run(): Promise<void> {
       await restoredDb.run("INSERT INTO sidecar_temp_probe(value) VALUES(?)", ["MYFIN_TEMP_SENTINEL_" + i + "_" + "x".repeat(4096)]);
     }
 
+    // Keep a read transaction pinned on the WAL database while the host
+    // snapshots the app-private directory. The committed WAL probe above
+    // creates frames; this reader prevents a connection-level checkpoint or
+    // cleanup from removing the live -wal/-shm pair before the archive scan.
+    let signalWalReady: (() => void) | undefined;
+    let rejectWalReady: ((error: unknown) => void) | undefined;
+    const walReady = new Promise<void>((resolve, reject) => {
+      signalWalReady = resolve;
+      rejectWalReady = reject;
+    });
+    const walHold = restoredDb.transaction(async tx => {
+      const rows = await tx.query<{ count: number }>("SELECT COUNT(*) AS count FROM sidecar_wal_probe");
+      if (Number(rows[0]?.count) !== 1) fail("WAL probe row was not visible inside the pinned read transaction.");
+      report("MYFIN_ANDROID_SMOKE:WAL_READY read-transaction-pinned");
+      signalWalReady?.();
+      await new Promise(resolve => setTimeout(resolve, 90000));
+    });
+    void walHold.catch(error => rejectWalReady?.(error));
+    await walReady;
+
     const journalDbName = "myfin_journal_smoke";
     const journalDb = await CapacitorSqliteDatabase.open({ database: journalDbName, encrypted: true, mode: "secret", encryptionSecretProvider: keyVault });
     const rollbackJournalMode = await journalDb.query<{ journal_mode: string }>("PRAGMA journal_mode=DELETE");
@@ -117,6 +137,7 @@ async function run(): Promise<void> {
     await journalReady;
     report("MYFIN_ANDROID_SMOKE:SIDECAR_READY wal-temp-rollback-journal-open");
     await journalHold;
+    await walHold;
     await journalDb.close();
     await restoredDb.close();
     report("MYFIN_ANDROID_SMOKE:SIDECAR_PASS encrypted-wal-shm-journal-temp-private-files");
