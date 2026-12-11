@@ -71,10 +71,11 @@ async function run(): Promise<void> {
 
     // Keep the restored SQLCipher database open with a live WAL and a file-backed
     // TEMP database so the host can inspect all app-private files for plaintext.
-    await restoredDb.execute("PRAGMA journal_mode=WAL");
-    await restoredDb.execute("PRAGMA wal_autocheckpoint=0");
-    const journalMode = await restoredDb.query<{ journal_mode: string }>("PRAGMA journal_mode");
+    // journal_mode PRAGMAs return rows on Android; use query(), not execute(),
+    // whose native plugin contract is limited to non-row-returning statements.
+    const journalMode = await restoredDb.query<{ journal_mode: string }>("PRAGMA journal_mode=WAL");
     if (journalMode[0]?.journal_mode?.toLowerCase() !== "wal") fail("SQLite did not enter WAL mode for sidecar verification.");
+    await restoredDb.execute("PRAGMA wal_autocheckpoint=0");
     await restoredDb.execute("CREATE TABLE IF NOT EXISTS sidecar_wal_probe(value TEXT NOT NULL)");
     await restoredDb.run("INSERT INTO sidecar_wal_probe(value) VALUES(?)", ["MYFIN_WAL_SENTINEL"]);
     await restoredDb.execute("PRAGMA temp_store=FILE");
@@ -87,7 +88,8 @@ async function run(): Promise<void> {
 
     const journalDbName = "myfin_journal_smoke";
     const journalDb = await CapacitorSqliteDatabase.open({ database: journalDbName, encrypted: true, mode: "secret", encryptionSecretProvider: keyVault });
-    await journalDb.execute("PRAGMA journal_mode=DELETE");
+    const rollbackJournalMode = await journalDb.query<{ journal_mode: string }>("PRAGMA journal_mode=DELETE");
+    if (rollbackJournalMode[0]?.journal_mode?.toLowerCase() !== "delete") fail("SQLite did not enter DELETE journal mode for rollback-journal verification.");
     await journalDb.execute("CREATE TABLE IF NOT EXISTS sidecar_journal_probe(value TEXT NOT NULL)");
     let signalJournalReady: (() => void) | undefined;
     const journalReady = new Promise<void>(resolve => { signalJournalReady = resolve; });
