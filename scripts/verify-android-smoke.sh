@@ -227,9 +227,18 @@ timeout 240s adb install "$APK"
 # Stage the encrypted envelope in this package's app-specific external
 # files directory. Android grants the owning app access without broad storage
 # permissions; unlike /data/local/tmp, the app sandbox can traverse this path.
-timeout 30s adb shell mkdir -p /sdcard/Android/data/com.myfin.app/files
-timeout 30s adb shell rm -f /sdcard/Android/data/com.myfin.app/files/myfin-smoke-backup.json
-timeout 120s adb push "$BACKUP" /sdcard/Android/data/com.myfin.app/files/myfin-smoke-backup.json
+RECOVERY_STAGE_DIR="/storage/emulated/0/Android/data/com.myfin.app/files"
+RECOVERY_STAGE_FILE="$RECOVERY_STAGE_DIR/myfin-smoke-backup.json"
+timeout 30s adb shell mkdir -p "$RECOVERY_STAGE_DIR"
+timeout 30s adb shell rm -f "$RECOVERY_STAGE_FILE"
+timeout 120s adb push "$BACKUP" "$RECOVERY_STAGE_FILE"
+# Verify the exact same absolute path that Context.getExternalFilesDir(null)
+# resolves for the package before starting the app; fail here with a useful
+# staging diagnostic instead of silently continuing into a missing backup.
+timeout 30s adb shell ls -ld "$RECOVERY_STAGE_DIR"
+timeout 30s adb shell ls -l "$RECOVERY_STAGE_FILE"
+timeout 30s adb shell test -s "$RECOVERY_STAGE_FILE"
+echo "PASS: recovery envelope staged at $RECOVERY_STAGE_FILE"
 timeout 60s adb logcat -c
 timeout 120s adb shell am start -n com.myfin.app/.MainActivity
 
