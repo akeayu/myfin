@@ -270,7 +270,7 @@ echo "MYFIN_APP_PID=$APP_PID"
 timeout 30s adb shell run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && ls -la databases && find . -type f | grep -E "(\\.db(-wal|-shm|-journal)?$|etilqs_)" | sort' || true
 : > /tmp/myfin-app-fds.txt
 if [ -n "$APP_PID" ]; then
-  timeout 30s adb shell run-as com.myfin.app sh -c "ls -l /proc/$APP_PID/fd" > /tmp/myfin-app-fds.txt 2>&1 || true
+  timeout 30s adb shell run-as com.myfin.app ls -l "/proc/$APP_PID/fd" > /tmp/myfin-app-fds.txt 2>&1 || true
 fi
 echo "===== OPEN APP FILE DESCRIPTORS ====="
 cat /tmp/myfin-app-fds.txt
