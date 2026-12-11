@@ -139,13 +139,18 @@ wait_for_marker() {
       # Google Play Services' downloadable-fonts provider died before the
       # fresh-install restore began. Retry only this exact pre-restore case,
       # once; never retry an app exit after restoreBackup() has started.
+      local pre_restore_exit=""
+      if grep -Fq "reason=10 (USER REQUESTED) subreason=22 (REMOVE TASK)" <<<"$exit_info"; then
+        pre_restore_exit="Android removed the freshly installed app task before JS startup"
+      elif grep -Fq "reason=12 (DEPENDENCY DIED)" <<<"$exit_info" &&
+           grep -Fq "com.google.android.gms/.fonts.provider/FontsProvider" <<<"$exit_info"; then
+        pre_restore_exit="Google Play Services fonts provider died before fresh-install restore"
+      fi
       if [ "$dependency_retry" -eq 0 ] &&
          [ "$marker" = "MYFIN_ANDROID_SMOKE:SIDECAR_READY" ] &&
-         grep -Fq "MYFIN_ANDROID_SMOKE:CHECKPOINT BACKUP_FILE_READ_COMPLETE" <<<"$log" &&
-         ! grep -Fq "MYFIN_ANDROID_SMOKE:CHECKPOINT FRESH_INSTALL_RESTORE_BEGIN" <<<"$log" &&
-         grep -Fq "reason=12 (DEPENDENCY DIED)" <<<"$exit_info" &&
-         grep -Fq "com.google.android.gms/.fonts.provider/FontsProvider" <<<"$exit_info"; then
-        echo "RETRY: app process exited because the Google Play Services fonts provider died before fresh-install restore; retrying launch once."
+         [ -n "$pre_restore_exit" ] &&
+         ! grep -Fq "MYFIN_ANDROID_SMOKE:CHECKPOINT FRESH_INSTALL_RESTORE_BEGIN" <<<"$log"; then
+        echo "RETRY: $pre_restore_exit; retrying fresh-install launch once before restore starts."
         dependency_retry=1
         timeout 120s adb shell am start -n com.myfin.app/.MainActivity
         continue
@@ -257,7 +262,11 @@ timeout 30s adb shell ls -ld "$RECOVERY_STAGE_DIR"
 timeout 30s adb shell ls -l "$RECOVERY_STAGE_FILE"
 timeout 30s adb shell test -s "$RECOVERY_STAGE_FILE"
 echo "PASS: recovery envelope staged at $RECOVERY_STAGE_FILE"
+# Isolate the fresh-install phase from first-install logcat output so
+# stale BACKUP_READY/checkpoint markers cannot authorize a retry.
+stop_logcat_capture
 timeout 60s adb logcat -c
+start_logcat_capture
 timeout 120s adb shell am start -n com.myfin.app/.MainActivity
 
 # The second installation must restore the SQLCipher DB and wrap its key with
@@ -309,7 +318,8 @@ with tarfile.open(archive_path, "r:") as archive:
                 leaks.append((member.name, sentinel.decode("ascii")))
     assert not leaks, f"plaintext sentinel leaked into app-private file(s): {leaks}"
     print(f"PASS: inspected {len(members)} app-private files; WAL, SHM, rollback journal and TEMP file present; no sentinel plaintext found")
-    print("TEMP files: " + ", ".join(temp_files[:10]))
+    print("TEMP files in archive: " + ", ".join(temp_files[:10]))
+    print("TEMP open descriptors: " + ", ".join(temp_fd_files[:10]))
 PY
 wait_for_marker "MYFIN_ANDROID_SMOKE:SIDECAR_PASS"
 wait_for_marker "MYFIN_ANDROID_SMOKE:RESTORE_PASS"
