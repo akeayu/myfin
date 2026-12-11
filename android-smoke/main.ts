@@ -134,7 +134,7 @@ async function run(): Promise<void> {
       if (Number(rows[0]?.count) !== 1) fail("WAL probe row was not visible inside the pinned read transaction.");
       report("MYFIN_ANDROID_SMOKE:WAL_READY read-transaction-pinned");
       signalWalReady?.();
-      await new Promise(resolve => setTimeout(resolve, 90000));
+      await new Promise(resolve => setTimeout(resolve, 30000));
     });
     void walHold.catch(error => rejectWalReady?.(error));
     await walReady;
@@ -150,14 +150,17 @@ async function run(): Promise<void> {
       await tx.run("INSERT INTO sidecar_journal_probe(value) VALUES(?)", ["MYFIN_JOURNAL_SENTINEL"]);
       report("MYFIN_ANDROID_SMOKE:JOURNAL_READY");
       signalJournalReady?.();
-      await new Promise(resolve => setTimeout(resolve, 90000));
+      await new Promise(resolve => setTimeout(resolve, 30000));
     });
     await journalReady;
     report("MYFIN_ANDROID_SMOKE:SIDECAR_READY wal-temp-rollback-journal-open");
     await journalHold;
+    checkpoint("JOURNAL_HOLD_COMPLETE");
     await walHold;
+    checkpoint("WAL_HOLD_COMPLETE");
     await journalDb.close();
     await restoredDb.close();
+    checkpoint("SIDECAR_DATABASES_CLOSED");
     report("MYFIN_ANDROID_SMOKE:SIDECAR_PASS encrypted-wal-shm-journal-temp-private-files");
     report("MYFIN_ANDROID_SMOKE:RESTORE_PASS separate-install-keystore-recovery-encrypted-import");
     return;
