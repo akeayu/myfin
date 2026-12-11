@@ -75,10 +75,12 @@ async function run(): Promise<void> {
     // whose native plugin contract is limited to non-row-returning statements.
     const journalMode = await restoredDb.query<{ journal_mode: string }>("PRAGMA journal_mode=WAL");
     if (journalMode[0]?.journal_mode?.toLowerCase() !== "wal") fail("SQLite did not enter WAL mode for sidecar verification.");
-    await restoredDb.execute("PRAGMA wal_autocheckpoint=0");
+    const walAutoCheckpoint = await restoredDb.query<{ wal_autocheckpoint: number }>("PRAGMA wal_autocheckpoint=0");
+    if (Number(walAutoCheckpoint[0]?.wal_autocheckpoint) !== 0) fail("SQLite did not disable WAL auto-checkpointing for live sidecar verification.");
     await restoredDb.execute("CREATE TABLE IF NOT EXISTS sidecar_wal_probe(value TEXT NOT NULL)");
     await restoredDb.run("INSERT INTO sidecar_wal_probe(value) VALUES(?)", ["MYFIN_WAL_SENTINEL"]);
-    await restoredDb.execute("PRAGMA temp_store=FILE");
+    const tempStoreSetting = await restoredDb.query<{ temp_store: number }>("PRAGMA temp_store=FILE");
+    if (Number(tempStoreSetting[0]?.temp_store) !== 1) fail("SQLite did not enable file-backed temporary storage.");
     const tempStore = await restoredDb.query<{ temp_store: number }>("PRAGMA temp_store");
     if (Number(tempStore[0]?.temp_store) !== 1) fail("SQLite did not enable file-backed temporary storage.");
     await restoredDb.execute("CREATE TEMP TABLE sidecar_temp_probe(value TEXT NOT NULL)");
