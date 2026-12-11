@@ -23,6 +23,36 @@ import net.zetetic.database.sqlcipher.SQLiteDatabase;
 @CapacitorPlugin(name = "MyfinKeyVault")
 public class MyfinKeyVaultPlugin extends Plugin {
     private static final String ALIAS = "myfin.database.key.wrap.v1";
+
+    @Override
+    public void load() {
+        super.load();
+        // The fresh-install emulator handoff is deliberately outside app data:
+        // Android does not create files/ until Context.getFilesDir() is first
+        // requested. Import only this fixed, adb-staged test file in debuggable
+        // builds, before the WebView can ask the smoke flow to read it.
+        if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
+        java.io.File staged = new java.io.File("/data/local/tmp/myfin-smoke-backup.json");
+        if (!staged.isFile()) return;
+        java.io.File directory = getContext().getFilesDir();
+        if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
+            throw new IllegalStateException("Unable to create app-private files directory for staged recovery.");
+        }
+        java.io.File destination = new java.io.File(directory, "myfin-smoke-backup.json");
+        try (java.io.FileInputStream input = new java.io.FileInputStream(staged);
+             java.io.FileOutputStream output = new java.io.FileOutputStream(destination, false)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+            output.getFD().sync();
+            if (destination.length() < 64) throw new IllegalStateException("Staged recovery backup is incomplete.");
+            if (!staged.delete()) throw new IllegalStateException("Unable to remove external recovery staging file.");
+            trace("RECOVERY_BACKUP_IMPORTED_FROM_DEVICE bytes=" + destination.length());
+        } catch (Exception e) {
+            trace("RECOVERY_BACKUP_IMPORT_ERROR " + e.getClass().getSimpleName());
+            throw new IllegalStateException("Unable to import staged encrypted recovery backup.", e);
+        }
+    }
     private static final String PREFS = "myfin_key_vault_v1";
     private static final String ACTIVE = "wrapped_database_key";
     private static final String PENDING = "pending_wrapped_database_key";
