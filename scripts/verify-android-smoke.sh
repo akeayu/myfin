@@ -152,7 +152,7 @@ wait_for_marker() {
       fi
       diagnostic_snapshot "application process exited while waiting for $marker"
       set -x
-      printf '%s\\n' "$log" | tail -n 350
+      printf '%s\n' "$log" | tail -n 350
       echo "Application process exited before marker: $marker" >&2
       return 1
     fi
