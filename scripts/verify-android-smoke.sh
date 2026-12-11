@@ -224,14 +224,14 @@ PY
 # Uninstall removes the original app data and Android Keystore namespace.
 timeout 180s adb uninstall com.myfin.app
 timeout 240s adb install "$APK"
-# Android creates the app-private files/ directory lazily on first access.
-# The fresh-install recovery handoff must create it before copying the portable
-# encrypted backup; do not launch MYFIN before the backup is staged.
-# Keep directory creation and backup import in one run-as shell, with an
-# explicit app-data working directory and post-write verification. This avoids
-# relying on the run-as caller's implicit cwd across separate invocations.
-timeout 120s adb shell run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && mkdir -p files && test -d files && cat > files/myfin-smoke-backup.json && test -s files/myfin-smoke-backup.json' < "$BACKUP"
-timeout 30s adb shell run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && wc -c files/myfin-smoke-backup.json && test -s files/myfin-smoke-backup.json'
+# Android creates app-private files/ lazily, and run-as cannot reliably
+# create that directory on a just-installed package before Context.getFilesDir()
+# has initialized it. Stage the encrypted envelope in the world-readable adb
+# temp area; the debuggable-only native plugin imports it into files/ during
+# plugin load, before the WebView smoke flow reads the recovery backup.
+timeout 30s adb shell rm -f /data/local/tmp/myfin-smoke-backup.json
+timeout 120s adb push "$BACKUP" /data/local/tmp/myfin-smoke-backup.json
+timeout 30s adb shell chmod 644 /data/local/tmp/myfin-smoke-backup.json
 timeout 60s adb logcat -c
 timeout 120s adb shell am start -n com.myfin.app/.MainActivity
 
