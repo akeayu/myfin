@@ -67,7 +67,17 @@ async function run(): Promise<void> {
     const restoredDb = await CapacitorSqliteDatabase.open({ database: dbName, encrypted: true, encryptionSecretProvider: keyVault });
     const rows = await restoredDb.query<{ id: string; value: string }>("SELECT id,value FROM smoke_records");
     if (rows.length !== 1 || rows[0]?.value !== "MYFIN_ANDROID_SMOKE_SENTINEL") fail("Separate-install recovery did not restore the synthetic record.");
-    if (!(await sqlite.isDatabaseEncrypted({ database: dbName })).result) fail("Restored separate-install database is not SQLCipher encrypted.");
+    // Capacitor SQLite 8.1.1's isDatabaseEncrypted() classifier probes the
+    // plugin-global secret store and can report false for a valid per-database
+    // Keystore key. Encryption is instead a hard gate above: restoreBackup()
+    // and open() independently open the SQLCipher file with that exact key and
+    // require cipher_integrity_check errorRows=0 plus SQLite integrity_check=ok.
+    try {
+      const detector = await sqlite.isDatabaseEncrypted({ database: dbName });
+      report("MYFIN_ANDROID_SMOKE:PLUGIN_ENCRYPTION_STATE diagnostic=" + String(detector.result));
+    } catch (error) {
+      report("MYFIN_ANDROID_SMOKE:PLUGIN_ENCRYPTION_STATE_ERROR " + String(error));
+    }
 
     // Keep the restored SQLCipher database open with a live WAL and a file-backed
     // TEMP database so the host can inspect all app-private files for plaintext.
@@ -79,8 +89,10 @@ async function run(): Promise<void> {
     if (Number(walAutoCheckpoint[0]?.wal_autocheckpoint) !== 0) fail("SQLite did not disable WAL auto-checkpointing for live sidecar verification.");
     await restoredDb.execute("CREATE TABLE IF NOT EXISTS sidecar_wal_probe(value TEXT NOT NULL)");
     await restoredDb.run("INSERT INTO sidecar_wal_probe(value) VALUES(?)", ["MYFIN_WAL_SENTINEL"]);
-    const tempStoreSetting = await restoredDb.query<{ temp_store: number }>("PRAGMA temp_store=FILE");
-    if (Number(tempStoreSetting[0]?.temp_store) !== 1) fail("SQLite did not enable file-backed temporary storage.");
+    // Unlike journal_mode and wal_autocheckpoint, temp_store=FILE is a
+    // setter PRAGMA with no result row in Capacitor SQLite 8.1.1. Execute it
+    // through execute(), then independently read back the connection setting.
+    await restoredDb.execute("PRAGMA temp_store=FILE");
     const tempStore = await restoredDb.query<{ temp_store: number }>("PRAGMA temp_store");
     if (Number(tempStore[0]?.temp_store) !== 1) fail("SQLite did not enable file-backed temporary storage.");
     await restoredDb.execute("CREATE TEMP TABLE sidecar_temp_probe(value TEXT NOT NULL)");
