@@ -32,7 +32,10 @@ public class MyfinKeyVaultPlugin extends Plugin {
         // requested. Import only this fixed, adb-staged test file in debuggable
         // builds, before the WebView can ask the smoke flow to read it.
         if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
-        java.io.File staged = new java.io.File("/data/local/tmp/myfin-smoke-backup.json");
+        java.io.File external = getContext().getExternalFilesDir(null);
+        if (external == null) throw new IllegalStateException("App-specific external files directory is unavailable for staged recovery.");
+        java.io.File staged = new java.io.File(external, "myfin-smoke-backup.json");
+        trace("RECOVERY_BACKUP_IMPORT_CHECK stagedExists=" + staged.isFile());
         if (!staged.isFile()) return;
         java.io.File directory = getContext().getFilesDir();
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
