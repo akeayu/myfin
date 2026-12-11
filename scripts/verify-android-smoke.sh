@@ -132,13 +132,29 @@ wait_for_marker() {
       return 1
     fi
     if [ "$attempt" -ge 20 ] && ! timeout 10s adb shell pidof com.myfin.app >/dev/null 2>&1; then
+      local exit_info
+      exit_info="$(timeout 20s adb shell dumpsys activity exit-info com.myfin.app 2>/dev/null || true)"
+      # Android 14 recorded the observed PR-run exit as DEPENDENCY DIED:
+      # Google Play Services' downloadable-fonts provider died before the
+      # fresh-install restore began. Retry only this exact pre-restore case,
+      # once; never retry an app exit after restoreBackup() has started.
+      if [ "$dependency_retry" -eq 0 ] &&
+         [ "$marker" = "MYFIN_ANDROID_SMOKE:SIDECAR_READY" ] &&
+         grep -Fq "MYFIN_ANDROID_SMOKE:CHECKPOINT BACKUP_FILE_READ_COMPLETE" <<<"$log" &&
+         ! grep -Fq "MYFIN_ANDROID_SMOKE:CHECKPOINT FRESH_INSTALL_RESTORE_BEGIN" <<<"$log" &&
+         grep -Fq "reason=12 (DEPENDENCY DIED)" <<<"$exit_info" &&
+         grep -Fq "com.google.android.gms/.fonts.provider/FontsProvider" <<<"$exit_info"; then
+        echo "RETRY: app process exited because the Google Play Services fonts provider died before fresh-install restore; retrying launch once."
+        dependency_retry=1
+        timeout 120s adb shell am start -n com.myfin.app/.MainActivity
+        continue
+      fi
       diagnostic_snapshot "application process exited while waiting for $marker"
       set -x
-      printf '%s\n' "$log" | tail -n 350
+      printf '%s\\n' "$log" | tail -n 350
       echo "Application process exited before marker: $marker" >&2
       return 1
-    fi
-    sleep 2
+    fi    sleep 2
   done
   local log
   log="$(cat "$LOGCAT_CAPTURE" 2>/dev/null || true)"
