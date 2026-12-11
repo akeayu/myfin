@@ -96,8 +96,14 @@ async function run(): Promise<void> {
     await restoredDb.execute("PRAGMA temp_store=FILE");
     const tempStore = await restoredDb.query<{ temp_store: number }>("PRAGMA temp_store");
     if (Number(tempStore[0]?.temp_store) !== 1) fail("SQLite did not enable file-backed temporary storage.");
+    // A file-backed TEMP database can retain pages in SQLite's temp page cache.
+    // Constrain that cache so this multi-megabyte probe must spill to an actual
+    // private temp file instead of merely reporting temp_store=FILE.
+    await restoredDb.execute("PRAGMA temp.cache_size=10");
+    const tempCacheSize = await restoredDb.query<{ cache_size: number }>("PRAGMA temp.cache_size");
+    if (Number(tempCacheSize[0]?.cache_size) !== 10) fail("SQLite did not apply the bounded TEMP page cache.");
     await restoredDb.execute("CREATE TEMP TABLE sidecar_temp_probe(value TEXT NOT NULL)");
-    for (let i = 0; i < 256; i++) {
+    for (let i = 0; i < 512; i++) {
       await restoredDb.run("INSERT INTO sidecar_temp_probe(value) VALUES(?)", ["MYFIN_TEMP_SENTINEL_" + i + "_" + "x".repeat(4096)]);
     }
 
