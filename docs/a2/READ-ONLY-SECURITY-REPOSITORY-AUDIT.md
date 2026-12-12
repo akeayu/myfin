@@ -1,202 +1,208 @@
-# MYFIN A2 Read-Only Repository Audit — Identity, Data, Authentication, Authorization, IROKA, Sessions and Audit
+# MYFIN A2 Read-Only Repository Audit — Corrected Multi-Repository Source Reconciliation
 
-**Audit ID:** A2-SEC-001  
-**Repository:** `akeayu/myfin`  
+**Audit ID:** A2-SEC-001 (corrected source scope)  
 **Audit date:** 2026-12-12  
-**Specification branch inspected:** `docs/a1-master-blueprint-v0.1`  
-**Specification HEAD:** `dac395a63b092b6a3c0dbcd32cff9b38efecd41c`  
-**Current main HEAD:** `b34ae18b64b9292f9b014b708e5123a68e4dcf5b`  
-**Mode:** Read-only; no application source or configuration modified  
-**Status:** Repository-level audit completed; implementation verification blocked by absence of application source in the inspected repository snapshot.
+**Mode:** Read-only; no application code, branches, PRs, workflows or production systems modified.  
+**Status:** Source-backed partial audit completed. Production identity/authentication and MYFIN↔IROKA runtime verification remain incomplete.
 
-## 1. Executive summary
+## 1. Correction to the initial audit
 
-The inspected Git trees contain no application source, backend package manifest, migration files, database schema, identity/authentication implementation, authorization policies, IROKA service implementation, session/device implementation or audit writer/schema.
+The first audit incorrectly treated `main` of `akeayu/myfin` as the only source and concluded that application source was absent. That conclusion was wrong because the known implementation branches and separate IROKA repository had not been inspected.
 
-At `main` (`b34ae18b64b9292f9b014b708e5123a68e4dcf5b`), the complete recursive Git tree contains only:
-- `.github/workflows/a3-check.yml`
-- `.github/workflows/android-sqlcipher.yml`
-- `README.md`
+This corrected report supersedes that conclusion. The MYFIN candidate branch contains real TypeScript application/domain code, SQLite migrations, Android Keystore/SQLCipher integration, encrypted backup and key-rotation modules, outbox code and tests. The separate IROKA repository contains a Rust identity-verification and governed-authorization kernel, cryptographic credential verification, approval/security stores and append-only audit code.
 
-At the specification branch HEAD (`dac395a63b092b6a3c0dbcd32cff9b38efecd41c`), the tree contains those same two workflow files, the root README and the five A1 specification documents under `docs/a1/`. No application implementation paths are present in that snapshot.
+The corrected audit distinguishes:
+- source code present on a branch from code merged into `main`;
+- an implemented interface/contract from a production adapter or deployed service;
+- unit/integration test source from a passing exact-SHA CI run;
+- IROKA's own identity/governance from MYFIN user identity and financial authorization.
 
-**Interpretation:** The requested controls are not verifiable from `akeayu/myfin` at the audited refs. The related `akeayu/myfin-encrypted-storage-poc` repository was also inspected and contains no source files beyond its README. This is recorded as **absent from the inspected repository snapshots / unverified**, not as proof that no implementation exists in another repository, unlisted private branch, deployment, external identity provider or service. No production system was accessed.
+## 2. Repository and exact-ref inventory
 
-## 2. Repository evidence and method
-
-### 2.1 Refs and tree evidence
-
-| Ref | SHA | Observed tree |
+| Repository / ref | Exact SHA | Observed source state |
 |---|---|---|
-| `main` | `b34ae18b64b9292f9b014b708e5123a68e4dcf5b` | Root README + two workflow files |
-| `docs/a1-master-blueprint-v0.1` | `dac395a63b092b6a3c0dbcd32cff9b38efecd41c` | Root README + two workflow files + five A1 documents |
+| `akeayu/myfin` `main` | `b34ae18b64b9292f9b014b708e5123a68e4dcf5b` | README + two workflows; no application source on this ref |
+| `akeayu/myfin` `fix/a3-keystore-fail-closed-sidecar` (PR #2 head) | `d89d0db63a676114f7e532065bbb0673dfdb1014` | 44 tracked files; application, migrations, native Android bridge, security modules, tests and review records |
+| `akeayu/myfin` `feat/a3-financial-calendar-offline-iroka-foundation` | `0a73e186ad2dec25d491a96031b5ddfde5705ff9` | 35 tracked files; finance/ledger/SQLite/offline/IROKA contract/security foundation |
+| `akeayu/myfin` `feat/a3-android-finance-app-shell` | `5f86da2ebb42b3688f92d1fbcf290e2e752cc30f` | 49 tracked files; includes `app/` shell and Capacitor Android build paths |
+| `akeayu/myfin` `feat/a3-encrypted-finance-accounts-transactions` | `cefefae12ff2b9cc90be9261fa8ea5414f7b1a7e` | 51 tracked files; adds `src/finance/finance-service.ts` to the financial foundation |
+| `akeayu/myfin-encrypted-storage-poc` `poc/a3-2-android-build-skeleton` | `c8f61461750ea24487f38d62020d49a7a2a528f0` | 14 tracked files; Vue/Capacitor storage POC, including `src/storage/encryptedDatabase.ts` |
+| `akefadaka-git/iroka` `main` | `911e4e0dd75d0f51d5f4200666064217c54f1793` | 72 tracked files; Rust kernel, cryptographic identity, policy/governance, security/audit stores, contracts and tests |
 
-The recursive Git tree responses were complete (`truncated=false`). A related private repository, `akeayu/myfin-encrypted-storage-poc`, was also discovered and inspected at `main` SHA `d11a9766080d94a2ffc06b2dc74f06ba318dbd4d`; its complete tree contains only `README.md` and no implementation files. It therefore adds no verifiable database/encryption source evidence. The audit also fetched and inspected the five A1 documents and both workflow files at the specification branch revision.
+The inspected recursive Git trees returned `truncated=false`.
 
-### 2.2 Evidence classification
+### PR #2 status at inspection
 
-- **Present:** a source/configuration artifact is visible at the audited ref.
-- **Partial:** some relevant implementation evidence exists, but the control is incomplete.
-- **Absent from snapshot:** no relevant implementation artifact exists in the inspected Git tree.
-- **Unverified:** the behavior cannot be established from repository artifacts.
-- **Blocked:** required source, environment or test evidence is unavailable.
+`akeayu/myfin` PR #2 is open, draft and unmerged:
+- Head: `fix/a3-keystore-fail-closed-sidecar` @ `d89d0db63a676114f7e532065bbb0673dfdb1014`
+- Base: `main`; PR metadata still records the historical base SHA `8a501ebf07bc4477dcad2c11bc1dc0981f0659e9`
+- GitHub reported `mergeable=false` at inspection.
+- PR body explicitly leaves physical-device verification, independent Android storage security review and user-facing document picker/export/import workflow incomplete.
+- No merge or deployment was performed.
 
-No runtime behavior is classified as implemented based only on target specifications or workflow names.
+The branch is an implementation candidate, not proof that its code is in `main` or production.
 
-## 3. Findings register
+## 3. Source-backed findings
 
-### A2-SEC-001 — Application implementation is absent from the inspected repository tree
-**Severity:** Critical  
-**Status:** Absent from snapshot / audit blocked  
-**Repository evidence:** Recursive tree for `main` SHA `b34ae18b64b9292f9b014b708e5123a68e4dcf5b` contains only `README.md` and the two files under `.github/workflows/`. The specification branch adds `docs/a1/*`, but no application source.  
-**Gap:** No source paths exist here to map identity, database, authentication, authorization, IROKA, sessions or audit controls to executable code.  
-**Risk:** Security and financial controls cannot be assessed, tested or release-gated from this repository. A specification-only repository state must not be represented as a functioning platform.  
-**Required test/evidence:** Identify the authoritative application repository/repositories and exact branches/SHAs; obtain complete source trees and dependency manifests; repeat the A2 inventory against those refs. No implementation test can be run against missing source.
-
-### A2-SEC-002 — Identity model and account lifecycle are not inspectable
+### A2-SEC-001 — MYFIN application code exists on candidate branches but is not integrated into current main
 **Severity:** High  
-**Status:** Absent from snapshot / unverified  
-**Expected evidence:** User/principal models, identifier normalization and verification, account-state transitions, organization membership model, identity provider configuration and lifecycle services.  
-**Observed repository paths:** None. No identity model, migration, route, service or configuration file is present in the audited tree.  
-**Gap:** Cannot verify stable principal IDs, email/phone uniqueness, account state enforcement, identity linking, organization membership or service-principal isolation.  
-**Risk:** Account takeover, duplicate identity, unauthorized membership and broken ownership/tenant boundaries cannot be ruled out.  
-**Required tests:** Identity lifecycle state-transition tests; normalized identifier uniqueness/concurrency tests; account enumeration tests; verified OIDC subject-linking tests; cross-tenant membership tests; service-principal separation tests.
+**Status:** Implemented on candidate refs; not merged to main  
+**Evidence:** `src/domain/money.ts`, `src/calendar/ethiopian.ts`, `src/ledger/ledger.ts`, `src/ledger/posting-service.ts`, `src/storage/sqlite.ts`, `src/offline/sqlite-outbox.ts`, `migrations/001_finance_and_outbox.sql`, `native/android/MyfinKeyVaultPlugin.java`, `app/main.ts` (Android shell branch), `package.json`. Exact candidate refs are listed in §2.  
+**Gap:** The current `main` SHA does not contain these application files. PR #2 is draft/open/unmerged and GitHub reported it non-mergeable. Multiple feature branches exist and must be reconciled in dependency order.  
+**Risk:** A1 documents may be compared against one candidate while the deployable or integrated branch has different behavior. No candidate should be described as production baseline.  
+**Required tests/evidence:** Establish exact branch/PR dependency graph; inspect current PR diffs and merge-base; resolve conflicts only in authorized branches; run exact-head checks for each candidate; do not merge based solely on source presence.
 
-### A2-SEC-003 — Database schema, migrations and tenant constraints are not inspectable
+### A2-SEC-002 — MYFIN local identity/tenant membership and server account lifecycle are not implemented in the inspected candidate
 **Severity:** Critical  
-**Status:** Absent from snapshot / blocked  
-**Expected evidence:** Migration directories, ORM/schema definitions, connection configuration, tenant keys, composite foreign keys, unique constraints, transaction boundaries and database engine/version declarations.  
-**Observed repository paths:** None. No migration, schema, ORM model or database package/configuration is present in the audited tree.  
-**Gap:** Cannot verify tenant keys, referential integrity, financial precision, ledger constraints, isolation level, row-level security, migration ordering or PostgreSQL/MySQL compatibility.  
-**Risk:** Cross-tenant references, inconsistent financial data, duplicate records, unsafe migrations and unbalanced or partial posting cannot be ruled out.  
-**Required tests:** Fresh-install and upgrade migration tests; tenant composite-FK and uniqueness tests; cross-tenant negative tests; transaction rollback/concurrency tests; numeric precision and debit/credit invariants; PostgreSQL integration suite; MySQL suite only if explicitly supported.
+**Status:** Absent from inspected MYFIN candidate source; not established elsewhere  
+**Evidence:** The 44-file PR #2 tree and 51-file financial feature tree contain no user/principal model, organization membership migration, login/registration/recovery routes, identity-provider configuration or account lifecycle service. The finance migration defines `entities` and financial records, not a human identity and tenant-membership model.  
+**Gap:** The candidate has an `entity_id` ownership boundary for financial records, but no verified mapping from authenticated user → membership → tenant/workspace → entity.  
+**Risk:** Cannot establish user authentication, account lifecycle, organization membership or isolation between principals. An entity ID is not equivalent to a tenant authorization boundary.  
+**Required tests:** Identity lifecycle and identifier uniqueness; verified email/phone linking; user-to-tenant membership; tenant switching; cross-tenant negative access; service principal separation; account recovery and deactivation.
 
-### A2-SEC-004 — Authentication routes and credential controls are not inspectable
+### A2-SEC-003 — MYFIN database is implemented as local SQLite; PostgreSQL/server tenant architecture remains unimplemented
 **Severity:** Critical  
-**Status:** Absent from snapshot / unverified  
-**Expected evidence:** Login/registration/recovery routes, password hashing service, OTP storage/delivery, rate limiting, OIDC callbacks, MFA enrollment, recovery-code handling and authentication tests.  
-**Observed repository paths:** None.  
-**Gap:** Cannot verify the documented 6-character minimum, adaptive salted password hashing, account-enumeration resistance, OTP expiry/replay controls, MFA, OIDC validation or recovery safeguards.  
-**Risk:** Credential compromise, account enumeration, OTP replay, insecure identity linking and account-recovery abuse cannot be ruled out.  
-**Required tests:** SEC-001–SEC-005 from the A1 security matrix, including password-hash inspection, login/recovery enumeration, OTP replay/expiry/rate limits, MFA action binding and invalid OIDC issuer/audience/signature/nonce/state/redirect rejection.
+**Status:** Partial implementation; A1 architecture mismatch/open decision  
+**Evidence:** `migrations/001_finance_and_outbox.sql` defines `entities`, `accounts`, `journal_entries`, `journal_lines` and `sync_outbox` in SQLite SQL. `src/storage/sqlite.ts` implements checksum-tracked migrations and SQLite repository behavior. `tests/sqlite-ledger-integrity.test.ts` uses Node's `node:sqlite` to exercise the real migration.  
+**Gap:** No PostgreSQL schema, server database adapter, row-level security policy, server tenant context or MySQL compatibility implementation was found in these candidate trees. The schema's `entity_id` scoping does not by itself prove cross-user/tenant authorization.  
+**Risk:** A1's PostgreSQL-primary modular backend target is not represented by this local SQLite implementation. Treating local entity scoping as server multi-tenancy would create a serious security design error.  
+**Required tests:** SQLite migration/replay/checksum and ledger integrity tests; entity-boundary negative tests; concurrency and rollback tests; separately, PostgreSQL schema/RLS/tenant-context tests once the server backend exists; MySQL tests only if formally supported.
 
-### A2-SEC-005 — Authorization, role/policy enforcement and tenant middleware are not inspectable
+### A2-SEC-004 — MYFIN ledger invariants, posting and idempotency have meaningful implementation and tests
+**Severity:** High  
+**Status:** Implemented on candidate branch; exact-SHA CI status not established in this audit  
+**Evidence:** `src/ledger/ledger.ts`, `src/ledger/posting-service.ts`, `migrations/001_finance_and_outbox.sql`. SQL triggers enforce balanced posting, matching entity ownership, reversal target constraints and immutability of posted entries/lines. Unique indexes include one reversal per posted entry. `tests/sqlite-ledger-integrity.test.ts` covers migration replay/checksum, unbalanced posting rejection and idempotent replay/conflict.  
+**Gap:** The A2 close record `docs/architecture/MYFIN-A2-CLOSE-001.md` records then-open defects: application-level reversal account inversion/linkage and explicit signed 64-bit adapter boundary checks. It also records posting concurrency/idempotency requiring exact-SHA evidence.  
+**Risk:** Ledger correctness cannot be accepted from schema alone; application service, SQLite adapter and transaction behavior must agree.  
+**Required tests:** Exact-SHA full suite; account-level reversal inversion; duplicate reversal; same-key/different-payload conflict; rollback; signed 64-bit boundaries; concurrent same-key posting; verify database-level constraints under real SQLite.
+
+### A2-SEC-005 — MYFIN IROKA integration is a contract/interface, not a production authenticated integration
 **Severity:** Critical  
-**Status:** Absent from snapshot / blocked  
-**Expected evidence:** Role/permission schema, policy/gate definitions, route middleware, resource authorization, tenant-resolution middleware, delegation checks, service scopes and approval separation logic.  
-**Observed repository paths:** None.  
-**Gap:** Cannot verify default-deny behavior, explicit-deny precedence, tenant context derivation, resource-level authorization, privilege boundaries, delegation expiry, separation of duties or execution-time revalidation.  
-**Risk:** Privilege escalation, cross-tenant data exposure, self-approval and unauthorized financial operations cannot be ruled out.  
-**Required tests:** SEC-009–SEC-014; direct API authorization tests; tenant ID substitution tests; role assignment escalation tests; delegation expiry/revocation tests; incompatible-role and self-approval tests; authorization-cache invalidation tests.
+**Status:** Partial contract implementation; production transport and verifier absent  
+**Evidence:** `src/integration/iroka-contract.ts` defines an IROKA principal, verifier interface, scope/expiry checks and proposal shape requiring owner approval. `tests/core.test.ts` tests the scope verifier contract. `docs/A3-IMPLEMENTATION-BOUNDARIES.md` explicitly says a concrete token signature verifier, issuer key rotation, consent workflow and production transport are not implemented. `docs/architecture/MYFIN-A2-CLOSE-001.md` states authenticated service interoperability is absent.  
+**Gap:** The verifier is injected as an interface; no MYFIN-facing production transport, issuer trust provisioning, durable grants/consent, tenant-bound context adapter or complete proposal lifecycle integration is evidenced. A test double returning a principal does not verify a real signed IROKA token.  
+**Risk:** IROKA scopes could be treated as trusted without production issuer validation or consent/revocation enforcement.  
+**Required tests:** Real Ed25519/JWKS or agreed signed-token verification with issuer/audience/expiry/key status; grant and consent lifecycle; tenant/actor binding; prohibited scope denial; revocation during active requests/jobs; proposal expiry and execution-time MYFIN authorization; end-to-end contract tests across both repos.
 
-### A2-SEC-006 — IROKA service identity, scopes, consent and revocation are not inspectable
+### A2-SEC-006 — MYFIN Android Keystore, SQLCipher key lifecycle, backup and rotation code exists; release proof is incomplete
+**Severity:** High  
+**Status:** Implemented in candidate code; production gates intentionally remain open  
+**Evidence:** `src/security/android-keystore.ts`, `src/security/key-rotation.ts`, `src/security/encrypted-backup.ts`, `src/storage/capacitor.ts`, `native/android/MyfinKeyVaultPlugin.java`, `src/security/production-gates.ts`. Key rotation is staged/reconciled and validates the new SQLite key; encrypted backup wraps a SQLite encrypted export in AES-GCM. The production gate evaluator requires evidence for Keystore lifecycle, DB encryption, WAL/journal/temp encryption, backup, recovery/rotation, physical-device verification and independent review.  
+**Gap:** The code-level gate evaluator is not proof those gates have passed. The review package says independent review has not yet been performed; physical-device protocol remains a separate evidence requirement. PR #2 body records physical-device verification and independent review as outstanding.  
+**Risk:** Emulator/unit success cannot establish real-device Keystore hardware backing, SQLCipher sidecar confidentiality, crash consistency, fresh-install recovery or restore correctness.  
+**Required tests:** Android API/device matrix; wrong-key and Keystore alias-loss fail-closed; WAL/SHM/journal/temp sidecar inspection; abrupt termination during write/rotation/backup/restore; backup tamper/wrong-passphrase/truncation; fresh-install restore; hardware-backed key diagnostics; independent review with exact artifact hashes.
+
+### A2-SEC-007 — MYFIN application authentication and server sessions are not present in the candidate source
 **Severity:** Critical  
-**Status:** Absent from snapshot / blocked  
-**Expected evidence:** IROKA client/service registration, grant/consent schema, token issuance/validation, scope enforcement, context retrieval, proposal endpoints, event handlers, revocation outbox and acknowledgement processing.  
-**Observed repository paths:** None. The A1 contract exists only as documentation at `docs/a1/API-IROKA-INTEGRATION-CONTRACTS.md`; no endpoint or service implementation is present.  
-**Gap:** Cannot verify that IROKA is a separate service principal, that scopes are enforced at every request, that tenant/actor context is cryptographically bound, or that revocation invalidates reads, jobs, contexts and proposals.  
-**Risk:** AI or connector access could exceed consent, cross tenant boundaries or bypass MYFIN financial authority.  
-**Required tests:** SEC-015–SEC-017; prohibited-scope denial tests; grant version and expiry tests; consent revoke during active read/job/stream tests; 5-second propagation target measurement; IROKA outage fail-closed tests; prompt-injection/tool-escalation tests; proposal execution reauthorization tests.
+**Status:** Absent from inspected candidate; unverified elsewhere  
+**Evidence:** The inspected MYFIN candidate file tree contains no login/authentication routes, password hashing service, OTP/MFA/OIDC flow, refresh-token/session model, session revocation endpoint or device trust service. Android Keystore code protects local encryption keys; it is not user authentication or server session management.  
+**Gap:** A1 security requirements for credentials, MFA, OIDC, refresh rotation, replay detection, device sessions and recovery are not implemented in this candidate snapshot.  
+**Risk:** Local encrypted storage may be mistaken for full account authentication and session security.  
+**Required tests:** Password hash and minimum-length tests; account enumeration; OTP replay/expiry/rate limits; MFA; OIDC issuer/audience/signature/nonce/state validation; refresh rotation/replay; logout and remote session/device revocation; secure client token storage.
 
-### A2-SEC-007 — Session, refresh-token and device-trust implementation is not inspectable
+### A2-SEC-008 — IROKA has a real cryptographic identity-verification kernel, but production trust provisioning and revocation infrastructure remain incomplete
 **Severity:** High  
-**Status:** Absent from snapshot / unverified  
-**Expected evidence:** Session/device models, access/refresh token code, rotation/replay detection, logout/revocation endpoints, expiry enforcement, device key binding and native secure-storage implementation.  
-**Observed repository paths:** None.  
-**Gap:** Cannot verify server-side logout, token-family revocation, idle/absolute expiry, refresh replay detection, device revocation or secure client token storage.  
-**Risk:** Stolen or replayed credentials may remain usable; session revocation and device-loss recovery cannot be relied upon.  
-**Required tests:** SEC-006–SEC-008; refresh rotation and replay; logout invalidation; password-reset revocation; device revoke; expiry enforcement; multi-device session isolation; Android secure-storage inspection.
+**Status:** Implemented kernel with explicit production limitations  
+**Evidence:** IROKA `crates/iroka-kernel/src/identity.rs` binds verified assertions to opaque principals. `identity_crypto.rs` implements Ed25519 signature, issuer/key trust, time, audience and revocation checks. `docs/architecture/G01-IDENTITY-CONTRACT.md` states that automated issuer discovery, OIDC integration, key issuance, hardware-backed private-key custody, production revocation storage, tenant trust administration and operational key distribution are not implemented. It identifies `NoRevocations` as test/development-only.  
+**Gap:** IROKA identity is not MYFIN human account identity; its production trust-root and revocation operations are not fully provisioned. The verifier adapter remains part of the trusted computing base.  
+**Risk:** Confusing IROKA agent identity with MYFIN user identity, or using test revocation adapters in production, would undermine the integration boundary.  
+**Required tests:** Production trust-root ceremony; key lifecycle/rotation; authoritative revocation adapter and failure-closed behavior; exact audience/issuer/expiry/nonce validation; tenant trust administration; integration tests with MYFIN's verifier contract.
 
-### A2-SEC-008 — Audit schema, writer, integrity and monitoring are not inspectable
+### A2-SEC-009 — IROKA governed authorization, approval and audit components exist, but are not MYFIN transaction authorization
 **Severity:** High  
-**Status:** Absent from snapshot / blocked  
-**Expected evidence:** Audit/event migrations, append-only writer, integrity/hash/signature mechanism, access controls, privileged-read logging, correlation IDs, alert rules and retention configuration.  
-**Observed repository paths:** None.  
-**Gap:** Cannot verify complete actor/resource/tenant attribution, immutability, tamper detection, audit access restrictions, log redaction or IROKA-to-ledger correlation.  
-**Risk:** Security incidents and financial actions may not be attributable or forensically reconstructable.  
-**Required tests:** SEC-020–SEC-021; unauthorized audit mutation denial; tamper-detection verification; privileged audit-read logging; secret/PII log scanning; cross-service correlation and retention/deletion tests.
+**Status:** Partial kernel implementation; production adapter and execution boundary remain separate  
+**Evidence:** `crates/iroka-kernel/src/service.rs` implements an identity → policy → approval → audit decision pipeline and explicitly says it decides but never executes. `policy.rs` states that policy is in-memory and signing, approval and persistence are not implemented there. `governance.rs` defines an approval verifier contract. `security_store.rs` contains SQLite security state including approval receipts and revoked credentials/keys/approvals; its module comment limits the adapter to a single-node authority service. `GOVERNED-AUTHORIZATION-PIPELINE.md` requires a separate short-lived, scope-bound, revocable, single-use execution grant.  
+**Gap:** IROKA's own governance pipeline is not a substitute for MYFIN's role, tenant, transaction limit and ledger authorization. Production deployment requires concrete trusted adapters, policy lifecycle and execution-grant service.  
+**Risk:** A kernel ALLOW could be incorrectly interpreted as authority to execute a MYFIN financial mutation.  
+**Required tests:** Unknown capability default-deny; approval scope/expiry/revocation; approver independence and separation of duties; single-use execution grant; replay and policy-version changes; adapter outage fail-closed; MYFIN reauthorization at proposal execution.
 
-### A2-SEC-009 — Existing workflows do not currently provide evidence for the requested security controls
+### A2-SEC-010 — IROKA append-only audit implementation exists; MYFIN audit coverage is not evidenced
 **Severity:** High  
-**Status:** Partial CI configuration; functional coverage unverified  
-**Observed paths:**  
-- `.github/workflows/a3-check.yml` (blob `73d20f0c09041d375aa4a6b2516c2b56513e711a`)  
-- `.github/workflows/android-sqlcipher.yml` (blob `e74c197954580df332e35ec286c8dfed68d32da7`)  
-**Evidence:** The A3 workflow installs Node.js and runs `npm install` then `npm run check`. The Android workflow runs `npm run check`, builds a smoke app, generates a Capacitor project, builds APKs and invokes Android smoke scripts. Neither workflow defines identity, authorization, tenant-isolation, IROKA, session or audit test jobs.  
-**Additional blocker:** The audited Git trees contain no `package.json`, lockfile, `scripts/`, Gradle project or application source, although the workflows reference these inputs. Workflow execution against this exact tree is therefore not supported by the visible repository contents.  
-**Trigger scope:** Both workflows' pull-request trigger is restricted to base branch `feat/a3-ci-validation-base`; the documentation branch is not in that PR trigger filter. Both define `workflow_dispatch`, but no run was started as part of this read-only audit.  
-**Risk:** A green result from these workflows, if obtained on a different source state, would not prove the security controls in this audit. Current repository workflow inputs appear incomplete at the audited refs.  
-**Required tests/evidence:** Restore or identify the authoritative app source and lockfile; make workflow triggers and checkout refs explicit; run the workflows against exact target SHA; add dedicated security test jobs for SEC-001–SEC-027; inspect all job logs and skipped steps.
+**Status:** IROKA partial implementation; MYFIN audit absent/unverified  
+**Evidence:** IROKA `crates/iroka-kernel/src/audit_store.rs` implements an SQLite audit sink with append-only update/delete triggers and SHA-256 event chaining. IROKA `service.rs` escalates if audit persistence fails. MYFIN candidate migration has posted-ledger immutability triggers but no corresponding security audit event store, actor/delegation event schema or tamper-evident audit writer was found in the inspected tree.  
+**Gap:** IROKA audit chain and MYFIN financial/security audit are distinct domains; no shared correlation or end-to-end MYFIN↔IROKA audit propagation was demonstrated.  
+**Risk:** Financial actions, consent, delegated access, IROKA proposals and MYFIN approvals may not be reconstructable as one attributable lifecycle.  
+**Required tests:** IROKA chain verification/tamper tests; audit sink failure escalates; MYFIN actor/tenant/resource event completeness; no secret leakage; privileged audit-read logging; correlation IDs across IROKA proposal and MYFIN approval/posting; retention and integrity verification.
 
-### A2-SEC-010 — Privacy, encryption, key management and backup controls are not inspectable
+### A2-SEC-011 — IROKA tenant-aware API contract is specified, but MYFIN tenant enforcement integration is not demonstrated
+**Severity:** Critical  
+**Status:** Contract specified; integration unverified  
+**Evidence:** IROKA `docs/architecture/A2-API-DATA-AND-EVENT-CONTRACTS.md` requires every tenant-scoped request to be authorized before access, indexing, rendering, export or retrieval; actor is set by authentication middleware and never caller-asserted; tenant ID is not trusted solely from the request body. The MYFIN candidate uses local `entity_id` ownership and does not include a server tenant/membership adapter.  
+**Gap:** No verified end-to-end mapping exists in the inspected source from MYFIN user/membership/tenant context into IROKA request context and back to MYFIN financial entity authorization.  
+**Risk:** Cross-tenant retrieval or proposal execution if the systems rely on caller-supplied tenant IDs or mismatched identity namespaces.  
+**Required tests:** Cross-repo tenant substitution; authenticated actor binding; entity/tenant mapping; retrieval/export/job isolation; revoke membership during active IROKA work; MYFIN reauthorization before every consequential operation.
+
+### A2-SEC-012 — Candidate CI and test sources exist, but exact-SHA acceptance is not established by this audit
 **Severity:** High  
-**Status:** Absent from snapshot / unverified  
-**Expected evidence:** Encryption libraries/configuration, KMS/HSM or key-custody design, secret management, TLS configuration, encrypted object storage, backup jobs, restore procedures, privacy notices, export/deletion workflows and retention policy.  
-**Observed repository paths:** None.  
-**Gap:** Cannot verify encryption at rest/in transit, key rotation/recovery, encrypted backup integrity, deletion propagation, legal holds, export controls or model-provider data handling.  
-**Risk:** Sensitive financial and identity data could be exposed, retained improperly or unrecoverable after key/backup failure.  
-**Required tests:** SEC-018–SEC-019 and SEC-022–SEC-024; key rotation/restore; encryption configuration inspection; export authorization/expiry; deletion tombstone propagation; legal-hold exceptions; backup restore and tenant-isolation tests.
+**Status:** Test source present; execution evidence not collected in this correction  
+**Evidence:** MYFIN candidate has `tests/core.test.ts`, `tests/sqlite-ledger-integrity.test.ts`, `tests/key-rotation.test.ts`, `tests/encrypted-backup.test.ts`, `tests/capacitor-adapter.test.ts` and workflows `.github/workflows/a3-check.yml`, `.github/workflows/android-sqlcipher.yml`. IROKA main has Rust unit/integration tests including `crates/iroka-kernel/tests/authorization_contract.rs` and a Rust CI workflow.  
+**Gap:** Test files do not prove that tests passed on the exact audited heads. The A2 correction did not poll all candidate workflow runs or inspect complete logs/artifacts. MYFIN PR #2 is still draft and non-mergeable at inspection.  
+**Risk:** Treating test source, earlier SHA runs or generic build success as current security acceptance.  
+**Required tests/evidence:** Fetch workflow runs for exact MYFIN head `d89d0db...` and IROKA head `911e4e0...`; inspect all jobs, skipped steps, logs and artifacts; rerun on changed SHAs; separately execute missing identity/session/tenant/integration tests. Do not merge on the basis of this report.
 
-## 4. Control coverage summary
+## 4. Domain coverage matrix
 
-| Domain | Repository evidence at audited refs | Audit classification | Priority |
+| Domain | MYFIN candidate | IROKA main | Overall disposition |
 |---|---|---|---|
-| Identity/principals | No source/schema | Absent from snapshot; unverified | P0 |
-| Database/migrations/tenant constraints | No source/schema | Absent from snapshot; blocked | P0 |
-| Authentication/credentials/MFA/OIDC | No source/config | Absent from snapshot; unverified | P0 |
-| Authorization/roles/policies | No source/config | Absent from snapshot; blocked | P0 |
-| IROKA identity/scopes/consent/revocation | Contract docs only | Target specified; implementation absent from snapshot | P0 |
-| Sessions/refresh/device trust | No source/client storage code | Absent from snapshot; unverified | P1 |
-| Audit/integrity/monitoring | No source/schema/config | Absent from snapshot; blocked | P1 |
-| Privacy/encryption/keys/backups | No source/config | Absent from snapshot; unverified | P1 |
-| CI/security tests | Two generic workflows; no app inputs visible | Partial workflow definitions; security coverage absent | P0 |
+| User identity/account lifecycle | Not found | Agent/credential identity kernel | MYFIN user identity gap |
+| Database | SQLite local finance schema | SQLite security/audit stores | PostgreSQL/server tenancy not evidenced |
+| Authentication | No user login/session auth | Ed25519 credential verification kernel | Distinct identity domains; bridge incomplete |
+| Authorization | IROKA scope contract only | Governed policy/approval pipeline | MYFIN server RBAC/ABAC absent |
+| IROKA integration | Verifier interface and proposal contract | Kernel identity/governance exists | Production transport/trust/consent bridge absent |
+| Sessions/devices | Android Keystore for local key custody | Credential/key revocation, not MYFIN sessions | MYFIN session/device service gap |
+| Audit | Ledger immutability constraints | Append-only SHA-256 chain | MYFIN security audit and cross-system correlation gap |
+| Encryption | SQLCipher/Keystore/backup/rotation code | Cryptographic credential verification and protected stores | MYFIN device/recovery proof incomplete |
+| CI/tests | Candidate workflows and tests | Rust tests/workflow | Exact-SHA evidence still required |
 
-## 5. A1 security acceptance matrix disposition
+## 5. A1 security acceptance test disposition
 
-The 27 tests listed in `docs/a1/SECURITY-IDENTITY-AUTHORIZATION-PRIVACY.md` are requirements only. No executable test suite or run evidence was found in the audited repository tree.
+The 27 A1 tests remain requirements. Existing tests cover only parts of ledger, SQLite, IROKA contract, key rotation, backup and IROKA kernel behavior. No evidence in this correction establishes all 27 passing.
 
-| Test IDs | Coverage | Result |
+| A1 test area | Existing evidence | Remaining gap |
 |---|---|---|
-| SEC-001–SEC-005 | Password, enumeration, OTP, MFA, OIDC | Not runnable — implementation/test source absent |
-| SEC-006–SEC-008 | Session, refresh replay, device revoke | Not runnable — implementation/test source absent |
-| SEC-009–SEC-014 | Tenant isolation, query/export, cache/job, escalation, duties, delegation | Not runnable — implementation/test source absent |
-| SEC-015–SEC-017 | IROKA scopes, revocation, prompt injection | Not runnable — implementation/test source absent |
-| SEC-018–SEC-019 | Encryption and key rotation/recovery | Not runnable — implementation/config absent |
-| SEC-020–SEC-021 | Audit tampering and sensitive logging | Not runnable — implementation/config absent |
-| SEC-022–SEC-027 | Export, deletion/legal hold, backup, support, outage, incident revocation | Not runnable — implementation/config absent |
+| Password, account enumeration, OTP, MFA, OIDC | No MYFIN implementation/tests found | Entire user-authentication suite |
+| Session, refresh replay, device revoke | No MYFIN session implementation found | Entire session suite |
+| Tenant isolation, query/export/cache/job, delegation, SoD | IROKA contract and local entity ledger tests | MYFIN server tenant and authorization enforcement |
+| IROKA scopes, revocation, prompt/tool injection | MYFIN verifier interface tests; IROKA crypto and revocation abstractions | Production trust/consent/transport and cross-repo tests |
+| Encryption/key rotation | MYFIN code and unit/integration test sources | Exact-SHA runs, real-device, sidecars, crash/fresh-install and independent review |
+| Audit integrity/logging | IROKA audit implementation | MYFIN audit and cross-system correlation |
+| Export/deletion/legal hold/backup/support/outage/incident | Encrypted backup primitives and Android protocols | Full lifecycle/privacy/support implementation and tests |
 
-No test was marked passed or failed because none could be executed against an inspectable implementation.
+## 6. Required next execution sequence
 
-## 6. Required next actions
+### P0 — Reconcile the candidate branch stack
+1. Inspect all open MYFIN PRs and candidate branch dependencies against current `main`.
+2. Reconcile the latest financial calendar, account/transaction, Android shell and Keystore sidecar branches without force-push or branch deletion.
+3. Preserve the existing Android APK as regression baseline.
+4. Obtain exact-SHA workflow status and complete logs before any A4 acceptance.
 
-### P0 — Restore authoritative implementation visibility
-1. Identify the authoritative MYFIN application repository/repositories and exact branch/commit SHAs.
-2. Confirm whether backend, Android/web client, database migrations and IROKA adapter live in separate repositories.
-3. Provide or expose the source trees and lockfiles needed for a true A2 audit.
-4. Re-run the source inventory against those exact refs; do not infer implementation from A1 documents.
+### P0 — Close MYFIN identity, tenancy and authorization architecture
+1. Implement/identify authoritative MYFIN user identity and account lifecycle.
+2. Define user → membership → tenant/workspace → entity mapping.
+3. Implement server-side RBAC/ABAC and transaction authorization, not merely local entity scoping.
+4. Define session/refresh/device trust and recovery.
+5. Add a MYFIN security audit event store with immutable/tamper-evident evidence.
 
-### P0 — Build a source-to-control evidence map
-For every identity, database, authentication, authorization and IROKA control, record:
-- Exact path and symbol/table/configuration.
-- Request/data flow and enforcement point.
-- Tenant and actor context source.
-- Failure behavior.
-- Existing test path and exact command/workflow.
-- Exact-SHA run ID, complete logs, skipped tests and artifact evidence.
+### P0 — Complete the MYFIN↔IROKA trust boundary
+1. Bind the IROKA cryptographic verifier and issuer/key lifecycle to MYFIN's token contract.
+2. Establish consent/grant persistence, scopes, tenant and actor binding, expiry and revocation.
+3. Keep IROKA decision/approval separate from MYFIN financial execution authority.
+4. Reauthorize every proposal at MYFIN execution time.
+5. Add cross-repository contract, revocation, replay, tenant-isolation and audit-correlation tests.
 
-### P1 — Verify session, audit and privacy controls
-Inspect client secure storage, session revocation, audit integrity, cryptographic key custody, data retention, deletion, export and backup recovery after source visibility is restored.
+### P1 — Close Android storage evidence
+Complete exact-head workflow runs, sidecar inspection, real-device verification, backup/recovery fault injection and independent security review.
 
-### P1 — CI readiness
-Reconcile workflow triggers and checkout refs with the canonical branch model; ensure workflow inputs exist at the target SHA; add security-focused test jobs. Do not claim security acceptance from generic type/unit or APK smoke jobs.
+## 7. Final disposition
 
-## 7. A2 disposition
+**Repository inspection:** Corrected and completed for the known MYFIN implementation branches, supporting encrypted-storage POC and IROKA main ref listed above.  
+**MYFIN implementation:** Partial A3 foundation exists on unmerged candidate branches.  
+**MYFIN identity/authentication/session:** Not present in inspected candidate source; unresolved.  
+**MYFIN server tenancy/authorization:** Not present as a server implementation; local SQLite entity ownership only.  
+**IROKA identity/governance/audit:** Substantive kernel implementation exists, with documented production adapter/trust/revocation limits.  
+**MYFIN↔IROKA production integration:** Not demonstrated; contract groundwork only.  
+**Exact-SHA CI acceptance:** Not established by this correction.  
+**A1 freeze:** Not recommended until A1 findings and the identity/tenant/authorization architecture are resolved.  
+**Merge/deployment:** Not authorized; PR #2 remains draft/open/unmerged and non-mergeable at inspection.
 
-**Read-only repository inspection:** Completed for the two available Git trees and their visible files.  
-**Implementation verification:** Blocked — application source and schema are not present in the inspected repository snapshot.  
-**Security acceptance:** Not established.  
-**A1 freeze:** Not recommended until A1 cross-document findings are resolved and implementation architecture can be reconciled.  
-**A3 implementation:** Not started or authorized by this audit.  
-**Merge/deployment:** Not authorized.
-
-This audit must be superseded by a source-backed A2 audit once the authoritative application repositories and refs are identified.
+This report supersedes the earlier incorrect statement that no MYFIN application source existed in the inspected project ecosystem. It must be followed by exact-SHA workflow evidence and, where additional implementation repositories/branches are in scope, source reconciliation before any production security conclusion.
