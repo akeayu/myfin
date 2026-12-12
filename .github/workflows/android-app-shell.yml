@@ -1,0 +1,54 @@
+name: MYFIN Android finance app shell
+on:
+  push:
+    branches:
+      - feat/a3-android-finance-app-shell
+  pull_request:
+    branches:
+      - fix/a3-user-accessible-encrypted-backup-export
+permissions:
+  contents: read
+jobs:
+  android-app-shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Verify existing core contracts
+        run: npm run check
+      - name: Build actual MYFIN finance app web bundle
+        run: npm run build:android-app
+      - name: Generate native Android project from MYFIN app target
+        run: npx cap add android --config capacitor.app.config.ts
+      - name: Disable Android app-data auto-backup
+        run: node scripts/patch-android-manifest.mjs
+      - name: Sync Capacitor native plugins
+        run: npx cap sync android --config capacitor.app.config.ts
+      - name: Build MYFIN Android debug APK
+        run: |
+          chmod +x android/gradlew
+          ./android/gradlew -p android app:assembleDebug
+      - name: Verify APK package and app-shell assets
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'assets/public/index.html'
+          unzip -p "$APK" assets/public/index.html | grep -q 'MYFIN'
+          unzip -p "$APK" assets/public/index.html | grep -q 'የገንዘብ አስተዳደር'
+          sha256sum "$APK"
+      - name: Upload MYFIN app-shell APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-android-app-shell-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
