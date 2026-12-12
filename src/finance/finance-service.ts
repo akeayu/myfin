@@ -97,10 +97,10 @@ export class FinanceService {
       sourceReference: "MYFIN_UI:" + JSON.stringify({ type: input.type, category: input.category.trim().slice(0,60), note: (input.note ?? "").trim().slice(0,120) }),
       lines: input.type === "income" ? [
         { accountId: cash.id, currency, debitMinor: amount.minorUnits, creditMinor: 0n, memo: input.category },
-        { accountId: counterpartRows[0].id, currency, debitMinor: 0n, creditMinor: amount.minorUnits, memo: input.note ?? undefined }
+        { accountId: counterpartRows[0].id, currency, debitMinor: 0n, creditMinor: amount.minorUnits, ...(input.note ? { memo: input.note } : {}) }
       ] : [
         { accountId: counterpartRows[0].id, currency, debitMinor: amount.minorUnits, creditMinor: 0n, memo: input.category },
-        { accountId: cash.id, currency, debitMinor: 0n, creditMinor: amount.minorUnits, memo: input.note ?? undefined }
+        { accountId: cash.id, currency, debitMinor: 0n, creditMinor: amount.minorUnits, ...(input.note ? { memo: input.note } : {}) }
       ]
     };
     const result = await postJournalEntry(entry, {
