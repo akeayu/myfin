@@ -2,10 +2,12 @@ name: MYFIN Android finance app shell
 on:
   push:
     branches:
-      - feat/a3-android-finance-app-shell\n      - feat/a3-encrypted-finance-accounts-transactions
+      - feat/a3-android-finance-app-shell
+      - feat/a3-encrypted-finance-accounts-transactions
   pull_request:
     branches:
-      - fix/a3-user-accessible-encrypted-backup-export\n      - feat/a3-android-finance-app-shell
+      - fix/a3-user-accessible-encrypted-backup-export
+      - feat/a3-android-finance-app-shell
 permissions:
   contents: read
 jobs:
