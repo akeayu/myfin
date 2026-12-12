@@ -77,7 +77,7 @@ describe("Capacitor SQLite async adapter contract", () => {
       "BEGIN",
       "  SELECT CASE WHEN NEW.id = 'blocked' THEN RAISE(ABORT, 'blocked') END;",
       "END;"
-    ].join("\\n");
+    ].join("\n");
     await applyAsyncMigrations(db, [{ id: "001_trigger_test.sql", sql }]);
     const triggerCall = fake.calls.find(call => call.method === "run" && String(call.args[0]).includes("CREATE TRIGGER sample_guard"));
     expect(triggerCall).toBeDefined();
