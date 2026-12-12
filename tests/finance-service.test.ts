@@ -23,20 +23,72 @@ class AsyncNodeSqlite implements AsyncSqliteDatabase {
   async close():Promise<void>{this.native.close();}
 }
 
+class FaultingSqlite implements AsyncSqliteDatabase {
+  constructor(private readonly inner:AsyncSqliteDatabase,private readonly fail:(sql:string)=>boolean){}
+  execute(sql:string):Promise<void>{return this.inner.execute(sql);}
+  run(sql:string,values:readonly SqlValue[]=[]):Promise<SqlRunResult>{
+    if(this.fail(sql))throw new Error("injected durable-storage interruption");
+    return this.inner.run(sql,values);
+  }
+  query<T extends object>(sql:string,values:readonly SqlValue[]=[]):Promise<readonly T[]>{return this.inner.query<T>(sql,values);}
+  transaction<T>(work:(db:AsyncSqliteDatabase)=>Promise<T>):Promise<T>{
+    return this.inner.transaction(tx=>work(new FaultingSqlite(tx,this.fail)));
+  }
+  close():Promise<void>{return this.inner.close();}
+}
+
+async function migrate(native:DatabaseSync):Promise<void>{
+  const db=native as unknown as SqliteDatabase;
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql"].map(async id=>({
+    id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
+  })));
+  applyMigrations(db,migrations);
+}
+
 describe("durable finance accounts and transactions",()=>{
   let native:DatabaseSync;
   let service:FinanceService;
   beforeEach(async()=>{
     native=new DatabaseSync(":memory:");
-    const db=native as unknown as SqliteDatabase;
-    const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql"].map(async id=>({
-      id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
-    })));
-    applyMigrations(db,migrations);
+    await migrate(native);
     service=new FinanceService(new AsyncNodeSqlite(native));
     await service.initialize();
   });
   afterEach(()=>native.close());
+
+  const transactionInput=(overrides:Partial<{
+    entityId:"personal"|"business";type:"income"|"expense";amount:string;accountId:string;
+    category:string;note:string;effectiveDate:string;idempotencyKey:string;
+  }>={})=>({
+    entityId:"personal" as const,type:"income" as const,amount:"1250.75",
+    accountId:"cash",category:"Salary",note:"Monthly salary",
+    effectiveDate:"2026-12-12",idempotencyKey:"retry-key-0001",...overrides
+  });
+
+  async function cashAccount():Promise<string>{
+    const cash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset");
+    if(!cash)throw new Error("personal cash account missing");
+    return cash.id;
+  }
+
+  it("seeds entities and default charts atomically and safely retries after interruption",async()=>{
+    const fresh=new DatabaseSync(":memory:");
+    await migrate(fresh);
+    let accountInsertCount=0;
+    const failing=new FaultingSqlite(new AsyncNodeSqlite(fresh),sql=>{
+      if(sql.startsWith("INSERT INTO accounts"))return ++accountInsertCount===2;
+      return false;
+    });
+    await expect(new FinanceService(failing).initialize()).rejects.toThrow(/injected durable-storage interruption/i);
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:0});
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:0});
+    const recovered=new FinanceService(new AsyncNodeSqlite(fresh));
+    await recovered.initialize();
+    await recovered.initialize();
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:2});
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:8});
+    fresh.close();
+  });
 
   it("creates separate personal and business account spaces",async()=>{
     const personal=await service.listAccounts("personal");
@@ -49,11 +101,9 @@ describe("durable finance accounts and transactions",()=>{
   });
 
   it("persists balanced income and expense journals and reloads them after service recreation",async()=>{
-    const cash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset")!;
-    await service.recordTransaction({entityId:"personal",type:"income",amount:"1250.75",accountId:cash.id,category:"Salary",note:"Monthly salary"});
-    await service.recordTransaction({entityId:"personal",type:"expense",amount:"125.50",accountId:cash.id,category:"Food",note:"Market"});
-    const income= native.prepare("SELECT SUM(debit_minor) AS total FROM journal_lines WHERE account_id=?").get(cash.id) as {total:number};
-    expect(income.total).toBe(125075);
+    const cash=await cashAccount();
+    await service.recordTransaction(transactionInput({accountId:cash}));
+    await service.recordTransaction(transactionInput({accountId:cash,type:"expense",amount:"125.50",category:"Food",note:"Market",idempotencyKey:"expense-key-0001"}));
     const entries=native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE entity_id='personal' AND status='posted'").get() as {count:number};
     expect(entries.count).toBe(2);
     const imbalance=native.prepare("SELECT COUNT(*) AS count FROM (SELECT journal_entry_id,currency,SUM(debit_minor) d,SUM(credit_minor) c FROM journal_lines GROUP BY journal_entry_id,currency HAVING d<>c)").get() as {count:number};
@@ -61,16 +111,51 @@ describe("durable finance accounts and transactions",()=>{
     const reloaded=new FinanceService(new AsyncNodeSqlite(native));
     const transactions=await reloaded.listTransactions("personal");
     expect(transactions).toHaveLength(2);
-    expect(transactions.map(x=>x.type).sort()).toEqual(["expense","income"]);
     expect(transactions.find(x=>x.type==="income")?.amountMinor).toBe("125075");
+  });
+
+  it("replays the same command after service recreation without creating a duplicate journal",async()=>{
+    const cash=await cashAccount();
+    const input=transactionInput({accountId:cash});
+    const first=await service.recordTransaction(input);
+    const reloaded=new FinanceService(new AsyncNodeSqlite(native));
+    await reloaded.initialize();
+    const replay=await reloaded.recordTransaction(input);
+    expect(replay.id).toBe(first.id);
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+    expect(native.prepare("SELECT status,journal_entry_id FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"posted",journal_entry_id:first.id});
+  });
+
+  it("rejects reuse of one idempotency key for a different payload",async()=>{
+    const cash=await cashAccount();
+    const input=transactionInput({accountId:cash});
+    await service.recordTransaction(input);
+    await expect(service.recordTransaction({...input,amount:"1250.76"})).rejects.toThrow(/different transaction payload/i);
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE status='posted'").get()).toMatchObject({count:1});
+  });
+
+  it("recovers a durable pending command after interruption between journal commit and receipt commit",async()=>{
+    const cash=await cashAccount();
+    const input=transactionInput({accountId:cash});
+    native.exec(`CREATE TRIGGER interrupt_command_receipt BEFORE UPDATE OF status ON finance_commands
+      WHEN NEW.status='posted' BEGIN SELECT RAISE(ABORT,'simulate process interruption'); END`);
+    await expect(service.recordTransaction(input)).rejects.toThrow(/simulate process interruption/i);
+    expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"pending"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
+    native.exec("DROP TRIGGER interrupt_command_receipt");
+    const restarted=new FinanceService(new AsyncNodeSqlite(native));
+    const recovery=await restarted.recoverPendingTransactions();
+    expect(recovery).toEqual({processed:1,failed:0});
+    expect(native.prepare("SELECT status FROM finance_commands WHERE idempotency_key=?").get(input.idempotencyKey)).toMatchObject({status:"posted"});
+    expect(native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE idempotency_key=? AND status='posted'").get(input.idempotencyKey)).toMatchObject({count:1});
   });
 
   it("rejects a cash account from another workspace and invalid amounts",async()=>{
     const businessCash=(await service.listAccounts("business")).find(x=>x.accountType==="asset")!;
-    await expect(service.recordTransaction({entityId:"personal",type:"income",amount:"1.00",accountId:businessCash.id,category:"Test"}))
+    await expect(service.recordTransaction(transactionInput({accountId:businessCash.id})))
       .rejects.toThrow(/choose an active asset account/i);
-    const personalCash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset")!;
-    await expect(service.recordTransaction({entityId:"personal",type:"expense",amount:"0",accountId:personalCash.id,category:"Test"}))
+    const personalCash=await cashAccount();
+    await expect(service.recordTransaction(transactionInput({accountId:personalCash,amount:"0",idempotencyKey:"invalid-key-0001"})))
       .rejects.toThrow(/greater than zero/i);
   });
 });

@@ -67,6 +67,39 @@ describe("Capacitor SQLite async adapter contract", () => {
     expect(fake.native.close).not.toHaveBeenCalled();
   });
 
+  it("executes complete SQLite trigger definitions through run without truncating CASE bodies", async () => {
+    const fake = fakeConnection();
+    const db = CapacitorSqliteDatabase.fromConnection(fake.connection);
+    const sql = [
+      "CREATE TABLE sample(id TEXT PRIMARY KEY);",
+      "CREATE TRIGGER sample_guard BEFORE INSERT ON sample",
+      "WHEN NEW.id IS NOT NULL",
+      "BEGIN",
+      "  SELECT CASE WHEN NEW.id = 'blocked' THEN RAISE(ABORT, 'blocked') END;",
+      "END;"
+    ].join("\n");
+    await applyAsyncMigrations(db, [{ id: "001_trigger_test.sql", sql }]);
+    const triggerCall = fake.calls.find(call => call.method === "run" && String(call.args[0]).includes("CREATE TRIGGER sample_guard"));
+    expect(triggerCall).toBeDefined();
+    expect(String(triggerCall?.args[0])).toContain("RAISE(ABORT, 'blocked') END;");
+    expect(String(triggerCall?.args[0]).trimEnd().endsWith("END;")).toBe(true);
+  });
+
+  it("executes inline SQLite triggers with nested CASE terminators as one statement", async () => {
+    const fake = fakeConnection();
+    const db = CapacitorSqliteDatabase.fromConnection(fake.connection);
+    const sql = [
+      "CREATE TABLE sample(id TEXT PRIMARY KEY);",
+      "CREATE TRIGGER sample_inline_guard BEFORE INSERT ON sample BEGIN SELECT CASE WHEN NEW.id = 'blocked' THEN RAISE(ABORT, 'END; is data, not syntax') END; END;",
+      "CREATE TRIGGER sample_simple_guard BEFORE UPDATE ON sample BEGIN SELECT RAISE(ABORT, 'inline guard'); END;"
+    ].join("\\n");
+    await applyAsyncMigrations(db, [{ id: "001_inline_trigger_test.sql", sql }]);
+    const triggers = fake.calls.filter(call => call.method === "run" && String(call.args[0]).includes("CREATE TRIGGER"));
+    expect(triggers).toHaveLength(2);
+    expect(String(triggers[0]?.args[0])).toContain("RAISE(ABORT, 'END; is data, not syntax') END; END;");
+    expect(String(triggers[1]?.args[0])).toContain("BEGIN SELECT RAISE(ABORT, 'inline guard'); END;");
+  });
+
   it("applies migrations asynchronously and detects immutable migration drift", async () => {
     const fake = fakeConnection();
     const db = CapacitorSqliteDatabase.fromConnection(fake.connection);
