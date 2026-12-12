@@ -6,6 +6,7 @@ on:
   pull_request:
     branches:
       - fix/a3-user-accessible-encrypted-backup-export
+      - feat/a3-encrypted-finance-accounts-transactions
 permissions:
   contents: read
 jobs:
