@@ -82,7 +82,7 @@ describe("Capacitor SQLite async adapter contract", () => {
     const triggerCall = fake.calls.find(call => call.method === "run" && String(call.args[0]).includes("CREATE TRIGGER sample_guard"));
     expect(triggerCall).toBeDefined();
     expect(String(triggerCall?.args[0])).toContain("RAISE(ABORT, 'blocked') END;");
-    expect(String(triggerCall?.args[0])).toMatch(/\\nEND;$/);
+    expect(String(triggerCall?.args[0]).trimEnd().endsWith("END;")).toBe(true);
   });
 
   it("applies migrations asynchronously and detects immutable migration drift", async () => {
