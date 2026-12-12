@@ -5,8 +5,9 @@ import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAc
 import migration001 from "../migrations/001_finance_and_outbox.sql?raw";
 import migration002 from "../migrations/002_outbox_leases.sql?raw";
 import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
+import migration004 from "../migrations/004_account_lifecycle.sql?raw";
 
-type EntryType = "income" | "expense";
+type EntryType = "income" | "expense" | "transfer";
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const state:{page:string;entity:FinanceEntity;filter:string;accounts:readonly FinanceAccount[];entries:readonly FinanceTransaction[];service:FinanceService|null;ready:boolean}={
   page:"dashboard",entity:"personal",filter:"all",accounts:[],entries:[],service:null,ready:false
@@ -17,7 +18,7 @@ function toast(message:string){const node=$<HTMLDivElement>("toast");node.textCo
 function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
 function money(minor:string|number){const value=BigInt(minor);const negative=value<0n;const absolute=negative?-value:value;const whole=absolute/100n;const fraction=(absolute%100n).toString().padStart(2,"0");return (negative?"−":"")+new Intl.NumberFormat("am-ET").format(whole)+"."+fraction+" ብር";}
 function escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
-function signed(entry:FinanceTransaction){return (entry.type==="income"?"+":"−")+money(entry.amountMinor);}
+function signed(entry:FinanceTransaction){return (entry.type==="income"?"+":entry.type==="expense"?"−":"⇄")+money(entry.amountMinor);}
 async function refresh(){
   if(!state.service||!state.ready)return;
   state.accounts=await state.service.listAccounts(state.entity);
@@ -31,34 +32,38 @@ function render(){
   const stats=document.querySelectorAll(".stats strong");
   if(stats[0])stats[0].textContent="+ "+money(income.toString());
   if(stats[1])stats[1].textContent="− "+money(expense.toString());
-  const row=(e:FinanceTransaction)=>'<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":"↗")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(e.effectiveDate)+'</small></div><div class="txamount '+(e.type==="income"?"green":"red")+'">'+signed(e)+'</div></div>';
+  const row=(e:FinanceTransaction)=>'<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(e.effectiveDate)+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div></div>';
   const sorted=[...state.entries];
   $("recent").innerHTML=sorted.length?sorted.slice(0,4).map(row).join(""):'<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered=state.filter==="all"?sorted:sorted.filter(x=>x.type===state.filter);
   $("allTransactions").innerHTML=filtered.length?filtered.map(row).join(""):'<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
-  $("accountList").innerHTML=state.accounts.map(a=>'<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.accountType.toUpperCase())+' · '+escapeHtml(a.currency)+'</small></div><span class="muted">'+(a.isActive?"ንቁ":"ዝግ")+'</span></div>').join("")||'<div class="empty">ሂሳብ የለም።</div>';
+  $("accountList").innerHTML=state.accounts.map(a=>'<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.accountType.toUpperCase())+' · '+escapeHtml(a.currency)+'</small></div><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>').join("")||'<div class="empty">ሂሳብ የለም።</div>';
   const assetAccounts=state.accounts.filter(a=>a.accountType==="asset");
   $("entryAccount").innerHTML=assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
+  $("entryTargetAccount").innerHTML=assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
+  $("entryTargetAccount").disabled=assetAccounts.length<2;
   $("dataStatus").textContent="SQLCipher የተመሰጠረ ማከማቻ · ንቁ";
   $("dataStatus").classList.add("green");
   $("today").textContent=new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date())+" · "+(state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
 }
-function openEntry(type:EntryType){if(!state.ready){toast("የተመሰጠረ ማከማቻ እስኪከፈት ይጠብቁ።");return;} $("entryType").value=type;$("entryModal").classList.add("open");$("entryAmount").focus();}
+function openEntry(type:EntryType){if(!state.ready){toast("የተመሰጠረ ማከማቻ እስኪከፈት ይጠብቁ።");return;} $("entryType").value=type;$("transferAccountField").hidden=type!=="transfer";$("entryModal").classList.add("open");$("entryAmount").focus();}
 function close(id:string){$(id).classList.remove("open");}
 async function boot(){
   try{
     if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     const db=await CapacitorSqliteDatabase.open({database:"myfin_finance",encrypted:true,encryptionSecretProvider:new AndroidKeystoreSecretProvider(),version:1});
-    await applyAsyncMigrations(db,[{id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},{id:"003_finance_command_receipts.sql",sql:migration003}]);
+    await applyAsyncMigrations(db,[{id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},{id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004}]);
     state.service=new FinanceService(db);
     await state.service.initialize();
     const recovery=await state.service.recoverPendingTransactions();
     state.ready=true;
     await refresh();
+    if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1") await runFullAppAcceptance();
     toast(recovery.failed>0?"የተወሰኑ ግብይቶች እንደገና ሊሞከሩ ይጠብቃሉ።":"የተመሰጠረ የፋይናንስ ማከማቻ ተከፍቷል።");
   }catch(error){
     state.ready=false;
     const message=error instanceof Error?error.message:"የውሂብ ማከማቻ ስህተት።";
+    if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1")console.error("MYFIN_FULL_APP_ACCEPTANCE:FAIL",error);
     $("dataStatus").textContent="የተመሰጠረ ማከማቻ አልተከፈተም";
     $("dataStatus").classList.remove("green");
     $("recent").innerHTML='<div class="empty">'+escapeHtml(message)+'<br>ውሂብ ያለ ምስጠራ አይቀመጥም።</div>';
@@ -68,7 +73,9 @@ async function boot(){
   }
 }
 document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
-document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense")openEntry(type);else toast("የሂሳብ ዝውውር በሚቀጥለው የልማት ደረጃ ይገናኛል።");}));
+document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense"||type==="transfer")openEntry(type);}));
+$("entryType").addEventListener("change",()=>{$("transferAccountField").hidden=$<HTMLSelectElement>("entryType").value!=="transfer";});
+$("accountList").addEventListener("click",async event=>{const target=event.target;if(!(target instanceof Element))return;const button=target.closest<HTMLButtonElement>("[data-deactivate-account]");if(!button||!state.service)return;button.disabled=true;try{const changed=await state.service.deactivateAccount(state.entity,button.dataset.deactivateAccount!);if(!changed)throw new Error("Account is already inactive or outside this workspace.");await refresh();toast("ሂሳቡ ተዘግቷል።");}catch(error){toast(error instanceof Error?error.message:"ሂሳቡን መዝጋት አልተቻለም።");}finally{button.disabled=false;}});
 $("closeModal").addEventListener("click",()=>close("entryModal"));
 $("entryModal").addEventListener("click",e=>{if(e.target===$("entryModal"))close("entryModal");});
 $("entryForm").addEventListener("input",()=>{pendingTransactionKey=null;});
@@ -81,7 +88,7 @@ $("entryForm").addEventListener("submit",async e=>{
     const accountId=$<HTMLSelectElement>("entryAccount").value;
     if(!accountId)throw new Error("ንቁ የንብረት ሂሳብ ይፍጠሩ።");
     if(!pendingTransactionKey)pendingTransactionKey=globalThis.crypto.randomUUID();
-    await state.service.recordTransaction({entityId:state.entity,type,amount,accountId,category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value,idempotencyKey:pendingTransactionKey});
+    await state.service.recordTransaction({entityId:state.entity,type,amount,accountId,...(type==="transfer"?{targetAccountId:$<HTMLSelectElement>("entryTargetAccount").value}:{}),category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value,idempotencyKey:pendingTransactionKey});
     await refresh();close("entryModal");$("entryForm").reset();pendingTransactionKey=null;toast("ግብይቱ በተመሰጠረ ዳታቤዝ ተመዝግቧል።");
   }catch(error){toast(error instanceof Error?error.message:"ግብይቱን መመዝገብ አልተቻለም።");}
   finally{button.disabled=false;}
@@ -104,4 +111,36 @@ $("accountForm").addEventListener("submit",async e=>{
   finally{button.disabled=false;}
 });
 $("language").addEventListener("change",e=>{const v=(e.target as HTMLSelectElement).value;toast(v==="en"?"English translation is being added in the localization increment.":"ቋንቋ፡ አማርኛ");});
+async function runFullAppAcceptance():Promise<void>{
+  if(!state.service)throw new Error("Acceptance gate requires the live full-app FinanceService.");
+  const service=state.service;
+  const ensureAccount=async(entityId:FinanceEntity,name:string):Promise<FinanceAccount>=>{
+    const found=(await service.listAccounts(entityId)).find(account=>account.name===name);
+    return found??service.createAccount({entityId,name,accountType:"asset",currency:"ETB"});
+  };
+  const personalAccounts=await service.listAccounts("personal");
+  const businessAccounts=await service.listAccounts("business");
+  const personalCash=personalAccounts.find(account=>account.accountType==="asset");
+  const businessCash=businessAccounts.find(account=>account.accountType==="asset");
+  if(!personalCash||!businessCash)throw new Error("Acceptance gate could not find both workspace cash accounts.");
+  const savings=await ensureAccount("personal","CI Acceptance Savings");
+  if((await service.listAccounts("business")).some(account=>account.id===savings.id))throw new Error("Cross-workspace account isolation failed.");
+  const disposable=await service.createAccount({entityId:"personal",name:"CI Acceptance Deactivation",accountType:"asset",currency:"ETB"});
+  if(!(await service.deactivateAccount("personal",disposable.id)))throw new Error("Account deactivation did not update one row.");
+  if(await service.deactivateAccount("personal",disposable.id))throw new Error("Account deactivation was not idempotent.");
+  if((await service.listAccounts("personal")).some(account=>account.id===disposable.id))throw new Error("Inactive account remained in the active account list.");
+  const common={entityId:"personal" as const,amount:"12.34",currency:"ETB",accountId:personalCash.id,category:"CI Acceptance Income",note:"Synthetic full-app acceptance",effectiveDate:"2026-12-13"};
+  await service.recordTransaction({...common,type:"income",idempotencyKey:"ci-full-app-income-001"});
+  await service.recordTransaction({...common,type:"expense",category:"CI Acceptance Expense",idempotencyKey:"ci-full-app-expense-001"});
+  await service.recordTransaction({...common,type:"transfer",category:"CI Acceptance Transfer",targetAccountId:savings.id,idempotencyKey:"ci-full-app-transfer-001"});
+  const entries=await service.listTransactions("personal");
+  for(const category of ["CI Acceptance Income","CI Acceptance Expense","CI Acceptance Transfer"]){
+    if(entries.filter(entry=>entry.category===category).length!==1)throw new Error("Acceptance transaction was missing or duplicated: "+category);
+  }
+  const bootKey="myfin_full_app_acceptance_boot_count";
+  const bootCount=Number(localStorage.getItem(bootKey)??"0")+1;
+  localStorage.setItem(bootKey,String(bootCount));
+  console.log("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS",JSON.stringify({bootCount,entries:entries.length,personalAccounts:(await service.listAccounts("personal")).length,businessAccounts:(await service.listAccounts("business")).length}));
+  if(bootCount>=2)console.log("MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS",JSON.stringify({bootCount,verifiedTransactions:3}));
+}
 boot();

@@ -39,7 +39,7 @@ class FaultingSqlite implements AsyncSqliteDatabase {
 
 async function migrate(native:DatabaseSync):Promise<void>{
   const db=native as unknown as SqliteDatabase;
-  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql"].map(async id=>({
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql"].map(async id=>({
     id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
   })));
   applyMigrations(db,migrations);
@@ -98,6 +98,26 @@ describe("durable finance accounts and transactions",()=>{
     const created=await service.createAccount({entityId:"business",name:"Business Bank",accountType:"asset",currency:"ETB"});
     expect(created.entityId).toBe("business");
     expect((await service.listAccounts("personal")).some(x=>x.id===created.id)).toBe(false);
+  });
+
+  it("enforces immutable account identity and soft deactivation",async()=>{
+    const account=await service.createAccount({entityId:"personal",name:"Lifecycle Test",accountType:"asset",currency:"ETB"});
+    expect(await service.deactivateAccount("personal",account.id)).toBe(true);
+    expect(await service.deactivateAccount("personal",account.id)).toBe(false);
+    expect((await service.listAccounts("personal")).some(x=>x.id===account.id)).toBe(false);
+    expect(()=>native.prepare("UPDATE accounts SET name='Changed' WHERE id=?").run(account.id)).toThrow(/identity fields are immutable/i);
+    expect(()=>native.prepare("DELETE FROM accounts WHERE id=?").run(account.id)).toThrow(/cannot be deleted/i);
+  });
+
+  it("posts transfers between active asset accounts as balanced double-entry journals",async()=>{
+    const source=await cashAccount();
+    const destination=await service.createAccount({entityId:"personal",name:"Transfer Destination",accountType:"asset",currency:"ETB"});
+    const posted=await service.recordTransaction({entityId:"personal",type:"transfer",amount:"25.50",accountId:source,targetAccountId:destination.id,category:"Transfer",idempotencyKey:"transfer-test-001"});
+    expect(posted.lines).toMatchObject([
+      {accountId:destination.id,debitMinor:2550n,creditMinor:0n},
+      {accountId:source,debitMinor:0n,creditMinor:2550n}
+    ]);
+    expect((await service.listTransactions("personal")).filter(x=>x.type==="transfer")).toHaveLength(1);
   });
 
   it("persists balanced income and expense journals and reloads them after service recreation",async()=>{

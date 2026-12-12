@@ -10,13 +10,14 @@ export interface FinanceAccount {
   readonly accountType: FinanceAccountType; readonly currency: string; readonly isActive: boolean;
 }
 export interface FinanceTransaction {
-  readonly id: string; readonly entityId: string; readonly type: "income" | "expense";
+  readonly id: string; readonly entityId: string; readonly type: "income" | "expense" | "transfer";
   readonly amountMinor: string; readonly currency: string; readonly effectiveDate: string;
   readonly recordedAt: string; readonly accountId: string; readonly category: string; readonly note: string;
 }
 interface TransactionIntent {
   readonly entityId: FinanceEntity;
-  readonly type: "income" | "expense";
+  readonly type: "income" | "expense" | "transfer";
+  readonly targetAccountId?: string;
   readonly amountMinor: string;
   readonly currency: string;
   readonly accountId: string;
@@ -113,6 +114,15 @@ export class FinanceService {
     return account;
   }
 
+  /** Deactivate an account without deleting or rewriting its posted ledger history. */
+  async deactivateAccount(entityId: FinanceEntity, accountId: string): Promise<boolean> {
+    const result = await this.db.run(
+      "UPDATE accounts SET is_active=0 WHERE id=? AND entity_id=? AND is_active=1",
+      [accountId, entityId]
+    );
+    return result.changes === 1;
+  }
+
   /**
    * The caller supplies one stable key per user submission. The normalized
    * command is committed to the encrypted local database before ledger posting.
@@ -120,8 +130,8 @@ export class FinanceService {
    * journal ID, timestamp, and content hash across process restarts.
    */
   async recordTransaction(input: {
-    entityId: FinanceEntity; type: "income" | "expense"; amount: string; currency?: string;
-    accountId: string; category: string; note?: string; effectiveDate?: string; idempotencyKey: string;
+    entityId: FinanceEntity; type: "income" | "expense" | "transfer"; amount: string; currency?: string;
+    accountId: string; targetAccountId?: string; category: string; note?: string; effectiveDate?: string; idempotencyKey: string;
   }): Promise<PostedJournalEntry> {
     const idempotencyKey = validateIdempotencyKey(input.idempotencyKey);
     const currency = currencyCode(input.currency ?? "ETB");
@@ -132,8 +142,9 @@ export class FinanceService {
     if (!category) throw new Error("Transaction category is required.");
     const intent: TransactionIntent = {
       entityId: input.entityId, type: input.type, amountMinor: amount.minorUnits.toString(),
-      currency, accountId: input.accountId, category, note,
-      effectiveDate: validateEffectiveDate(input.effectiveDate ?? NOW().slice(0, 10))
+      currency, accountId: input.accountId,
+      ...(input.type === "transfer" && input.targetAccountId ? { targetAccountId: input.targetAccountId } : {}),
+      category, note, effectiveDate: validateEffectiveDate(input.effectiveDate ?? NOW().slice(0, 10))
     };
     const payloadHash = await sha256Hex(JSON.stringify(intent));
     let command = (await this.db.query<FinanceCommandRow>(
@@ -150,12 +161,27 @@ export class FinanceService {
       if (!cash || cash.account_type !== "asset" || cash.currency !== currency) {
         throw new Error("Choose an active asset account in the selected workspace and currency.");
       }
-      const counterpartType = intent.type === "income" ? "income" : "expense";
-      const counterpartRows = await this.db.query<{ id: string }>(
-        "SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND is_active=1 ORDER BY code LIMIT 1",
-        [intent.entityId, counterpartType, currency]
-      );
-      if (!counterpartRows[0]) throw new Error("The default " + counterpartType + " account is missing.");
+      let counterpartRows: readonly { id: string }[];
+      if (intent.type === "transfer") {
+        const targetId = intent.targetAccountId?.trim();
+        if (!targetId || targetId === intent.accountId) throw new Error("A different destination asset account is required for transfers.");
+        const targetRows = await this.db.query<{ id: string; account_type: string; currency: string }>(
+          "SELECT id,account_type,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1",
+          [targetId, intent.entityId]
+        );
+        const target = targetRows[0];
+        if (!target || target.account_type !== "asset" || target.currency !== currency) {
+          throw new Error("Choose an active destination asset account in the same workspace and currency.");
+        }
+        counterpartRows = [{ id: target.id }];
+      } else {
+        const counterpartType = intent.type === "income" ? "income" : "expense";
+        counterpartRows = await this.db.query<{ id: string }>(
+          "SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND is_active=1 ORDER BY code LIMIT 1",
+          [intent.entityId, counterpartType, currency]
+        );
+        if (!counterpartRows[0]) throw new Error("The default " + counterpartType + " account is missing.");
+      }
       const now = NOW();
       const candidate: StoredTransactionCommand = {
         version: 1, intent, journalEntryId: ID(), recordedAt: now,
@@ -238,6 +264,9 @@ export class FinanceService {
       lines: intent.type === "income" ? [
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
         { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
+      ] : intent.type === "expense" ? [
+        { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
+        { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
       ] : [
         { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
@@ -298,7 +327,7 @@ export class FinanceService {
     const output: FinanceTransaction[] = [];
     for (const row of rows) {
       if (!String(row.source_reference).startsWith("MYFIN_UI:")) continue;
-      const metadata = JSON.parse(String(row.source_reference).slice(9)) as { type: "income"|"expense"; category: string; note: string };
+      const metadata = JSON.parse(String(row.source_reference).slice(9)) as { type: "income"|"expense"|"transfer"; category: string; note: string };
       const lines = await this.db.query<any>("SELECT account_id,currency,debit_minor,credit_minor FROM journal_lines WHERE journal_entry_id=? ORDER BY id", [row.id]);
       const cashLine = lines.find((line:any) => (metadata.type === "income" ? Number(line.debit_minor) > 0 : Number(line.credit_minor) > 0));
       const amountLine = lines.find((line:any) => Number(line.debit_minor) > 0 || Number(line.credit_minor) > 0);
