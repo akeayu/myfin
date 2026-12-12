@@ -187,6 +187,56 @@ async function sha256(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Returns true only after the outer trigger BEGIN/END pair is closed. */
+function hasCompleteTrigger(sql: string): boolean {
+  let depth = 0;
+  let i = 0;
+  while (i < sql.length) {
+    const char = sql[i]!;
+    if (char === "'" || char === '"' || char === "`") {
+      const quote = char;
+      i++;
+      while (i < sql.length) {
+        if (sql[i] === quote) {
+          if (sql[i + 1] === quote) { i += 2; continue; }
+          i++;
+          break;
+        }
+        if (sql[i] === "\\" && quote !== "'") i++;
+        i++;
+      }
+      continue;
+    }
+    if (char === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < sql.length && sql[i] !== "\n") i++;
+      continue;
+    }
+    if (char === "/" && sql[i + 1] === "*") {
+      i += 2;
+      while (i < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) i++;
+      i = Math.min(sql.length, i + 2);
+      continue;
+    }
+    if (/[A-Za-z_]/.test(char)) {
+      const start = i++;
+      while (i < sql.length && /[A-Za-z0-9_]/.test(sql[i]!)) i++;
+      const token = sql.slice(start, i).toUpperCase();
+      if (token === "BEGIN" || token === "CASE") depth++;
+      else if (token === "END" && depth > 0) {
+        depth--;
+        if (depth === 0) {
+          while (i < sql.length && /\s/.test(sql[i]!)) i++;
+          if (sql[i] === ";") return true;
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+  return false;
+}
+
 /** Execute migration statements without splitting SQLite trigger bodies at internal semicolons. */
 async function executeMigrationSql(tx: AsyncSqliteDatabase, sql: string): Promise<void> {
   const lines = sql.split(/\r?\n/);
@@ -205,11 +255,16 @@ async function executeMigrationSql(tx: AsyncSqliteDatabase, sql: string): Promis
       await flushOrdinary();
       inTrigger = true;
       trigger = line + "\n";
+      if (hasCompleteTrigger(trigger)) {
+        await tx.run(trigger.trim());
+        trigger = "";
+        inTrigger = false;
+      }
       continue;
     }
     if (inTrigger) {
       trigger += line + "\n";
-      if (/^\s*END;\s*$/i.test(line)) {
+      if (hasCompleteTrigger(trigger)) {
         await tx.run(trigger.trim());
         trigger = "";
         inTrigger = false;
