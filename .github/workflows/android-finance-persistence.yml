@@ -6,6 +6,7 @@ on:
       - fix/a3-android-emulator-kvm-startup
       - fix/a3-capacitor-trigger-migration-execution
       - fix/a3-sqlite-migration-parser-escaping
+      - fix/a3-sqlite-trigger-test-assertion
   pull_request:
     branches:
       - feat/a3-encrypted-finance-accounts-transactions
