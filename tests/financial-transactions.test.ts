@@ -93,6 +93,7 @@ describe("account-to-transaction integration", () => {
   it("rejects zero/negative values, same-account postings, and malformed currency", async () => {
     await expect(recordFinancialTransaction(command({ amountMinor: 0n }), accounts, ledger)).rejects.toThrow(/positive/i);
     await expect(recordFinancialTransaction(command({ amountMinor: -1n }), accounts, ledger)).rejects.toThrow(/positive/i);
+    await expect(recordFinancialTransaction(command({ amountMinor: 1n << 63n }), accounts, ledger)).rejects.toThrow(/64-bit/i);
     await expect(recordFinancialTransaction(command({ creditAccountId: "cash" }), accounts, ledger)).rejects.toThrow(/different/i);
     await expect(recordFinancialTransaction(command({ currency: "ET" }), accounts, ledger)).rejects.toThrow(/currency/i);
   });
