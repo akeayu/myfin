@@ -61,12 +61,12 @@ jobs:
             if (close < 0) throw new Error('Unclosed repositories block in ' + block);
             const section = source.slice(insertAt, close);
             if (!section.includes('maven-central.storage-download.googleapis.com')) {
-              source = source.slice(0, insertAt) + '\\n        ' + mirror + source.slice(insertAt);
+              source = source.slice(0, insertAt) + '\n        ' + mirror + source.slice(insertAt);
             }
           }
           fs.writeFileSync(path, source);
           const verify = fs.readFileSync(path, 'utf8');
-          if ((verify.match(/maven-central\\.storage-download\\.googleapis\\.com/g) || []).length !== 2) {
+          if ((verify.match(/maven-central\.storage-download\.googleapis\.com/g) || []).length !== 2) {
             throw new Error('Expected mirror in both plugin and dependency repositories');
           }
           console.log('PASS: Google Maven Central mirror configured for plugin and dependency resolution.');
