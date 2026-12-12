@@ -61,6 +61,7 @@ export async function recordFinancialTransaction(
   required(input.description, "Description");
   if (!["income", "expense", "transfer"].includes(input.type)) throw new Error("Unsupported transaction type.");
   if (input.amountMinor <= 0n) throw new Error("Transaction amount must be positive.");
+  if (input.amountMinor > (1n << 63n) - 1n) throw new Error("Transaction amount exceeds SQLite signed 64-bit INTEGER range.");
   const currency = currencyCode(input.currency);
   if (input.debitAccountId === input.creditAccountId) throw new Error("Debit and credit accounts must be different.");
 
