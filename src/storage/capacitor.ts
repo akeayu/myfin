@@ -187,6 +187,42 @@ async function sha256(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Execute migration statements without splitting SQLite trigger bodies at internal semicolons. */
+async function executeMigrationSql(tx: AsyncSqliteDatabase, sql: string): Promise<void> {
+  const lines = sql.split(/\\r?\\n/);
+  let ordinary = "";
+  let trigger = "";
+  let inTrigger = false;
+  const flushOrdinary = async (): Promise<void> => {
+    const statements = ordinary.split(";");
+    ordinary = statements.pop() ?? "";
+    for (const statement of statements) {
+      if (statement.trim()) await tx.execute(statement.trim());
+    }
+  };
+  for (const line of lines) {
+    if (!inTrigger && /^\\s*CREATE\\s+TRIGGER\\b/i.test(line)) {
+      await flushOrdinary();
+      inTrigger = true;
+      trigger = line + "\\n";
+      continue;
+    }
+    if (inTrigger) {
+      trigger += line + "\\n";
+      if (/;\\s*END;\\s*$/.test(line) || /^\\s*END;\\s*$/.test(line)) {
+        await tx.run(trigger.trim());
+        trigger = "";
+        inTrigger = false;
+      }
+    } else {
+      ordinary += line + "\\n";
+      await flushOrdinary();
+    }
+  }
+  if (inTrigger) throw new Error("Unterminated SQLite trigger in migration.");
+  if (ordinary.trim()) await tx.execute(ordinary.trim());
+}
+
 /** Applies immutable migrations using asynchronous plugin operations. */
 export async function applyAsyncMigrations(db: AsyncSqliteDatabase, migrations: readonly AsyncSqlMigration[]): Promise<AppliedAsyncMigration[]> {
   await db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)");
@@ -204,7 +240,7 @@ export async function applyAsyncMigrations(db: AsyncSqliteDatabase, migrations: 
       continue;
     }
     await db.transaction(async tx => {
-      await tx.execute(migration.sql);
+      await executeMigrationSql(tx, migration.sql);
       await tx.run("INSERT INTO schema_migrations(id, checksum, applied_at) VALUES(?,?,?)", [migration.id, checksum, new Date().toISOString()]);
     });
   }
