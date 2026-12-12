@@ -4,10 +4,11 @@ on:
     branches:
       - feat/a3-financial-calendar-offline-iroka-foundation
       - fix/a3-keystore-fail-closed-sidecar
+      - feat/a3-durable-account-lifecycle
   pull_request:
     branches:
       - main
-  workflow_dispatch:
+  workflow_dispatch
 concurrency:
   group: myfin-android-sqlcipher-${{ github.ref }}
   cancel-in-progress: true
