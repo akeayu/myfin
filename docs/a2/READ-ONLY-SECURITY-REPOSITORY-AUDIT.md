@@ -206,3 +206,122 @@ Complete exact-head workflow runs, sidecar inspection, real-device verification,
 **Merge/deployment:** Not authorized; PR #2 remains draft/open/unmerged and non-mergeable at inspection.
 
 This report supersedes the earlier incorrect statement that no MYFIN application source existed in the inspected project ecosystem. It must be followed by exact-SHA workflow evidence and, where additional implementation repositories/branches are in scope, source reconciliation before any production security conclusion.
+
+
+## 8. A2 exact-head branch, Android acceptance and IROKA reconciliation update (2026-12-13)
+
+**Mode:** Read-only source/PR/workflow reconciliation plus documentation-only update. No application source, PR branch, workflow, production system or deployment was modified.
+
+This section supersedes the earlier §3 finding A2-SEC-012 and the exact-SHA CI statements in §§7 and 5 where the newer run evidence below applies. It does not close the broader identity, tenant authorization, production IROKA or physical-device gaps.
+
+### 8.1 MYFIN PR #14 / #15 / #16 — current metadata
+
+| PR | Head branch @ exact SHA | Base branch @ recorded base SHA | State | Mergeability |
+|---|---|---|---|---|
+| #14 — Android Gradle retry / finance persistence | `fix/a3-gradle-maven429-retry` @ `5a0c886398cffd1aaf4554ab9bb70eabf874b684` | `feat/a3-encrypted-finance-accounts-transactions` @ `cefefae12ff2b9cc90be9261fa8ea5414f7b1a7e` | Open, draft | GitHub: mergeable |
+| #15 — account lifecycle and financial transaction integration | `feat/a3-account-transaction-ci` @ `9d8dd5c8a92eccfe293f5c67135d13f371e4d7db` | `feat/a3-ci-validation-base` @ `75431c1c6f6fef652c4aaaa60ced9a67f97e40e4` | Open, draft | GitHub: not mergeable |
+| #16 — full finance app physical-device acceptance APK | `fix/a3-inline-trigger-fixture-newline` @ `71e351621dac5ab3086798b427a93fffe44996f9` | `feat/a3-android-finance-app-shell` @ `5f86da2ebb42b3688f92d1fbcf290e2e752cc30f` | Open, draft | GitHub: mergeable |
+
+All three remain unmerged. Draft status is not approval to merge.
+
+### 8.2 Actual Git ancestry and dependency graph
+
+The PR base targets do not form a clean linear stack:
+
+- #14 head `5a0c886...` is one commit ahead of #16 head `71e3516...`; the compare operation identifies #16 head as their merge base. However, #14 targets the separate finance feature branch at `cefefae...`, while #16 targets the Android app-shell branch at `5f86da2...`. Those two declared base refs are themselves diverged (2 commits ahead / 5 behind, common base `182d4d8fdf0e7e6451c5fd5866a6b679fd42e556`). Therefore #14 is not a clean child PR whose target is #16, despite the shared commit ancestry.
+- #15 is a separate account/transaction candidate lane. Its base-to-head comparison is diverged (14 commits ahead / 7 behind). Compared with #16 head, #15 and #16 diverge from common ancestor `d89d0db63a676114f7e532065bbb0673dfdb1014`: #15 has 48 commits on its side and #16 has 14 commits on its side. #15's code is not integrated into #16's full-app head.
+- #15's PR metadata reports `mergeable=false`; its base branch is also behind/diverged from its head. It must not be treated as a merge-ready feature dependency.
+- #14's successful persistence workflow does not establish that #15's account/transaction source is included in #16's APK.
+
+**Dependency conclusion:** preserve #16 as the existing full-app regression baseline; treat #15 as an independent feature candidate requiring controlled integration into a new full-app candidate branch. Reconcile #14's divergent target separately; do not infer a safe merge sequence from PR numbers or names.
+
+### 8.3 Exact-SHA workflow evidence
+
+| Candidate | Run(s) | Observed result | What the workflow actually proves |
+|---|---|---|---|
+| #14 head `5a0c886...` | Push `48989894871`; PR `48989906751` | Both completed successfully | Dedicated encrypted finance-persistence smoke APK; type/unit checks; emulator process-stop/relaunch verification; artifact upload |
+| #16 head `71e3516...` | App-shell PR `48991395285`; persistence push `48989192361`; persistence PR `48989201681` | All completed successfully | Actual finance-app web bundle and debug APK build/asset checks in `48991395285`; separate persistence-smoke APK tests in the other two runs |
+| #15 head `9d8dd5c...` | A3 checks push `48997559891`; Android SQLCipher push `48997559921` | Both completed successfully | `npm run check`; separate Android storage-smoke build, WebView control and SQLCipher/Keystore/fresh-install/sidecar verification |
+
+Job-level inspection found no failed or skipped step in the successful jobs listed above. The #15 exact-head lookup returned no `pull_request`-event workflow run; the two observed successful runs are push-event runs. This is recorded as missing PR-event evidence, not as proof that the push checks failed.
+
+**Critical distinction:** #15's Android workflow builds `npm run build:android-smoke`, not the MYFIN finance app target. Its successful SQLCipher run is storage/security evidence, not account/transaction UI acceptance. #14's persistence workflow selects `app/android-finance-persistence-smoke.html`; it is also a dedicated smoke app, not the complete finance app.
+
+### 8.4 Preserved #16 APK regression baseline
+
+Run `48991395285` checked out the #16 app-shell head and completed:
+- `npm run check`;
+- `npm run build:android-app`;
+- selection of `capacitor.app.config.ts`;
+- Capacitor Android project generation and plugin sync;
+- Gradle `app:assembleDebug`;
+- package and embedded MYFIN/Amharic app-shell asset checks;
+- APK upload.
+
+The APK SHA-256 recorded in the complete job log is:
+
+`14b2fe50f76849bf81e4e10b2fdfc20c3be1c7fe5de30b0c3fd44754ffcbcd91`
+
+Artifact ID: `16622969448`; uploaded artifact ZIP SHA-256: `b6d2b603b5d8e7c6efc6c95be6b2090a7e602693e2aa806a0494dac754406801`.
+
+**Baseline rule:** retain this exact APK and hash as the pre-integration regression reference. Do not overwrite or relabel it as an integrated #15 build. Any integrated candidate must produce a separate APK, separate SHA-256 and separate artifact record.
+
+### 8.5 Required full-app Android acceptance gate for integrated #15 source
+
+No existing successful run proves this gate. The present `.github/workflows/android-app-shell.yml` builds the actual finance app and checks embedded assets, but it does not install or exercise the app in an emulator. The Android persistence workflow uses a dedicated smoke entry point. The #15 Android SQLCipher workflow also builds the storage smoke target. Therefore, the full-app gate remains outstanding.
+
+Before accepting an integrated #15 candidate, the exact integrated commit must satisfy all of the following:
+
+1. **Source integration and migration wiring**
+   - Integrate `src/accounts/account-repository.ts`, `src/transactions/financial-transactions.ts`, their migration and tests into the full app source line.
+   - Wire the account/transaction operations into the actual app startup/service and user-facing flows; a passing library test alone does not prove the app invokes them.
+   - The current #16 `app/main.ts` imports `FinanceService` and lists migrations `001_finance_and_outbox.sql`, `002_outbox_leases.sql` and `003_finance_command_receipts.sql`. It does not list #15's `003_account_lifecycle.sql` or import #15's `AccountRepository` / `financial-transactions` modules. The integration must explicitly resolve this wiring gap.
+   - Both branches introduce distinct `003_*.sql` migration files. The migration runner sorts full migration IDs and rejects duplicate IDs; the integrated manifest must include both distinct IDs, preserve deterministic ordering and checksum immutability, and test fresh install plus upgrade from an existing database. Do not assume a file present in the repository is automatically applied.
+2. **Exact-SHA source checks**
+   - Run `npm run check` on the integrated commit, including all account persistence, financial transaction, ledger, idempotency and migration tests.
+   - Test account creation/listing/deactivation, immutable account identity, entity isolation, active-account/currency validation, income/expense/transfer posting, balanced double-entry, duplicate-key replay, same-key/different-payload rejection, rollback and signed 64-bit boundaries.
+3. **Actual MYFIN app APK**
+   - Build with `npm run build:android-app`, the app Capacitor config and Gradle `app:assembleDebug` from the same integrated SHA.
+   - Verify APK package identity, embedded app bundle, expected app modules and migration resources; record APK SHA-256 and artifact ID.
+4. **Android runtime acceptance on that exact APK**
+   - Install and launch the actual MYFIN app APK (not the storage smoke app).
+   - Exercise account creation, listing and deactivation; record income, expense and transfer; verify displayed balances/history and persisted journal state.
+   - Force-stop the app, relaunch, and verify accounts and transactions survive restart with no duplicate posting.
+   - Verify personal/business workspace or entity separation with synthetic data and negative cross-entity access tests.
+   - Verify encrypted database/key handling and relevant sidecar behavior remain intact after the new migrations and feature wiring.
+5. **Evidence integrity**
+   - The workflow must assert explicit pass/fail markers for each required scenario, fail closed on missing markers, upload the exact APK, and bind the test log and artifact to the same full commit SHA.
+   - Emulator success is required CI evidence; physical-device acceptance remains a separate release gate and must record device/API level, APK SHA-256 and observed results.
+
+**Acceptance status:** Not yet satisfied. The existing #16 APK is a regression baseline only; no combined #15 + #16 full-app APK or full-app runtime test has been produced in this reconciliation.
+
+### 8.6 IROKA PR #146 — current-main reconciliation and Clippy failure
+
+Current metadata:
+- PR #146 remains open and draft; base branch `main` at stale recorded base SHA `6b7004c897907f5ca40de58fee7222732fd7cde0`.
+- Head branch `architecture/a2-implementation-contract-reconciliation` at `80d3240c872f6637c6cd881177bc7a057939fac3`.
+- Current IROKA `main`: `911e4e0dd75d0f51d5f4200666064217c54f1793`.
+- Current comparison from PR head to current main: diverged, PR head 36 commits ahead and 2 commits behind; common ancestor `6b7004c897907f5ca40de58fee7222732fd7cde0`.
+- The two main-side commits add `.github/workflows/iroka-production-readonly-preflight.yml`. PR #146 has not incorporated that current-main workflow change. No rebase or source modification was performed.
+
+Exact-head Rust verification run `47652190466` on `80d3240...`:
+- Formatting: passed.
+- All-target compilation: passed.
+- Production-feature exclusion check: passed.
+- Unit/contract tests: 94 passed, 0 failed.
+- Additional integration/contract tests: 2 passed, 0 failed.
+- Clippy: failed; the job therefore failed overall.
+
+**Precise Clippy finding:** `crates/iroka-kernel/src/policy_lifecycle.rs:399`, trait method `G02CellContextResolver::resolve_context`, returns `Result<CellPolicyContext, ()>`. With `-D warnings`, Clippy's `result_unit_err` lint rejects a unit error type and recommends a domain-specific error type. The failing run stopped at this lint after the earlier gates passed. This is a source-quality blocker, not a failed test suite.
+
+PR #146's description still contains older head/behind counts and historical successful CI statements; the live PR metadata and exact-head run above are authoritative for this update. The required future sequence is to reconcile the branch with current main, resolve the typed-error lint in an authorized implementation change, then rerun all gates on the resulting exact SHA. No implementation code was modified here.
+
+### 8.7 Updated A2 disposition
+
+- MYFIN PR #14 and #16 have successful exact-head workflows for their respective persistence-smoke and app-build scopes.
+- MYFIN PR #15 has successful push-event checks and a storage-smoke run, but it is a divergent, unmergeable draft candidate and is not integrated into the full-app APK.
+- The #16 APK SHA-256 above is retained as the regression baseline; it is not evidence for the integrated #15 source.
+- The integrated full-app Android acceptance gate is **not run / not passed**. Migration and app wiring must be reconciled first.
+- IROKA PR #146 remains 36 commits ahead / 2 behind current main and has an exact-head Clippy failure at `policy_lifecycle.rs:399`; no source repair or rebase was made.
+- Broader A2 remains **PARTIAL / NOT CLOSED** because MYFIN human identity, server sessions, server tenant authorization and production MYFIN↔IROKA integration remain unresolved.
+- No PR was merged, no implementation branch was changed, and no deployment or production mutation occurred.
