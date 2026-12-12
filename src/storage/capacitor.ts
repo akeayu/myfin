@@ -189,7 +189,7 @@ async function sha256(value: string): Promise<string> {
 
 /** Execute migration statements without splitting SQLite trigger bodies at internal semicolons. */
 async function executeMigrationSql(tx: AsyncSqliteDatabase, sql: string): Promise<void> {
-  const lines = sql.split(/\\r?\\n/);
+  const lines = sql.split(/\r?\n/);
   let ordinary = "";
   let trigger = "";
   let inTrigger = false;
@@ -201,21 +201,21 @@ async function executeMigrationSql(tx: AsyncSqliteDatabase, sql: string): Promis
     }
   };
   for (const line of lines) {
-    if (!inTrigger && /^\\s*CREATE\\s+TRIGGER\\b/i.test(line)) {
+    if (!inTrigger && /^\s*CREATE\s+TRIGGER\b/i.test(line)) {
       await flushOrdinary();
       inTrigger = true;
-      trigger = line + "\\n";
+      trigger = line + "\n";
       continue;
     }
     if (inTrigger) {
-      trigger += line + "\\n";
-      if (/;\\s*END;\\s*$/.test(line) || /^\\s*END;\\s*$/.test(line)) {
+      trigger += line + "\n";
+      if (/^\s*END;\s*$/i.test(line)) {
         await tx.run(trigger.trim());
         trigger = "";
         inTrigger = false;
       }
     } else {
-      ordinary += line + "\\n";
+      ordinary += line + "\n";
       await flushOrdinary();
     }
   }
