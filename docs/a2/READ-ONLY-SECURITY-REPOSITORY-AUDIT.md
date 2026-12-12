@@ -20,7 +20,7 @@ At `main` (`b34ae18b64b9292f9b014b708e5123a68e4dcf5b`), the complete recursive G
 
 At the specification branch HEAD (`dac395a63b092b6a3c0dbcd32cff9b38efecd41c`), the tree contains those same two workflow files, the root README and the five A1 specification documents under `docs/a1/`. No application implementation paths are present in that snapshot.
 
-**Interpretation:** The requested controls are not verifiable from `akeayu/myfin` at the audited refs. This is recorded as **absent from the inspected repository snapshot / unverified**, not as proof that no implementation exists in another repository, private branch, deployment, external identity provider or service. No production system was accessed.
+**Interpretation:** The requested controls are not verifiable from `akeayu/myfin` at the audited refs. The related `akeayu/myfin-encrypted-storage-poc` repository was also inspected and contains no source files beyond its README. This is recorded as **absent from the inspected repository snapshots / unverified**, not as proof that no implementation exists in another repository, unlisted private branch, deployment, external identity provider or service. No production system was accessed.
 
 ## 2. Repository evidence and method
 
@@ -31,7 +31,7 @@ At the specification branch HEAD (`dac395a63b092b6a3c0dbcd32cff9b38efecd41c`), t
 | `main` | `b34ae18b64b9292f9b014b708e5123a68e4dcf5b` | Root README + two workflow files |
 | `docs/a1-master-blueprint-v0.1` | `dac395a63b092b6a3c0dbcd32cff9b38efecd41c` | Root README + two workflow files + five A1 documents |
 
-The recursive Git tree responses were complete (`truncated=false`). The audit also fetched and inspected the five A1 documents and both workflow files at the specification branch revision.
+The recursive Git tree responses were complete (`truncated=false`). A related private repository, `akeayu/myfin-encrypted-storage-poc`, was also discovered and inspected at `main` SHA `d11a9766080d94a2ffc06b2dc74f06ba318dbd4d`; its complete tree contains only `README.md` and no implementation files. It therefore adds no verifiable database/encryption source evidence. The audit also fetched and inspected the five A1 documents and both workflow files at the specification branch revision.
 
 ### 2.2 Evidence classification
 
