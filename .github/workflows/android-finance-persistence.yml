@@ -8,6 +8,7 @@ on:
       - fix/a3-sqlite-migration-parser-escaping
       - fix/a3-sqlite-trigger-test-assertion
       - fix/a3-sqlite-trigger-inline-terminators
+      - fix/a3-inline-trigger-fixture-newline
   pull_request:
     branches:
       - feat/a3-encrypted-finance-accounts-transactions
