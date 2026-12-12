@@ -41,12 +41,34 @@ jobs:
         run: node scripts/patch-android-manifest.mjs
       - name: Sync Capacitor native plugins
         run: npx cap sync android
-      - name: Build actual MYFIN Android debug APK
+      - name: Build actual MYFIN Android debug APK with bounded Maven 429 recovery
+        shell: bash
         run: |
+          set -euo pipefail
           chmod +x android/gradlew
-          ./android/gradlew -p android app:assembleDebug
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+          delays=(15 30 60)
+          for attempt in 1 2 3 4; do
+            log="/tmp/myfin-gradle-build-attempt-${attempt}.log"
+            echo "===== MYFIN APK BUILD ATTEMPT ${attempt}/4 ====="
+            if ./android/gradlew -p android app:assembleDebug 2>&1 | tee "$log"; then
+              test -s android/app/build/outputs/apk/debug/app-debug.apk
+              sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+              exit 0
+            else
+              status=$?
+            fi
+            if ! grep -Eqi 'status code 429|Too Many Requests' "$log"; then
+              echo "Non-throttling Gradle failure; refusing blind retry."
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Maven Central remained rate-limited after four bounded attempts."
+              exit "$status"
+            fi
+            delay="${delays[$((attempt-1))]}"
+            echo "Maven Central HTTP 429; retrying after ${delay}s."
+            sleep "$delay"
+          done
       - name: Run full-app encrypted-storage and lifecycle acceptance on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
