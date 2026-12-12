@@ -39,6 +39,39 @@ jobs:
         run: npx cap add android
       - name: Disable Android app-data auto-backup
         run: node scripts/patch-android-manifest.mjs
+      - name: Prefer Google-hosted Maven Central mirror for Android dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          SETTINGS="android/settings.gradle"
+          test -s "$SETTINGS"
+          MIRROR="maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const path = 'android/settings.gradle';
+          let source = fs.readFileSync(path, 'utf8');
+          const mirror = "maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }";
+          for (const block of ['pluginManagement', 'dependencyResolutionManagement']) {
+            const start = source.indexOf(block + ' {');
+            if (start < 0) throw new Error('Missing Gradle settings block: ' + block);
+            const repositories = source.indexOf('repositories {', start);
+            if (repositories < 0) throw new Error('Missing repositories block in ' + block);
+            const insertAt = repositories + 'repositories {'.length;
+            const close = source.indexOf('}', insertAt);
+            if (close < 0) throw new Error('Unclosed repositories block in ' + block);
+            const section = source.slice(insertAt, close);
+            if (!section.includes('maven-central.storage-download.googleapis.com')) {
+              source = source.slice(0, insertAt) + '\\n        ' + mirror + source.slice(insertAt);
+            }
+          }
+          fs.writeFileSync(path, source);
+          const verify = fs.readFileSync(path, 'utf8');
+          if ((verify.match(/maven-central\\.storage-download\\.googleapis\\.com/g) || []).length !== 2) {
+            throw new Error('Expected mirror in both plugin and dependency repositories');
+          }
+          console.log('PASS: Google Maven Central mirror configured for plugin and dependency resolution.');
+          NODE
+          sed -n '1,60p' "$SETTINGS"
       - name: Sync Capacitor native plugins
         run: npx cap sync android
       - name: Build actual MYFIN Android debug APK with bounded Maven 429 recovery
