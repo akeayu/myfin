@@ -45,6 +45,13 @@ jobs:
           unzip -l "$APK" | grep -q 'assets/public/index.html'
           unzip -p "$APK" assets/public/index.html | grep -q 'MYFIN Android finance persistence verification'
           sha256sum "$APK"
+      - name: Prepare KVM access for Android emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y acl libpulse0
+          test -e /dev/kvm
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm
+          ls -l /dev/kvm
       - name: Verify encrypted finance persistence across real Android process restart
         uses: reactivecircus/android-emulator-runner@v2
         with:
