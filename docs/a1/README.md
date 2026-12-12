@@ -18,6 +18,8 @@ This directory contains the working A1 product and architecture blueprint. It tr
 | [Master blueprint](MASTER-BLUEPRINT.md) | Product scope, principles, release strategy and acceptance gates | Draft v0.1 |
 | [Module inventory](MODULE-INVENTORY.md) | Module responsibilities, ownership and dependencies | Draft v0.1 |
 | [Database and data ownership](DATABASE-DATA-OWNERSHIP.md) | Logical data model, tenant isolation, ledger invariants and lifecycle rules | Draft v0.1 |
+| [API–IROKA integration contracts](API-IROKA-INTEGRATION-CONTRACTS.md) | API schemas, scopes, consent, events, revocation, idempotency and failure handling | Draft v0.1 |
+| [Security, identity, authorization and privacy](SECURITY-IDENTITY-AUTHORIZATION-PRIVACY.md) | Authentication, MFA, tenant isolation, roles, sessions, encryption, audit and privacy | Draft v0.1 |
 
 ## Product direction
 
