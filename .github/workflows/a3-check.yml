@@ -5,6 +5,7 @@ on:
       - feat/a3-financial-calendar-offline-iroka-foundation
       - fix/a3-keystore-fail-closed-sidecar
       - feat/a3-durable-account-lifecycle
+      - feat/a3-account-transaction-ci
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
