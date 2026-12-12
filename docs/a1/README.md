@@ -1,7 +1,7 @@
 # MYFIN A1 — Product and Architecture Specification
 
 **Version:** 0.1  
-**Status:** Draft for review; not approved or frozen. A1 cross-document review is recorded; A2 source audit is blocked by missing application source in the inspected repository snapshot.  
+**Status:** Draft for review; not approved or frozen. A1 cross-document review is recorded; A2 source audit has been corrected to include MYFIN implementation candidate branches, the encrypted-storage POC and the separate IROKA repository; MYFIN user identity/session and production integration gaps remain open.  
 **Baseline branch:** `main` at `b34ae18b64b9292f9b014b708e5123a68e4dcf5b`  
 **Specification branch:** `docs/a1-master-blueprint-v0.1`  
 **Product:** MYFIN  
@@ -21,7 +21,7 @@ This directory contains the working A1 product and architecture blueprint. It tr
 | [API–IROKA integration contracts](API-IROKA-INTEGRATION-CONTRACTS.md) | API schemas, scopes, consent, events, revocation, idempotency and failure handling | Draft v0.1 |
 | [Security, identity, authorization and privacy](SECURITY-IDENTITY-AUTHORIZATION-PRIVACY.md) | Authentication, MFA, tenant isolation, roles, sessions, encryption, audit and privacy | Draft v0.1 |
 | [A1 cross-document review](CROSS-DOCUMENT-REVIEW.md) | Consistency findings, open decisions and A1 closure sequence | Review completed; findings open |
-| [A2 read-only security repository audit](../a2/READ-ONLY-SECURITY-REPOSITORY-AUDIT.md) | Source-backed inventory status and evidence gaps for identity, database, auth, authorization, IROKA, sessions and audit | Completed; implementation verification blocked |
+| [A2 read-only security repository audit](../a2/READ-ONLY-SECURITY-REPOSITORY-AUDIT.md) | Source-backed inventory status and evidence gaps for identity, database, auth, authorization, IROKA, sessions and audit | Corrected source-backed partial audit; MYFIN identity/session and production IROKA integration gaps remain |
 
 ## Product direction
 
