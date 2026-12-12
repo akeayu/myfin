@@ -27,12 +27,14 @@ jobs:
         run: npm run check
       - name: Build actual MYFIN finance app web bundle
         run: npm run build:android-app
+      - name: Select MYFIN app Capacitor configuration
+        run: cp capacitor.app.config.ts capacitor.config.ts
       - name: Generate native Android project from MYFIN app target
-        run: npx cap add android --config capacitor.app.config.ts
+        run: npx cap add android
       - name: Disable Android app-data auto-backup
         run: node scripts/patch-android-manifest.mjs
       - name: Sync Capacitor native plugins
-        run: npx cap sync android --config capacitor.app.config.ts
+        run: npx cap sync android
       - name: Build MYFIN Android debug APK
         run: |
           chmod +x android/gradlew
