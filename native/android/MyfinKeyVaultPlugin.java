@@ -18,6 +18,10 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 import android.content.SharedPreferences;
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import com.getcapacitor.ActivityResult;
 import net.zetetic.database.sqlcipher.SQLiteDatabase;
 
 @CapacitorPlugin(name = "MyfinKeyVault")
@@ -551,4 +555,62 @@ public class MyfinKeyVaultPlugin extends Plugin {
         } catch (Exception e) { call.reject("Recovery failed; existing local key was not intentionally changed.", e); }
         finally { if (spec != null) spec.clearPassword(); java.util.Arrays.fill(passphrase, '\0'); }
     }
+
+    @PluginMethod
+    public void exportSmokeBackupFile(PluginCall call) {
+        try {
+            java.io.File file = new java.io.File(getContext().getFilesDir(), "myfin-smoke-backup.json");
+            if (!file.isFile() || file.length() < 64 || file.length() > 100000000) {
+                throw new IllegalStateException("No complete encrypted MYFIN backup is staged for export.");
+            }
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "MYFIN-encrypted-backup.json");
+            startActivityForResult(call, intent, "handleEncryptedBackupExport");
+        } catch (Exception e) {
+            call.reject("Unable to open Android backup destination picker.", e);
+        }
+    }
+
+    @ActivityCallback
+    private void handleEncryptedBackupExport(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK ||
+            result.getData() == null || result.getData().getData() == null) {
+            call.reject("Encrypted backup export was cancelled; the staged backup remains in app storage.");
+            return;
+        }
+        Uri destination = result.getData().getData();
+        java.io.File source = new java.io.File(getContext().getFilesDir(), "myfin-smoke-backup.json");
+        long copied = 0;
+        try {
+            if (!source.isFile() || source.length() < 64 || source.length() > 100000000) {
+                throw new IllegalStateException("The staged encrypted backup is missing or invalid.");
+            }
+            try (java.io.FileInputStream input = new java.io.FileInputStream(source);
+                 java.io.OutputStream output = getContext().getContentResolver().openOutputStream(destination, "w")) {
+                if (output == null) throw new IllegalStateException("Android did not provide a writable backup destination.");
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    copied += count;
+                }
+                output.flush();
+            }
+            if (copied != source.length() || copied < 64) {
+                throw new IllegalStateException("Encrypted backup export size verification failed.");
+            }
+            JSObject ret = new JSObject();
+            ret.put("saved", true);
+            ret.put("bytes", copied);
+            ret.put("uri", destination.toString());
+            call.resolve(ret);
+            trace("BACKUP_EXPORT_COMPLETE bytes=" + copied);
+        } catch (Exception e) {
+            call.reject("Encrypted MYFIN backup export failed; the staged copy was preserved.", e);
+        }
+    }
+
 }
