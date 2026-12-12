@@ -25,6 +25,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run type and unit tests
         run: npm run check
+      - name: Select dedicated Android persistence smoke entry
+        run: cp app/android-finance-persistence-smoke.html app/index.html
       - name: Build dedicated encrypted finance persistence app
         run: npm run build:android-finance-smoke
       - name: Select MYFIN Android application identity
