@@ -9,6 +9,7 @@ on:
       - fix/a3-sqlite-trigger-test-assertion
       - fix/a3-sqlite-trigger-inline-terminators
       - fix/a3-inline-trigger-fixture-newline
+      - fix/a3-gradle-maven429-retry
   pull_request:
     branches:
       - feat/a3-encrypted-finance-accounts-transactions
@@ -45,7 +46,20 @@ jobs:
       - name: Build Android persistence APK
         run: |
           chmod +x android/gradlew
-          ./android/gradlew -p android app:assembleDebug
+          # Maven Central can transiently return HTTP 429 when push and PR gates
+          # resolve the same Android dependency graph concurrently. Retry the
+          # complete Gradle invocation with bounded exponential backoff.
+          attempt=1
+          until ./android/gradlew -p android app:assembleDebug; do
+            if [ "$attempt" -ge 4 ]; then
+              echo "Gradle dependency/build failed after $attempt attempts."
+              exit 1
+            fi
+            delay=$((15 * (2 ** (attempt - 1))))
+            echo "Gradle build failed; retrying in ${delay}s (attempt $((attempt + 1))/4)."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -l "$APK" | grep -q 'assets/public/index.html'
