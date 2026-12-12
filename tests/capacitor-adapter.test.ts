@@ -92,7 +92,7 @@ describe("Capacitor SQLite async adapter contract", () => {
       "CREATE TABLE sample(id TEXT PRIMARY KEY);",
       "CREATE TRIGGER sample_inline_guard BEFORE INSERT ON sample BEGIN SELECT CASE WHEN NEW.id = 'blocked' THEN RAISE(ABORT, 'END; is data, not syntax') END; END;",
       "CREATE TRIGGER sample_simple_guard BEFORE UPDATE ON sample BEGIN SELECT RAISE(ABORT, 'inline guard'); END;"
-    ].join("\\n");
+    ].join("\n");
     await applyAsyncMigrations(db, [{ id: "001_inline_trigger_test.sql", sql }]);
     const triggers = fake.calls.filter(call => call.method === "run" && String(call.args[0]).includes("CREATE TRIGGER"));
     expect(triggers).toHaveLength(2);
