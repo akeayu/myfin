@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/a3-durable-transaction-idempotency
+      - fix/a3-android-emulator-kvm-startup
   pull_request:
     branches:
       - feat/a3-encrypted-finance-accounts-transactions
