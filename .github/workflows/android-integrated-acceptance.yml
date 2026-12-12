@@ -69,7 +69,35 @@ jobs:
             echo "Maven Central HTTP 429; retrying after ${delay}s."
             sleep "$delay"
           done
+      - name: Verify KVM access and Android emulator tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes acl libpulse0
+          if [ ! -c /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is unavailable; hardware-accelerated Android emulator boot cannot run."
+            exit 1
+          fi
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install emulator
+          EMULATOR_BIN="$(find "$SDK_ROOT" -type f -name emulator -perm -111 -print -quit)"
+          test -n "$EMULATOR_BIN"
+          echo "$(dirname "$EMULATOR_BIN")" >> "$GITHUB_PATH"
+          adb version
+          emulator -version
+          echo "PASS: KVM read/write and Android emulator SDK tooling verified."
       - name: Run full-app encrypted-storage and lifecycle acceptance on Android emulator
+        timeout-minutes: 35
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
