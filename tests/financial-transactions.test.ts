@@ -86,7 +86,7 @@ describe("account-to-transaction integration", () => {
     await expect(recordFinancialTransaction(command(), accounts, ledger)).rejects.toThrow(/inactive/i);
     accounts.create({ id: "usd-cash", entityId: "owner-a", code: "1020", name: "USD Cash", accountType: "asset", currency: "USD", createdAt: "2026-12-01T00:00:00Z" });
     await expect(recordFinancialTransaction(command({ debitAccountId: "usd-cash" }), accounts, ledger)).rejects.toThrow(/currency/i);
-    await expect(recordFinancialTransaction(command({ type: "expense", debitAccountId: "cash", creditAccountId: "expense" }), accounts, ledger))
+    await expect(recordFinancialTransaction(command({ type: "expense", debitAccountId: "savings", creditAccountId: "expense" }), accounts, ledger))
       .rejects.toThrow(/incompatible/i);
   });
 
