@@ -182,10 +182,12 @@ export class FinanceService {
         );
         if (!counterpartRows[0]) throw new Error("The default " + counterpartType + " account is missing.");
       }
+      const counterpart = counterpartRows[0];
+      if (!counterpart) throw new Error("The transaction counterpart account is unavailable.");
       const now = NOW();
       const candidate: StoredTransactionCommand = {
         version: 1, intent, journalEntryId: ID(), recordedAt: now,
-        counterpartAccountId: counterpartRows[0].id
+        counterpartAccountId: counterpart.id
       };
       const payloadJson = JSON.stringify(candidate);
       const commandId = ID();
