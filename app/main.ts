@@ -4,12 +4,14 @@ import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction } from "../src/finance/finance-service.js";
 import migration001 from "../migrations/001_finance_and_outbox.sql?raw";
 import migration002 from "../migrations/002_outbox_leases.sql?raw";
+import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
 
 type EntryType = "income" | "expense";
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
 const state:{page:string;entity:FinanceEntity;filter:string;accounts:readonly FinanceAccount[];entries:readonly FinanceTransaction[];service:FinanceService|null;ready:boolean}={
   page:"dashboard",entity:"personal",filter:"all",accounts:[],entries:[],service:null,ready:false
 };
+let pendingTransactionKey:string|null=null;
 const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይቶች",accounts:"ሂሳቦች",budgets:"በጀት",reports:"ሪፖርቶች",settings:"ቅንብሮች"};
 function toast(message:string){const node=$<HTMLDivElement>("toast");node.textContent=message;node.classList.add("show");window.setTimeout(()=>node.classList.remove("show"),2600);}
 function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
@@ -47,12 +49,13 @@ async function boot(){
   try{
     if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     const db=await CapacitorSqliteDatabase.open({database:"myfin_finance",encrypted:true,encryptionSecretProvider:new AndroidKeystoreSecretProvider(),version:1});
-    await applyAsyncMigrations(db,[{id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002}]);
+    await applyAsyncMigrations(db,[{id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},{id:"003_finance_command_receipts.sql",sql:migration003}]);
     state.service=new FinanceService(db);
     await state.service.initialize();
+    const recovery=await state.service.recoverPendingTransactions();
     state.ready=true;
     await refresh();
-    toast("የተመሰጠረ የፋይናንስ ማከማቻ ተከፍቷል።");
+    toast(recovery.failed>0?"የተወሰኑ ግብይቶች እንደገና ሊሞከሩ ይጠብቃሉ።":"የተመሰጠረ የፋይናንስ ማከማቻ ተከፍቷል።");
   }catch(error){
     state.ready=false;
     const message=error instanceof Error?error.message:"የውሂብ ማከማቻ ስህተት።";
@@ -68,6 +71,7 @@ document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListene
 document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense")openEntry(type);else toast("የሂሳብ ዝውውር በሚቀጥለው የልማት ደረጃ ይገናኛል።");}));
 $("closeModal").addEventListener("click",()=>close("entryModal"));
 $("entryModal").addEventListener("click",e=>{if(e.target===$("entryModal"))close("entryModal");});
+$("entryForm").addEventListener("input",()=>{pendingTransactionKey=null;});
 $("entryForm").addEventListener("submit",async e=>{
   e.preventDefault();if(!state.service||!state.ready)return;
   const button=$<HTMLButtonElement>("saveEntry");button.disabled=true;
@@ -76,8 +80,9 @@ $("entryForm").addEventListener("submit",async e=>{
     const amount=$<HTMLInputElement>("entryAmount").value;
     const accountId=$<HTMLSelectElement>("entryAccount").value;
     if(!accountId)throw new Error("ንቁ የንብረት ሂሳብ ይፍጠሩ።");
-    await state.service.recordTransaction({entityId:state.entity,type,amount,accountId,category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value});
-    await refresh();close("entryModal");$("entryForm").reset();toast("ግብይቱ በተመሰጠረ ዳታቤዝ ተመዝግቧል።");
+    if(!pendingTransactionKey)pendingTransactionKey=globalThis.crypto.randomUUID();
+    await state.service.recordTransaction({entityId:state.entity,type,amount,accountId,category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value,idempotencyKey:pendingTransactionKey});
+    await refresh();close("entryModal");$("entryForm").reset();pendingTransactionKey=null;toast("ግብይቱ በተመሰጠረ ዳታቤዝ ተመዝግቧል።");
   }catch(error){toast(error instanceof Error?error.message:"ግብይቱን መመዝገብ አልተቻለም።");}
   finally{button.disabled=false;}
 });

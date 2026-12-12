@@ -1,4 +1,4 @@
-import { postJournalEntry } from "../ledger/posting-service.js";
+import { postJournalEntry, sha256Hex } from "../ledger/posting-service.js";
 import type { JournalEntryInput, PostedJournalEntry } from "../ledger/ledger.js";
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 import { currencyCode, parseDecimalAmount } from "../domain/money.js";
@@ -14,6 +14,32 @@ export interface FinanceTransaction {
   readonly amountMinor: string; readonly currency: string; readonly effectiveDate: string;
   readonly recordedAt: string; readonly accountId: string; readonly category: string; readonly note: string;
 }
+interface TransactionIntent {
+  readonly entityId: FinanceEntity;
+  readonly type: "income" | "expense";
+  readonly amountMinor: string;
+  readonly currency: string;
+  readonly accountId: string;
+  readonly category: string;
+  readonly note: string;
+  readonly effectiveDate: string;
+}
+interface StoredTransactionCommand {
+  readonly version: 1;
+  readonly intent: TransactionIntent;
+  readonly journalEntryId: string;
+  readonly recordedAt: string;
+  readonly counterpartAccountId: string;
+}
+interface FinanceCommandRow {
+  readonly command_id: string;
+  readonly entity_id: string;
+  readonly idempotency_key: string;
+  readonly payload_json: string;
+  readonly payload_hash: string;
+  readonly status: "pending" | "posted" | "rejected";
+  readonly journal_entry_id: string | null;
+}
 const NOW = () => new Date().toISOString();
 const ID = () => globalThis.crypto.randomUUID();
 const ENTITIES: readonly { id: FinanceEntity; name: string }[] = [
@@ -21,30 +47,49 @@ const ENTITIES: readonly { id: FinanceEntity; name: string }[] = [
   { id: "business", name: "የንግድ ፋይናንስ" }
 ];
 
+function validateIdempotencyKey(value: string): string {
+  const key = value.trim();
+  if (!/^[A-Za-z0-9:_-]{8,128}$/.test(key)) throw new Error("A stable transaction idempotency key (8–128 safe characters) is required.");
+  return key;
+}
+function validateEffectiveDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value + "T00:00:00Z")) ||
+      new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value) {
+    throw new Error("Effective date must be a valid ISO Gregorian date.");
+  }
+  return value;
+}
+
 export class FinanceService {
   constructor(private readonly db: AsyncSqliteDatabase) {}
 
+  /**
+   * Seeds the two local workspaces as one atomic unit. A process interruption
+   * cannot leave a half-created workspace or a partially seeded chart.
+   */
   async initialize(): Promise<void> {
-    for (const entity of ENTITIES) {
-      const existing = await this.db.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entity.id]);
-      if (!existing.length) {
-        await this.db.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
-          [entity.id, entity.name, "ETB", NOW()]);
-      }
-      const count = await this.db.query<{ count: number }>("SELECT COUNT(*) AS count FROM accounts WHERE entity_id=?", [entity.id]);
-      if (Number(count[0]?.count ?? 0) === 0) {
-        const defaults: readonly [string,string,string,FinanceAccountType][] = [
-          ["1000", "ጥሬ ገንዘብ", "ETB", "asset"],
-          ["4000", "ገቢ", "ETB", "income"],
-          ["5000", "ወጪ", "ETB", "expense"],
-          ["3000", "የመነሻ ካፒታል", "ETB", "equity"]
-        ];
-        for (const [code,name,currency,type] of defaults) {
-          await this.db.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-            [ID(), entity.id, code, name, type, currency, NOW()]);
+    await this.db.transaction(async connection => {
+      for (const entity of ENTITIES) {
+        const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entity.id]);
+        if (!existing.length) {
+          await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
+            [entity.id, entity.name, "ETB", NOW()]);
+        }
+        const count = await connection.query<{ count: number }>("SELECT COUNT(*) AS count FROM accounts WHERE entity_id=?", [entity.id]);
+        if (Number(count[0]?.count ?? 0) === 0) {
+          const defaults: readonly [string,string,string,FinanceAccountType][] = [
+            ["1000", "ጥሬ ገንዘብ", "ETB", "asset"],
+            ["4000", "ገቢ", "ETB", "income"],
+            ["5000", "ወጪ", "ETB", "expense"],
+            ["3000", "የመነሻ ካፒታል", "ETB", "equity"]
+          ];
+          for (const [code,name,currency,type] of defaults) {
+            await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
+              [ID(), entity.id, code, name, type, currency, NOW()]);
+          }
         }
       }
-    }
+    });
   }
 
   async listAccounts(entityId: FinanceEntity): Promise<readonly FinanceAccount[]> {
@@ -68,45 +113,140 @@ export class FinanceService {
     return account;
   }
 
+  /**
+   * The caller supplies one stable key per user submission. The normalized
+   * command is committed to the encrypted local database before ledger posting.
+   * Replays load the original immutable payload and therefore retain the same
+   * journal ID, timestamp, and content hash across process restarts.
+   */
   async recordTransaction(input: {
     entityId: FinanceEntity; type: "income" | "expense"; amount: string; currency?: string;
-    accountId: string; category: string; note?: string; effectiveDate?: string;
+    accountId: string; category: string; note?: string; effectiveDate?: string; idempotencyKey: string;
   }): Promise<PostedJournalEntry> {
+    const idempotencyKey = validateIdempotencyKey(input.idempotencyKey);
     const currency = currencyCode(input.currency ?? "ETB");
     const amount = parseDecimalAmount(input.amount, currency);
     if (amount.minorUnits <= 0n) throw new Error("Transaction amount must be greater than zero.");
-    const accountRows = await this.db.query<{ id: string; account_type: string; currency: string }>(
-      "SELECT id,account_type,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1",
-      [input.accountId, input.entityId]
-    );
-    const cash = accountRows[0];
-    if (!cash || cash.account_type !== "asset" || cash.currency !== currency) {
-      throw new Error("Choose an active asset account in the selected workspace and currency.");
+    const category = input.category.trim().slice(0, 60);
+    const note = (input.note ?? "").trim().slice(0, 120);
+    if (!category) throw new Error("Transaction category is required.");
+    const intent: TransactionIntent = {
+      entityId: input.entityId, type: input.type, amountMinor: amount.minorUnits.toString(),
+      currency, accountId: input.accountId, category, note,
+      effectiveDate: validateEffectiveDate(input.effectiveDate ?? NOW().slice(0, 10))
+    };
+    const payloadHash = await sha256Hex(JSON.stringify(intent));
+    let command = (await this.db.query<FinanceCommandRow>(
+      "SELECT command_id,entity_id,idempotency_key,payload_json,payload_hash,status,journal_entry_id FROM finance_commands WHERE idempotency_key=?",
+      [idempotencyKey]
+    ))[0];
+
+    if (!command) {
+      const accountRows = await this.db.query<{ id: string; account_type: string; currency: string }>(
+        "SELECT id,account_type,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1",
+        [intent.accountId, intent.entityId]
+      );
+      const cash = accountRows[0];
+      if (!cash || cash.account_type !== "asset" || cash.currency !== currency) {
+        throw new Error("Choose an active asset account in the selected workspace and currency.");
+      }
+      const counterpartType = intent.type === "income" ? "income" : "expense";
+      const counterpartRows = await this.db.query<{ id: string }>(
+        "SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND is_active=1 ORDER BY code LIMIT 1",
+        [intent.entityId, counterpartType, currency]
+      );
+      if (!counterpartRows[0]) throw new Error("The default " + counterpartType + " account is missing.");
+      const now = NOW();
+      const candidate: StoredTransactionCommand = {
+        version: 1, intent, journalEntryId: ID(), recordedAt: now,
+        counterpartAccountId: counterpartRows[0].id
+      };
+      const payloadJson = JSON.stringify(candidate);
+      const commandId = ID();
+      try {
+        command = await this.db.transaction(async connection => {
+          const raced = (await connection.query<FinanceCommandRow>(
+            "SELECT command_id,entity_id,idempotency_key,payload_json,payload_hash,status,journal_entry_id FROM finance_commands WHERE idempotency_key=?",
+            [idempotencyKey]
+          ))[0];
+          if (raced) return raced;
+          await connection.run(
+            "INSERT INTO finance_commands(command_id,entity_id,idempotency_key,command_type,payload_json,payload_hash,status,journal_entry_id,created_at,updated_at,last_error_code) VALUES(?,?,?,'transaction.record',?,?,'pending',NULL,?,?,NULL)",
+            [commandId, intent.entityId, idempotencyKey, payloadJson, payloadHash, now, now]
+          );
+          return {
+            command_id: commandId, entity_id: intent.entityId, idempotency_key: idempotencyKey,
+            payload_json: payloadJson, payload_hash: payloadHash, status: "pending", journal_entry_id: null
+          };
+        });
+      } catch (error) {
+        const raced = (await this.db.query<FinanceCommandRow>(
+          "SELECT command_id,entity_id,idempotency_key,payload_json,payload_hash,status,journal_entry_id FROM finance_commands WHERE idempotency_key=?",
+          [idempotencyKey]
+        ))[0];
+        if (!raced) throw error;
+        command = raced;
+      }
     }
-    const counterpartType = input.type === "income" ? "income" : "expense";
-    const counterpartRows = await this.db.query<{ id: string }>(
-      "SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND is_active=1 ORDER BY code LIMIT 1",
-      [input.entityId, counterpartType, currency]
+
+    if (command.entity_id !== intent.entityId || command.payload_hash !== payloadHash) {
+      throw new Error("Idempotency key was already used for a different transaction payload.");
+    }
+    if (command.status === "rejected") throw new Error("This transaction command was rejected and cannot be replayed.");
+    return this.processStoredCommand(command);
+  }
+
+  /**
+   * Replays durable pending commands after an app/process restart. A crash after
+   * journal commit but before command receipt update is safe: ledger idempotency
+   * returns the already-posted journal and the receipt is repaired.
+   */
+  async recoverPendingTransactions(): Promise<{ processed: number; failed: number }> {
+    const pending = await this.db.query<FinanceCommandRow>(
+      "SELECT command_id,entity_id,idempotency_key,payload_json,payload_hash,status,journal_entry_id FROM finance_commands WHERE status='pending' ORDER BY created_at,command_id"
     );
-    if (!counterpartRows[0]) throw new Error("The default " + counterpartType + " account is missing.");
-    const now = NOW();
+    let processed = 0;
+    let failed = 0;
+    for (const command of pending) {
+      try {
+        await this.processStoredCommand(command);
+        processed++;
+      } catch {
+        failed++;
+        await this.db.run(
+          "UPDATE finance_commands SET last_error_code='RECOVERY_RETRY_REQUIRED',updated_at=? WHERE command_id=? AND status='pending'",
+          [NOW(), command.command_id]
+        );
+      }
+    }
+    return { processed, failed };
+  }
+
+  private async processStoredCommand(command: FinanceCommandRow): Promise<PostedJournalEntry> {
+    const payload = JSON.parse(command.payload_json) as StoredTransactionCommand;
+    if (payload.version !== 1 || payload.intent.entityId !== command.entity_id ||
+        await sha256Hex(JSON.stringify(payload.intent)) !== command.payload_hash) {
+      throw new Error("Stored transaction command failed its integrity check.");
+    }
+    const { intent } = payload;
+    const counterpartType = intent.type === "income" ? "income" : "expense";
     const entry: JournalEntryInput = {
-      id: ID(), entityId: input.entityId, idempotencyKey: ID(),
-      effectiveDate: input.effectiveDate ?? now.slice(0,10), recordedAt: now,
+      id: payload.journalEntryId, entityId: intent.entityId, idempotencyKey: command.idempotency_key,
+      effectiveDate: intent.effectiveDate, recordedAt: payload.recordedAt,
       calendarSystem: "GREGORIAN", calendarAlgorithmVersion: "ec-gc-1",
-      sourceReference: "MYFIN_UI:" + JSON.stringify({ type: input.type, category: input.category.trim().slice(0,60), note: (input.note ?? "").trim().slice(0,120) }),
-      lines: input.type === "income" ? [
-        { accountId: cash.id, currency, debitMinor: amount.minorUnits, creditMinor: 0n, memo: input.category },
-        { accountId: counterpartRows[0].id, currency, debitMinor: 0n, creditMinor: amount.minorUnits, ...(input.note ? { memo: input.note } : {}) }
+      sourceReference: "MYFIN_UI:" + JSON.stringify({ type: intent.type, category: intent.category, note: intent.note }),
+      lines: intent.type === "income" ? [
+        { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
+        { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
       ] : [
-        { accountId: counterpartRows[0].id, currency, debitMinor: amount.minorUnits, creditMinor: 0n, memo: input.category },
-        { accountId: cash.id, currency, debitMinor: 0n, creditMinor: amount.minorUnits, ...(input.note ? { memo: input.note } : {}) }
+        { accountId: payload.counterpartAccountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
+        { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
       ]
     };
     const result = await postJournalEntry(entry, {
       transaction: work => this.db.transaction(async connection => work({
-        findPostedByIdempotencyKey: async (entityId,key) => {
-          const rows = await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'", [entityId,key]);
+        findPostedByIdempotencyKey: async (entityId, key) => {
+          const rows = await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'", [entityId, key]);
           if (!rows[0]) return null;
           return this.readPosted(connection, rows[0]);
         },
@@ -116,7 +256,7 @@ export class FinanceService {
         },
         assertAccountsBelongToEntity: async (entityId, lines) => {
           for (const line of lines) {
-            const rows = await connection.query<{ id: string }>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_active=1", [line.accountId,entityId,line.currency]);
+            const rows = await connection.query<{ id: string }>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_active=1", [line.accountId, entityId, line.currency]);
             if (!rows.length) throw new Error("Account is missing, inactive, or outside this workspace.");
           }
         },
@@ -131,6 +271,21 @@ export class FinanceService {
           if (updated.changes !== 1) throw new Error("Journal posting did not commit exactly one entry.");
         }
       }))
+    });
+
+    await this.db.transaction(async connection => {
+      const updated = await connection.run(
+        "UPDATE finance_commands SET status='posted',journal_entry_id=?,updated_at=?,last_error_code=NULL WHERE command_id=? AND status='pending'",
+        [result.entry.id, NOW(), command.command_id]
+      );
+      if (updated.changes !== 1) {
+        const rows = await connection.query<{ status: string; journal_entry_id: string | null }>(
+          "SELECT status,journal_entry_id FROM finance_commands WHERE command_id=?", [command.command_id]
+        );
+        if (rows[0]?.status !== "posted" || rows[0]?.journal_entry_id !== result.entry.id) {
+          throw new Error("Durable transaction command receipt did not commit.");
+        }
+      }
     });
     return result.entry;
   }
