@@ -40,7 +40,8 @@ jobs:
           ./android/gradlew -p android app:assembleDebug
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          unzip -l "$APK" | grep -q 'assets/public/android-finance-persistence-smoke.html'
+          unzip -l "$APK" | grep -q 'assets/public/index.html'
+          unzip -p "$APK" assets/public/index.html | grep -q 'MYFIN Android finance persistence verification'
           sha256sum "$APK"
       - name: Verify encrypted finance persistence across real Android process restart
         uses: reactivecircus/android-emulator-runner@v2
