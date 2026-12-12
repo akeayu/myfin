@@ -1,0 +1,25 @@
+type EntryType = "income" | "expense" | "transfer";
+type Entry = {id:number;type:EntryType;amount:number;category:string;note:string;createdAt:Date};
+const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
+const state:{page:string;entity:"personal"|"business";filter:string;entries:Entry[]}={page:"dashboard",entity:"personal",filter:"all",entries:[]};
+const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይቶች",accounts:"ሂሳቦች",budgets:"በጀት",reports:"ሪፖርቶች",settings:"ቅንብሮች"};
+function money(n:number){return new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+" ብር";}
+function toast(s:string){const t=$<HTMLDivElement>("toast");t.textContent=s;t.classList.add("show");window.setTimeout(()=>t.classList.remove("show"),2400);}
+function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll("[data-go]").forEach(x=>x.classList.toggle("active",(x as HTMLElement).dataset.go===page));}
+function icon(type:EntryType){return type==="income"?"↙":type==="expense"?"↗":"⇄";}
+function signed(e:Entry){return (e.type==="income"?"+":e.type==="expense"?"−":"") + money(e.amount);}
+function render(){const income=state.entries.filter(x=>x.type==="income").reduce((a,x)=>a+x.amount,0),expense=state.entries.filter(x=>x.type==="expense").reduce((a,x)=>a+x.amount,0);$("balance").textContent=money(income-expense);const stats=document.querySelectorAll(".stats strong");stats[0]!.textContent="+ "+money(income);stats[1]!.textContent="− "+money(expense);const recent=$<HTMLDivElement>("recent"),all=$<HTMLDivElement>("allTransactions");const row=(e:Entry)=>'<div class="tx"><div class="txicon">'+icon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+e.createdAt.toLocaleDateString()+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"")+'">'+signed(e)+'</div></div>';const sorted=[...state.entries].sort((a,b)=>b.id-a.id);recent.innerHTML=sorted.length?sorted.slice(0,4).map(row).join(""):'<div class="empty">ገና ምንም ግብይት የለም።</div>';const filtered=state.filter==="all"?sorted:sorted.filter(e=>e.type===state.filter);all.innerHTML=filtered.length?filtered.map(row).join(""):'<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';}
+function escapeHtml(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
+function openEntry(type:EntryType){$("entryType").value=type; $("entryModal").classList.add("open");$("entryAmount").focus();}
+function close(id:string){$(id).classList.remove("open");}
+document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
+document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>openEntry(b.dataset.add as EntryType)));
+$("closeModal").addEventListener("click",()=>close("entryModal"));
+$("entryModal").addEventListener("click",e=>{if(e.target===$("entryModal"))close("entryModal");});
+$("entryForm").addEventListener("submit",e=>{e.preventDefault();const amount=Number(($("entryAmount") as HTMLInputElement).value);if(!Number.isFinite(amount)||amount<=0){toast("እባክዎ ትክክለኛ መጠን ያስገቡ።");return;}state.entries.push({id:Date.now(),type:$<HTMLSelectElement>("entryType").value as EntryType,amount,category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value.trim(),createdAt:new Date()});render();close("entryModal");$("entryForm").reset();toast("ለUI ሙከራ ግብይቱ ታክሏል።");});
+document.querySelectorAll<HTMLElement>("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter!;document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("selected",x===b));render();}));
+function openEntity(){ $("entityModal").classList.add("open");}
+$("entityBtn").addEventListener("click",openEntity);$("settingsEntity").addEventListener("click",openEntity);$("closeEntity").addEventListener("click",()=>close("entityModal"));let pendingEntity: "personal"|"business"="personal";document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as "personal"|"business";document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));}));$("confirmEntity").addEventListener("click",()=>{state.entity=pendingEntity;$("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");state.entries=[];render();toast(state.entity==="personal"?"የግል የሙከራ ቦታ":"የንግድ የሙከራ ቦታ");});
+$("language").addEventListener("change",e=>{const v=(e.target as HTMLSelectElement).value;if(v==="en")toast("English localization will be enabled in the localization increment.");else toast("ቋንቋ፡ አማርኛ");});
+$("today").textContent=new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date())+" · የምሳሌ ዳሽቦርድ";
+render();
