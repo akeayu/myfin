@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/a3-android-finance-app-shell
+      - feat/a3-encrypted-finance-accounts-transactions
   pull_request:
     branches:
       - fix/a3-user-accessible-encrypted-backup-export
