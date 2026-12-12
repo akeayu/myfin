@@ -7,6 +7,6 @@ export default defineConfig({
     outDir:"../www-app",
     emptyOutDir:true,
     target:"es2022",
-    rollupOptions:{input:entry}
+    rollupOptions:{input:{index:entry}}
   }
 });
