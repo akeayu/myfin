@@ -22,7 +22,7 @@ import android.content.SharedPreferences;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
-import com.getcapacitor.ActivityResult;
+import androidx.activity.result.ActivityResult;
 import net.zetetic.database.sqlcipher.SQLiteDatabase;
 
 @CapacitorPlugin(name = "MyfinKeyVault")
