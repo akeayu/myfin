@@ -1,25 +1,102 @@
-type EntryType = "income" | "expense" | "transfer";
-type Entry = {id:number;type:EntryType;amount:number;category:string;note:string;createdAt:Date};
+import { Capacitor } from "@capacitor/core";
+import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/capacitor.js";
+import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
+import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction } from "../src/finance/finance-service.js";
+import migration001 from "../migrations/001_finance_and_outbox.sql?raw";
+import migration002 from "../migrations/002_outbox_leases.sql?raw";
+
+type EntryType = "income" | "expense";
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
-const state:{page:string;entity:"personal"|"business";filter:string;entries:Entry[]}={page:"dashboard",entity:"personal",filter:"all",entries:[]};
+const state:{page:string;entity:FinanceEntity;filter:string;accounts:readonly FinanceAccount[];entries:readonly FinanceTransaction[];service:FinanceService|null;ready:boolean}={
+  page:"dashboard",entity:"personal",filter:"all",accounts:[],entries:[],service:null,ready:false
+};
 const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይቶች",accounts:"ሂሳቦች",budgets:"በጀት",reports:"ሪፖርቶች",settings:"ቅንብሮች"};
-function money(n:number){return new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+" ብር";}
-function toast(s:string){const t=$<HTMLDivElement>("toast");t.textContent=s;t.classList.add("show");window.setTimeout(()=>t.classList.remove("show"),2400);}
-function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll("[data-go]").forEach(x=>x.classList.toggle("active",(x as HTMLElement).dataset.go===page));}
-function icon(type:EntryType){return type==="income"?"↙":type==="expense"?"↗":"⇄";}
-function signed(e:Entry){return (e.type==="income"?"+":e.type==="expense"?"−":"") + money(e.amount);}
-function render(){const income=state.entries.filter(x=>x.type==="income").reduce((a,x)=>a+x.amount,0),expense=state.entries.filter(x=>x.type==="expense").reduce((a,x)=>a+x.amount,0);$("balance").textContent=money(income-expense);const stats=document.querySelectorAll(".stats strong");stats[0]!.textContent="+ "+money(income);stats[1]!.textContent="− "+money(expense);const recent=$<HTMLDivElement>("recent"),all=$<HTMLDivElement>("allTransactions");const row=(e:Entry)=>'<div class="tx"><div class="txicon">'+icon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+e.createdAt.toLocaleDateString()+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"")+'">'+signed(e)+'</div></div>';const sorted=[...state.entries].sort((a,b)=>b.id-a.id);recent.innerHTML=sorted.length?sorted.slice(0,4).map(row).join(""):'<div class="empty">ገና ምንም ግብይት የለም።</div>';const filtered=state.filter==="all"?sorted:sorted.filter(e=>e.type===state.filter);all.innerHTML=filtered.length?filtered.map(row).join(""):'<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';}
-function escapeHtml(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
-function openEntry(type:EntryType){$("entryType").value=type; $("entryModal").classList.add("open");$("entryAmount").focus();}
+function toast(message:string){const node=$<HTMLDivElement>("toast");node.textContent=message;node.classList.add("show");window.setTimeout(()=>node.classList.remove("show"),2600);}
+function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
+function money(minor:string|number){return new Intl.NumberFormat("am-ET",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(minor)/100)+" ብር";}
+function escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
+function signed(entry:FinanceTransaction){return (entry.type==="income"?"+":"−")+money(entry.amountMinor);}
+async function refresh(){
+  if(!state.service||!state.ready)return;
+  state.accounts=await state.service.listAccounts(state.entity);
+  state.entries=await state.service.listTransactions(state.entity);
+  render();
+}
+function render(){
+  const income=state.entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
+  const expense=state.entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
+  $("balance").textContent=money((income-expense).toString());
+  const stats=document.querySelectorAll(".stats strong");
+  if(stats[0])stats[0].textContent="+ "+money(income.toString());
+  if(stats[1])stats[1].textContent="− "+money(expense.toString());
+  const row=(e:FinanceTransaction)=>'<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":"↗")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(e.effectiveDate)+'</small></div><div class="txamount '+(e.type==="income"?"green":"red")+'">'+signed(e)+'</div></div>';
+  const sorted=[...state.entries];
+  $("recent").innerHTML=sorted.length?sorted.slice(0,4).map(row).join(""):'<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
+  const filtered=state.filter==="all"?sorted:sorted.filter(x=>x.type===state.filter);
+  $("allTransactions").innerHTML=filtered.length?filtered.map(row).join(""):'<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
+  $("accountList").innerHTML=state.accounts.map(a=>'<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.accountType.toUpperCase())+' · '+escapeHtml(a.currency)+'</small></div><span class="muted">'+(a.isActive?"ንቁ":"ዝግ")+'</span></div>').join("")||'<div class="empty">ሂሳብ የለም።</div>';
+  const assetAccounts=state.accounts.filter(a=>a.accountType==="asset");
+  $("entryAccount").innerHTML=assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
+  $("dataStatus").textContent="SQLCipher የተመሰጠረ ማከማቻ · ንቁ";
+  $("dataStatus").classList.add("green");
+  $("today").textContent=new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date())+" · "+(state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
+}
+function openEntry(type:EntryType){if(!state.ready){toast("የተመሰጠረ ማከማቻ እስኪከፈት ይጠብቁ።");return;} $("entryType").value=type;$("entryModal").classList.add("open");$("entryAmount").focus();}
 function close(id:string){$(id).classList.remove("open");}
+async function boot(){
+  try{
+    if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
+    const db=await CapacitorSqliteDatabase.open({database:"myfin_finance",encrypted:true,encryptionSecretProvider:new AndroidKeystoreSecretProvider(),version:1});
+    await applyAsyncMigrations(db,[{id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002}]);
+    state.service=new FinanceService(db);
+    await state.service.initialize();
+    state.ready=true;
+    await refresh();
+    toast("የተመሰጠረ የፋይናንስ ማከማቻ ተከፍቷል።");
+  }catch(error){
+    state.ready=false;
+    const message=error instanceof Error?error.message:"የውሂብ ማከማቻ ስህተት።";
+    $("dataStatus").textContent="የተመሰጠረ ማከማቻ አልተከፈተም";
+    $("dataStatus").classList.remove("green");
+    $("recent").innerHTML='<div class="empty">'+escapeHtml(message)+'<br>ውሂብ ያለ ምስጠራ አይቀመጥም።</div>';
+    $("allTransactions").innerHTML='<div class="empty">የደህንነት ግንኙነት አልተሳካም።</div>';
+    $("accountList").innerHTML='<div class="empty">የተመሰጠረ የSQLite ግንኙነት ሳይኖር ሂሳቦች አይታዩም።</div>';
+    toast("የደህንነት ማስጠንቀቂያ፦ ማከማቻው አልተከፈተም።");
+  }
+}
 document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
-document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>openEntry(b.dataset.add as EntryType)));
+document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense")openEntry(type);else toast("የሂሳብ ዝውውር በሚቀጥለው የልማት ደረጃ ይገናኛል።");}));
 $("closeModal").addEventListener("click",()=>close("entryModal"));
 $("entryModal").addEventListener("click",e=>{if(e.target===$("entryModal"))close("entryModal");});
-$("entryForm").addEventListener("submit",e=>{e.preventDefault();const amount=Number(($("entryAmount") as HTMLInputElement).value);if(!Number.isFinite(amount)||amount<=0){toast("እባክዎ ትክክለኛ መጠን ያስገቡ።");return;}state.entries.push({id:Date.now(),type:$<HTMLSelectElement>("entryType").value as EntryType,amount,category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value.trim(),createdAt:new Date()});render();close("entryModal");$("entryForm").reset();toast("ለUI ሙከራ ግብይቱ ታክሏል።");});
+$("entryForm").addEventListener("submit",async e=>{
+  e.preventDefault();if(!state.service||!state.ready)return;
+  const button=$<HTMLButtonElement>("saveEntry");button.disabled=true;
+  try{
+    const type=$<HTMLSelectElement>("entryType").value as EntryType;
+    const amount=$<HTMLInputElement>("entryAmount").value;
+    const accountId=$<HTMLSelectElement>("entryAccount").value;
+    if(!accountId)throw new Error("ንቁ የንብረት ሂሳብ ይፍጠሩ።");
+    await state.service.recordTransaction({entityId:state.entity,type,amount,accountId,category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value});
+    await refresh();close("entryModal");$("entryForm").reset();toast("ግብይቱ በተመሰጠረ ዳታቤዝ ተመዝግቧል።");
+  }catch(error){toast(error instanceof Error?error.message:"ግብይቱን መመዝገብ አልተቻለም።");}
+  finally{button.disabled=false;}
+});
 document.querySelectorAll<HTMLElement>("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter!;document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("selected",x===b));render();}));
-function openEntity(){ $("entityModal").classList.add("open");}
-$("entityBtn").addEventListener("click",openEntity);$("settingsEntity").addEventListener("click",openEntity);$("closeEntity").addEventListener("click",()=>close("entityModal"));let pendingEntity: "personal"|"business"="personal";document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as "personal"|"business";document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));}));$("confirmEntity").addEventListener("click",()=>{state.entity=pendingEntity;$("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");state.entries=[];render();toast(state.entity==="personal"?"የግል የሙከራ ቦታ":"የንግድ የሙከራ ቦታ");});
-$("language").addEventListener("change",e=>{const v=(e.target as HTMLSelectElement).value;if(v==="en")toast("English localization will be enabled in the localization increment.");else toast("ቋንቋ፡ አማርኛ");});
-$("today").textContent=new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date())+" · የምሳሌ ዳሽቦርድ";
-render();
+function openEntity(){$("entityModal").classList.add("open");}
+$("entityBtn").addEventListener("click",openEntity);$("settingsEntity").addEventListener("click",openEntity);$("closeEntity").addEventListener("click",()=>close("entityModal"));
+let pendingEntity:FinanceEntity="personal";
+document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as FinanceEntity;document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));}));
+$("confirmEntity").addEventListener("click",async()=>{state.entity=pendingEntity;$("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");await refresh();});
+$("closeAccountModal").addEventListener("click",()=>close("accountModal"));
+$("addAccount").addEventListener("click",()=>{if(state.ready)$("accountModal").classList.add("open");else toast("የተመሰጠረ ማከማቻ አልተከፈተም።");});
+$("accountForm").addEventListener("submit",async e=>{
+  e.preventDefault();if(!state.service||!state.ready)return;
+  const button=$<HTMLButtonElement>("saveAccount");button.disabled=true;
+  try{
+    await state.service.createAccount({entityId:state.entity,name:$<HTMLInputElement>("accountName").value,accountType:$<HTMLSelectElement>("accountType").value as FinanceAccountType,currency:$<HTMLSelectElement>("accountCurrency").value});
+    await refresh();$("accountForm").reset();close("accountModal");toast("ሂሳቡ በተመሰጠረ ማከማቻ ተፈጥሯል።");
+  }catch(error){toast(error instanceof Error?error.message:"ሂሳብ መፍጠር አልተቻለም።");}
+  finally{button.disabled=false;}
+});
+$("language").addEventListener("change",e=>{const v=(e.target as HTMLSelectElement).value;toast(v==="en"?"English translation is being added in the localization increment.":"ቋንቋ፡ አማርኛ");});
+boot();
