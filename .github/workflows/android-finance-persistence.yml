@@ -4,6 +4,7 @@ on:
     branches:
       - fix/a3-durable-transaction-idempotency
       - fix/a3-android-emulator-kvm-startup
+      - fix/a3-capacitor-trigger-migration-execution
   pull_request:
     branches:
       - feat/a3-encrypted-finance-accounts-transactions
