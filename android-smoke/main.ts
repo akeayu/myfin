@@ -4,8 +4,26 @@ type SmokeMarker = { emit(options: { message: string }): Promise<void> };
 let smokeMarker: SmokeMarker | undefined;
 console.log("MYFIN_ANDROID_SMOKE_JS_BOOTSTRAP_EXECUTED");
 const status = document.querySelector<HTMLPreElement>("#status");
+const exportButton = document.querySelector<HTMLButtonElement>("#export-backup");
+const exportResult = document.querySelector<HTMLElement>("#export-result");
+let exportEncryptedBackup: (() => Promise<void>) | undefined;
+exportButton?.addEventListener("click", () => {
+  if (!exportEncryptedBackup) return;
+  exportButton.disabled = true;
+  if (exportResult) exportResult.textContent = "Opening Android file picker…";
+  void exportEncryptedBackup().catch(error => {
+    if (exportResult) exportResult.textContent = "Export failed: " + (error instanceof Error ? error.message : String(error));
+    if (exportButton) exportButton.disabled = false;
+  });
+});
 function report(message: string): void {
   if (status) status.textContent = message;
+  if (message.startsWith("MYFIN_ANDROID_SMOKE:BACKUP_READY")) {
+    if (exportButton) exportButton.disabled = false;
+    const intro = document.querySelector<HTMLElement>("#intro");
+    if (intro) intro.textContent = "Encrypted backup is ready. Export it now and choose a destination you can find later.";
+    if (exportResult) exportResult.textContent = "Encrypted backup is staged inside the app. Tap Export encrypted backup to save a copy.";
+  }
   console.log(message);
   if (smokeMarker) {
     void smokeMarker.emit({ message }).catch(error => {
@@ -40,6 +58,12 @@ async function run(): Promise<void> {
   };
   checkpoint("KEYVAULT_PROVIDER_CONSTRUCT_BEGIN");
   const keyVault = new AndroidKeystoreSecretProvider();
+  exportEncryptedBackup = async () => {
+    const result = await keyVault.exportSmokeBackupFile();
+    if (exportResult) exportResult.textContent = "Export complete. Saved " + result.bytes.toLocaleString() + " bytes. Keep this file before uninstalling the app.";
+    report("MYFIN_ANDROID_SMOKE:BACKUP_EXPORT_PASS bytes=" + result.bytes);
+    if (exportButton) exportButton.disabled = false;
+  };
   checkpoint("KEYVAULT_PROVIDER_CONSTRUCTED");
   const backupService = new MyfinEncryptedBackupService(sqlite, keyVault);
   const dbName = "myfin_android_smoke";
