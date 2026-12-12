@@ -25,6 +25,7 @@ interface NativeKeyVault {
   abortDatabaseKeyRotation(options: { rotationId: string }): Promise<void>;
   writeSmokeBackupFile(options: { content: string }): Promise<{ saved: boolean }>;
   readSmokeBackupFile(): Promise<{ content: string | null }>;
+  exportSmokeBackupFile(): Promise<{ saved: boolean; bytes: number; uri: string }>;
   verifyDatabaseKey(options: { database: string; secret: string }): Promise<{
     valid: boolean;
     cipherIntegrityErrorRows: number;
@@ -122,6 +123,13 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     requireAndroid();
     const result = await nativeVault.writeSmokeBackupFile({ content });
     if (!result.saved) throw new Error("Android did not persist the encrypted MYFIN smoke backup.");
+  }
+
+  async exportSmokeBackupFile(): Promise<{ saved: boolean; bytes: number }> {
+    requireAndroid();
+    const result = await nativeVault.exportSmokeBackupFile();
+    if (result.saved !== true || result.bytes < 64) throw new Error("Android did not confirm a complete encrypted backup export.");
+    return { saved: true, bytes: result.bytes };
   }
 
   async readSmokeBackupFile(): Promise<string | null> {
