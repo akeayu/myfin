@@ -1,4 +1,5 @@
--- Preserve account identity and historical references; lifecycle changes are soft deactivation only.
+-- Preserve account identity and historical references.
+-- Lifecycle changes are soft deactivation only.
 CREATE TRIGGER account_identity_no_update
 BEFORE UPDATE OF entity_id, code, name, account_type, currency, created_at ON accounts
 BEGIN
