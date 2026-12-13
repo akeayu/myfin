@@ -4,6 +4,7 @@ on:
     branches:
       - fix/a3-emulator-exact-sha-acceptance
       - feat/a3-complete-product-foundation
+      - feat/a3-complete-ui-calendar-accounting
     paths:
       - 'app/**'
       - 'src/**'
