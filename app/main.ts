@@ -191,7 +191,7 @@ function openEntry(type: EntryType) {
 async function boot() {
   try {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
-    const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : "myfin_finance", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
+    const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : import.meta.env.VITE_MYFIN_PREVIEW === "1" ? "myfin_finance_preview" : "myfin_finance", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
     state.settingsDb=db;
     await applyAsyncMigrations(db, [
       {id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},
@@ -450,7 +450,7 @@ async function runFullAppAcceptance(): Promise<void> {
 }
 
 async function startAuthentication() {
-  if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"){
+  if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1"){
     $("authGate").hidden=true;$("application").hidden=false;
     if(!applicationBooted){applicationBooted=true;await boot();}
     return;
