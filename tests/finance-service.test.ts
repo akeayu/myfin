@@ -87,8 +87,25 @@ describe("durable finance accounts and transactions",()=>{
     await recovered.initialize();
     await recovered.initialize();
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:2});
-    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:8});
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:36});
     fresh.close();
+  });
+
+  it("seeds the five standard accounting classes and common asset/liability accounts",async()=>{
+    const accounts=await service.listAccounts("personal");
+    expect(new Set(accounts.map(account=>account.accountType))).toEqual(new Set(["asset","liability","equity","income","expense"]));
+    expect(accounts.map(account=>account.name)).toContain("ጥሬ ገንዘብ");
+    expect(accounts.some(account=>account.name.includes("የባንክ"))).toBe(true);
+    expect(accounts.some(account=>account.accountType==="liability")).toBe(true);
+  });
+
+  it("records Ethiopian calendar provenance while keeping canonical Gregorian dates",async()=>{
+    const cash=await cashAccount();
+    const posted=await service.recordTransaction(transactionInput({accountId:cash,calendarSystem:"ETHIOPIAN"}));
+    expect(posted.calendarSystem).toBe("ETHIOPIAN");
+    expect(posted.calendarAlgorithmVersion).toBe("ec-jdn-beyene-kudlek-1");
+    expect(posted.effectiveDate).toBe("2026-12-12");
+    expect(native.prepare("SELECT calendar_system FROM journal_entries WHERE id=?").get(posted.id)).toMatchObject({calendar_system:"ETHIOPIAN"});
   });
 
   it("creates separate personal and business account spaces",async()=>{
