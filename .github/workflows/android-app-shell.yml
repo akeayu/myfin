@@ -146,17 +146,18 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-android-full-app-acceptance.sh
-      - name: Capture emulator diagnostics even after failure
+      - name: Capture bounded emulator diagnostics even after failure
         if: always()
+        timeout-minutes: 2
         shell: bash
         run: |
           mkdir -p evidence
-          adb devices -l > evidence/adb-devices.txt 2>&1 || true
-          adb shell getprop > evidence/android-getprop.txt 2>&1 || true
-          adb logcat -d -v threadtime > evidence/final-logcat.txt 2>&1 || true
-          adb logcat -b crash -d -v threadtime > evidence/crash-logcat.txt 2>&1 || true
+          timeout 10s adb devices -l > evidence/adb-devices.txt 2>&1 || true
+          timeout 15s adb shell getprop > evidence/android-getprop.txt 2>&1 || true
+          timeout 20s adb logcat -d -t 5000 -v threadtime > evidence/final-logcat.txt 2>&1 || true
+          timeout 10s adb logcat -b crash -d -t 1000 -v threadtime > evidence/crash-logcat.txt 2>&1 || true
           ps -ef | grep -E '[e]mulator|[q]emu' > evidence/emulator-processes.txt || true
-          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" > evidence/final-source-sha.txt
+          printf 'MYFIN_SOURCE_SHA=%s\\n' "$MYFIN_TARGET_SHA" > evidence/final-source-sha.txt
       - name: Upload exact APK and full acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
