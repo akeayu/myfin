@@ -1,36 +1,45 @@
-# MYFIN A3 implementation boundaries
+# A3 implementation boundaries
 
-Status: active development candidate; the current product branch extends beyond the original A3 domain-only baseline. This document records implemented scope and remaining verification gates; it does not declare production readiness.
+## Implemented in the current UI/accounting candidate
 
-## Implemented product and platform scope
+- Replaced the prior placeholder brand treatment with the MYFIN shield/finance mark in the in-app shell, auth screen, splash, favicon and generated Android launcher resources.
+- Added a branded splash screen and responsive light/dark visual system.
+- Added Amharic/English localization for primary navigation, authentication, profile, settings, security, finance, subscription catalogue and comparison content.
+- Added persistent language, theme and calendar preferences.
+- Added Ethiopian and Gregorian (G.C.) transaction-date entry. The ledger persists canonical Gregorian dates plus calendar provenance and algorithm version.
+- Replaced the income/expense shared category list with separate lists. Each list includes an in-app “Add new” modal. Custom categories are saved in encrypted `app_settings`.
+- Maps each income/expense category to a dedicated CoA account at posting time.
+- Groups the CoA UI by Assets, Liabilities, Equity, Income and Expenses.
+- Seeds the standard 18-account basic CoA per workspace and backfills missing account codes without deleting existing accounts.
+- Displays the subscription catalogue and feature comparison without requiring an API response. Prices and checkout are deliberately not fabricated.
+- Keeps login, registration, recovery and About screens in the normal-auth app path.
 
-- Android application entry flow: sign-in, registration, email verification and account recovery contracts.
-- Personal and organization profiles, organization member listing and invitations.
-- Subscription catalog and server-derived entitlements for Free, Personal Pro, Business Pro, Enterprise and optional IROKA.
-- Financial workspace UI: dashboard, accounts, income, expenses, transfers, budgets, savings goals and reports.
-- Integer-minor-unit money arithmetic and ledger-derived balances/report summaries.
-- SQLCipher-backed local persistence and Android Keystore integration remain protected dependencies; plaintext fallback is prohibited.
-- PostgreSQL-backed identity, organization, session, subscription and entitlement adapters are part of the development candidate.
-- CI-only full-app acceptance entrypoint exercises clean first install, encrypted data persistence and process restart using synthetic records.
+## Data and package isolation
 
-## Verification still required
+| Build profile | Package ID | Database | Synthetic records |
+|---|---|---|---|
+| Normal auth | `com.myfin.app` | `myfin_finance_v2` | None |
+| Empty-data UI preview | `com.myfin.app.preview` | `myfin_finance_preview` | None |
+| CI acceptance | `com.myfin.app.acceptance` | `myfin_finance_acceptance` | CI-only fixtures |
 
-- Canonical exact-SHA Android package/emulator workflow: PASS on SHA `5fb0b0caf0e964b444f062ffa58a37b3da83a541` (run `49111792904`); both lifecycle markers were observed from the exact uploaded APK. The latest workflow/script revision also passed on the same SHA.
-- Physical Android handset acceptance remains OPEN, including UI behavior, process restart and device-specific Keystore diagnostics.
-- SQLCipher WAL/journal/TEMP sidecar inspection, key-loss fail-closed, rotation, encrypted backup and fresh-install recovery evidence.
-- Independent security review and remediation of any findings.
-- Production API hosting/secrets, verified SMTP delivery, payment provider/webhooks, approved prices and billing lifecycle.
-- Cross-device finance synchronization, server-side finance command receipts and operational recovery validation.
-- Production signing, release provenance and a separately authorized release process.
+The earlier acceptance APK reused the normal package/database identity and therefore exposed CI-generated transactions in the app the user inspected. That boundary has been corrected. The old `myfin_finance` database is not opened by the new normal app and is not deleted; any data in it must be reviewed before an intentional migration.
 
-## CI acceptance limits
+The empty-data preview creates only the default chart of accounts (zero balances) and the encrypted settings table. It does not seed sample transactions, budgets or savings goals.
 
-The CI acceptance APK is deliberately built with `VITE_MYFIN_ACCEPTANCE=1`. It opens the synthetic local acceptance workspace and bypasses the normal sign-in gate so the emulator can test encrypted finance persistence without production API credentials. It is a test-enabled debug candidate, not a production distribution build. Do not use real credentials or financial records.
+## Preserved constraints
 
-The normal app build without this flag retains the regular authentication flow. Physical UI review of the acceptance APK must not be reported as authentication/backend acceptance.
+- SQLCipher remains mandatory for local finance storage.
+- Android Keystore remains the encryption-secret provider.
+- No plaintext database fallback was introduced.
+- Ledger posting remains double-entry and immutable.
+- Existing user accounts are preserved; standard account backfill is code-based and idempotent.
+- Acceptance mode is not a production authentication path.
 
-## Safety and governance
+## Not release-approved
 
-Synthetic data only. No production credentials, cloud sync or real financial data in acceptance tests.
-
-No merge, production signing, release, deployment, live payment activation, production data intake or A4/A5 closure without the required evidence and separate authorization.
+- Live API endpoint is absent from the current CI normal-auth build environment (`VITE_MYFIN_API_BASE_URL` is empty).
+- Live email verification and account-recovery delivery are not proven.
+- Subscription prices/payment provider/checkout are not configured.
+- Production signing and release bundle generation are pending.
+- Physical-device acceptance and independent key-loss/rotation/recovery review are pending.
+- No merge or deployment has been performed.
