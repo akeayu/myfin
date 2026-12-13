@@ -52,7 +52,7 @@ describe.skipIf(!enabled)("PostgreSQL backend integration",()=>{
     const user=await new PostgresIdentityRepository(pool).findByEmail("owner@myfin.integration");
     expect(user?.emailVerifiedAt).not.toBeNull();
     const recovery=await identity.startRecovery({email:"owner@myfin.integration",delivery:"email"});
-    const recoveryMessage=sent.findLast(item=>item.kind==="recovery");
+    const recoveryMessage=[...sent].reverse().find(item=>item.kind==="recovery");
     expect(recoveryMessage).toBeTruthy();
     await identity.completeRecovery({challengeId:recovery.challengeId,oneTimeCode:recoveryMessage!.code,newPassword:"RecoveredPassword456"});
     await expect(identity.login({email:"owner@myfin.integration",password:"StrongPassword123",deviceId:"old-device"})).rejects.toThrow(/invalid credentials/i);
