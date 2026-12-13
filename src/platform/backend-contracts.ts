@@ -60,6 +60,7 @@ export interface MyfinApiClient {
   updateProfile(input: Partial<Pick<PublicProfile, "displayName" | "phoneE164" | "locale">>): Promise<ApiResponse<PublicProfile>>;
   listOrganizations(): Promise<ApiResponse<readonly OrganizationProfile[]>>;
   getOrganization(organizationId: string): Promise<ApiResponse<OrganizationProfile>>;
+  updateOrganization(organizationId: string, input: Partial<Pick<OrganizationProfile, "legalName" | "displayName" | "registrationNumber">>): Promise<ApiResponse<OrganizationProfile>>;
   listOrganizationMembers(organizationId: string): Promise<ApiResponse<readonly OrganizationMember[]>>;
   inviteOrganizationMember(organizationId: string, email: string, role: OrganizationRole): Promise<ApiResponse<OrganizationMember>>;
   listSubscriptionPlans(): Promise<ApiResponse<readonly SubscriptionPlan[]>>;
