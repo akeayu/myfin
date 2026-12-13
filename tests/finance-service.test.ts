@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFile } from "node:fs/promises";
 import { applyMigrations, type SqliteDatabase } from "../src/storage/sqlite.js";
 import { FinanceService } from "../src/finance/finance-service.js";
+import { BudgetService } from "../src/finance/budget-service.js";
 import type { AsyncSqliteDatabase, SqlRunResult, SqlValue } from "../src/storage/capacitor.js";
 
 class AsyncNodeSqlite implements AsyncSqliteDatabase {
@@ -39,7 +40,7 @@ class FaultingSqlite implements AsyncSqliteDatabase {
 
 async function migrate(native:DatabaseSync):Promise<void>{
   const db=native as unknown as SqliteDatabase;
-  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql"].map(async id=>({
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql"].map(async id=>({
     id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
   })));
   applyMigrations(db,migrations);
@@ -177,5 +178,36 @@ describe("durable finance accounts and transactions",()=>{
     const personalCash=await cashAccount();
     await expect(service.recordTransaction(transactionInput({accountId:personalCash,amount:"0",idempotencyKey:"invalid-key-0001"})))
       .rejects.toThrow(/greater than zero/i);
+  });
+});
+
+
+describe("encrypted budget and savings domain", () => {
+  let native: DatabaseSync;
+  let budgets: BudgetService;
+  beforeEach(async () => {
+    native = new DatabaseSync(":memory:");
+    await migrate(native);
+    const finance = new FinanceService(new AsyncNodeSqlite(native));
+    await finance.initialize();
+    budgets = new BudgetService(new AsyncNodeSqlite(native));
+  });
+  afterEach(() => native.close());
+  it("creates and lists budgets by workspace without leaking between entities", async () => {
+    await budgets.createBudget({ entityId: "personal", name: "Food budget", category: "Food", amount: "2500.00", periodStart: "2026-12-01", periodEnd: "2026-12-31" });
+    expect(await budgets.listBudgets("personal")).toHaveLength(1);
+    expect(await budgets.listBudgets("business")).toHaveLength(0);
+  });
+  it("tracks savings contributions and completes a goal exactly at target", async () => {
+    const goal = await budgets.createSavingsGoal({ entityId: "personal", name: "Emergency fund", targetAmount: "100.00" });
+    const completed = await budgets.addSavingsContribution("personal", goal.id, "100.00");
+    expect(completed.savedMinor).toBe("10000");
+    expect(completed.status).toBe("completed");
+    await expect(budgets.addSavingsContribution("personal", goal.id, "1.00")).rejects.toThrow(/unavailable/i);
+  });
+  it("rejects invalid date ranges and overfunding", async () => {
+    await expect(budgets.createBudget({ entityId: "personal", name: "Bad dates", category: "Food", amount: "10", periodStart: "2026-12-31", periodEnd: "2026-12-01" })).rejects.toThrow(/must not precede/i);
+    const goal = await budgets.createSavingsGoal({ entityId: "personal", name: "Trip fund", targetAmount: "10.00" });
+    await expect(budgets.addSavingsContribution("personal", goal.id, "11.00")).rejects.toThrow(/exceeds/i);
   });
 });
