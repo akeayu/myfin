@@ -1,6 +1,6 @@
 # MYFIN Android acceptance and release gates
 
-Status: CI acceptance PASS on source SHA `74286b40e7e539020ed9c1f33839ae6b36ec583f`; physical-device acceptance and production release are still open. See [the recorded run evidence](ANDROID-ACCEPTANCE-RESULT-49111412326.md).
+Status: CI acceptance PASS on source SHA `5fb0b0caf0e964b444f062ffa58a37b3da83a541`; physical-device acceptance and production release are still open. See [the recorded run evidence](ANDROID-ACCEPTANCE-RESULT-49111792904.md).
 
 ## Canonical CI path
 
