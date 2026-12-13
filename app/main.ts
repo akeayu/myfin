@@ -29,7 +29,8 @@ const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይ�
 function toast(message:string){const node=$<HTMLDivElement>("toast");node.textContent=message;node.classList.add("show");window.setTimeout(()=>node.classList.remove("show"),2600);}
 function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
 function money(minor:string|number){const value=BigInt(minor);const negative=value<0n;const absolute=negative?-value:value;const whole=absolute/100n;const fraction=(absolute%100n).toString().padStart(2,"0");return (negative?"−":"")+new Intl.NumberFormat("am-ET").format(whole)+"."+fraction+" ብር";}
-function icon(name:string){return '<svg class="icon" aria-hidden="true"><use href="/icons.svg#'+name+'"></use></svg>';}\nfunction escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
+function icon(name:string){return '<svg class="icon" aria-hidden="true"><use href="/icons.svg#'+name+'"></use></svg>';}
+function escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
 function signed(entry:FinanceTransaction){return (entry.type==="income"?"+":entry.type==="expense"?"−":"⇄")+money(entry.amountMinor);}
 async function refresh(){
   if(!state.service||!state.ready)return;
