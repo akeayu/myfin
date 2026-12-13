@@ -169,20 +169,6 @@ async function loadSubscriptions() {
     $("subscriptionPlans").innerHTML=plans.map(plan=>"<article class='plan-card'><h3>"+escapeHtml(plan.name)+"</h3><p>"+escapeHtml(plan.audience)+" · "+(plan.price?escapeHtml(plan.price.amountMinor+" "+plan.price.currency+" / "+plan.price.interval):"Price not configured")+"</p><ul>"+plan.features.map(feature=>"<li>"+escapeHtml(feature)+"</li>").join("")+"</ul></article>").join("");
   } catch(error) { $("subscriptionPlans").textContent=error instanceof Error?error.message:"Unable to load subscription details."; }
 }
-async function startAuthentication() {
-  if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"){authError("MYFIN authentication requires the native Android application.");return;}
-  const baseUrl=(import.meta.env.VITE_MYFIN_API_BASE_URL as string|undefined)?.trim();
-  if(!baseUrl){authView("login");authError("MYFIN secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.");return;}
-  try {
-    apiClient=new HttpMyfinApiClient(baseUrl,sessionVault);
-    const saved=await sessionVault.read();
-    if(!saved){authView("login");return;}
-    let profile=await apiClient.getProfile();
-    if(!profile.ok){const refreshed=await apiClient.refresh(saved.refreshToken);if(!refreshed.ok)throw new Error("Your session expired. Please sign in again.");profile=await apiClient.getProfile();}
-    await openApplication(apiMessage(profile));
-  } catch(error) { authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved MYFIN session."); }
-}
-
 function wireEvents() {
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
   document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense"||type==="transfer")openEntry(type);}));
