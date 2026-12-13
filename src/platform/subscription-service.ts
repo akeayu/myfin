@@ -3,7 +3,7 @@ import type { AuthenticatedPrincipal } from "./http-api.js";
 import { SUBSCRIPTION_CATALOG, assertEntitlementAllowed, getSubscriptionPlan } from "../subscriptions/catalog.js";
 export interface SubscriptionRepository {
   getCurrent(userId: string): Promise<SubscriptionSummary>;
-  getPrices(): Promise<Readonly<Partial<Record<SubscriptionMode, SubscriptionPlan["price"]>>>;
+  getPrices(): Promise<Readonly<Partial<Record<SubscriptionMode, SubscriptionPlan["price"]>>>>;
 }
 export interface BillingGateway {
   createCheckout(input: { readonly userId: string; readonly mode: Exclude<SubscriptionMode,"free"> }): Promise<SubscriptionCheckout>;
