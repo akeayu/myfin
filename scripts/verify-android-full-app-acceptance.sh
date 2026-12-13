@@ -26,6 +26,9 @@ wait_marker(){
   cat "$LOG"; return 1
 }
 timeout 120s adb shell am start -W -n com.myfin.app/.MainActivity
+wait_marker "MYFIN_VISUAL_ACCEPTANCE:PASS"
+timeout 30s adb exec-out screencap -p > /tmp/myfin-visual-dashboard.png
+test -s /tmp/myfin-visual-dashboard.png
 wait_marker "MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS"
 timeout 60s adb shell am force-stop com.myfin.app
 adb logcat -b main -c

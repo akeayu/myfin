@@ -13,11 +13,23 @@ const state:{page:string;entity:FinanceEntity;filter:string;accounts:readonly Fi
   page:"dashboard",entity:"personal",filter:"all",accounts:[],entries:[],service:null,ready:false
 };
 let pendingTransactionKey:string|null=null;
+type ThemeMode="system"|"light"|"dark";
+function applyTheme(mode:ThemeMode){
+  const root=document.documentElement;
+  root.dataset.theme=mode==="system"?(window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):mode;
+  const selector=$<HTMLSelectElement>("themeMode");
+  if(selector)selector.value=mode;
+  const button=$<HTMLButtonElement>("themeToggle");
+  if(button)button.setAttribute("aria-label",root.dataset.theme==="dark"?"Switch to light theme":"Switch to dark theme");
+}
+let themeMode:ThemeMode=(localStorage.getItem("myfin.theme") as ThemeMode)||"system";
+if(!["system","light","dark"].includes(themeMode))themeMode="system";
+
 const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይቶች",accounts:"ሂሳቦች",budgets:"በጀት",reports:"ሪፖርቶች",settings:"ቅንብሮች"};
 function toast(message:string){const node=$<HTMLDivElement>("toast");node.textContent=message;node.classList.add("show");window.setTimeout(()=>node.classList.remove("show"),2600);}
 function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
 function money(minor:string|number){const value=BigInt(minor);const negative=value<0n;const absolute=negative?-value:value;const whole=absolute/100n;const fraction=(absolute%100n).toString().padStart(2,"0");return (negative?"−":"")+new Intl.NumberFormat("am-ET").format(whole)+"."+fraction+" ብር";}
-function escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
+function icon(name:string){return '<svg class="icon" aria-hidden="true"><use href="/icons.svg#'+name+'"></use></svg>';}\nfunction escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
 function signed(entry:FinanceTransaction){return (entry.type==="income"?"+":entry.type==="expense"?"−":"⇄")+money(entry.amountMinor);}
 async function refresh(){
   if(!state.service||!state.ready)return;
@@ -37,7 +49,7 @@ function render(){
   $("recent").innerHTML=sorted.length?sorted.slice(0,4).map(row).join(""):'<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered=state.filter==="all"?sorted:sorted.filter(x=>x.type===state.filter);
   $("allTransactions").innerHTML=filtered.length?filtered.map(row).join(""):'<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
-  $("accountList").innerHTML=state.accounts.map(a=>'<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.accountType.toUpperCase())+' · '+escapeHtml(a.currency)+'</small></div><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>').join("")||'<div class="empty">ሂሳብ የለም።</div>';
+  $("accountList").innerHTML=state.accounts.map(a=>'<div class="tx"><div class="txicon">'+icon("wallet")+'</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.accountType.toUpperCase())+' · '+escapeHtml(a.currency)+'</small></div><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>').join("")||'<div class="empty">ሂሳብ የለም።</div>';
   const assetAccounts=state.accounts.filter(a=>a.accountType==="asset");
   $("entryAccount").innerHTML=assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
   $("entryTargetAccount").innerHTML=assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
@@ -72,6 +84,10 @@ async function boot(){
     toast("የደህንነት ማስጠንቀቂያ፦ ማከማቻው አልተከፈተም።");
   }
 }
+applyTheme(themeMode);
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change",()=>{if(themeMode==="system")applyTheme("system");});
+$("themeMode").addEventListener("change",()=>{themeMode=$<HTMLSelectElement>("themeMode").value as ThemeMode;localStorage.setItem("myfin.theme",themeMode);applyTheme(themeMode);});
+$("themeToggle").addEventListener("click",()=>{themeMode=document.documentElement.dataset.theme==="dark"?"light":"dark";localStorage.setItem("myfin.theme",themeMode);applyTheme(themeMode);});
 document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
 document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense"||type==="transfer")openEntry(type);}));
 $("entryType").addEventListener("change",()=>{$("transferAccountField").hidden=$<HTMLSelectElement>("entryType").value!=="transfer";});
@@ -98,7 +114,7 @@ function openEntity(){$("entityModal").classList.add("open");}
 $("entityBtn").addEventListener("click",openEntity);$("settingsEntity").addEventListener("click",openEntity);$("closeEntity").addEventListener("click",()=>close("entityModal"));
 let pendingEntity:FinanceEntity="personal";
 document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as FinanceEntity;document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));}));
-$("confirmEntity").addEventListener("click",async()=>{state.entity=pendingEntity;$("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");await refresh();});
+$("confirmEntity").addEventListener("click",async()=>{state.entity=pendingEntity;$("entityBtn").innerHTML=icon(state.entity==="personal"?"user-round":"building-2")+"<span>"+(state.entity==="personal"?"ግል":"ንግድ")+"</span>"+icon("chevron-down");$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");await refresh();});
 $("closeAccountModal").addEventListener("click",()=>close("accountModal"));
 $("addAccount").addEventListener("click",()=>{if(state.ready)$("accountModal").classList.add("open");else toast("የተመሰጠረ ማከማቻ አልተከፈተም።");});
 $("accountForm").addEventListener("submit",async e=>{
