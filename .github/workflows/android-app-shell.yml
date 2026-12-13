@@ -136,6 +136,9 @@ jobs:
           echo "PASS: hardware virtualization is available."
       - name: Install exact packaged APK and verify first install plus process restart
         timeout-minutes: 35
+        env:
+          MYFIN_ANDROID_PACKAGE_ID: com.myfin.app.acceptance
+          MYFIN_ANDROID_ACTIVITY: com.myfin.app.acceptance/com.myfin.app.MainActivity
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
