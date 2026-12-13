@@ -5,6 +5,7 @@ const viewer={userId:"viewer-1",sessionId:"s2",organizationIds:["org-1"]};
 function fixture() {
   const repository:OrganizationAccessRepository={
     findMembership:vi.fn(async(userId)=>({role:userId==="owner-1"?"owner" as const:"viewer" as const,status:"active" as const})),
+    listOrganizationsForUser:vi.fn(async()=>[]),
     getOrganization:vi.fn(async id=>({organizationId:id,legalName:"Example PLC",displayName:"Example",registrationNumber:null,countryCode:"ET",baseCurrency:"ETB",createdAt:"2026-12-01T00:00:00.000Z"})),
     listMembers:vi.fn(async()=>[]),
     inviteMember:vi.fn(async input=>({userId:"invite-1",email:input.email,displayName:"Invited",role:input.role,status:"invited" as const}))
