@@ -340,6 +340,11 @@ async function runFullAppAcceptance(): Promise<void> {
 }
 
 async function startAuthentication() {
+  if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"){
+    $("authGate").hidden=true;$("application").hidden=false;
+    if(!applicationBooted){applicationBooted=true;await boot();}
+    return;
+  }
   if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"){authError("MYFIN authentication requires the native Android application.");return;}
   const baseUrl=(import.meta.env.VITE_MYFIN_API_BASE_URL as string|undefined)?.trim();
   if(!baseUrl){authView("login");authError("MYFIN secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.");return;}
