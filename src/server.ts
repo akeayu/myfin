@@ -84,15 +84,12 @@ async function main() {
       const requestId=String(req.headers["x-request-id"]??"").slice(0,128);
       res.writeHead(500,{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"});
       res.end(JSON.stringify({ok:false,error:{code:"INTERNAL_ERROR",message:"The request could not be completed.",requestId,retryable:true}}));
-      process.stderr.write("MYFIN_API_REQUEST_FAILURE "+(error instanceof Error?error.message:"unknown")+"
-");
+      process.stderr.write("MYFIN_API_REQUEST_FAILURE "+(error instanceof Error?error.message:"unknown")+"\\n");
     }
   });
   const host=process.env.API_HOST??"0.0.0.0",port=Number(process.env.API_PORT??8080);
-  server.listen(port,host,()=>process.stdout.write("MYFIN API listening on "+host+":"+port+"
-"));
+  server.listen(port,host,()=>process.stdout.write("MYFIN API listening on "+host+":"+port+"\\n"));
   const shutdown=()=>server.close(()=>{void pool.end().finally(()=>process.exit(0));});
   process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
 }
-main().catch(error=>{process.stderr.write("MYFIN_API_STARTUP_FAILURE "+(error instanceof Error?error.message:"unknown")+"
-");process.exit(1);});
+main().catch(error=>{process.stderr.write("MYFIN_API_STARTUP_FAILURE "+(error instanceof Error?error.message:"unknown")+"\\n");process.exit(1);});
