@@ -49,7 +49,7 @@ async function main() {
     new PostgresRateLimiter(pool),
     organizationRepository,
     Number(process.env.RECOVERY_CHALLENGE_TTL_SECONDS??600)*1000,
-    required("CHALLENGE_CODE_PEPPER")
+    challengePepper
   );
   const organizations=new OrganizationApplicationService(organizationRepository);
   const subscriptions=new SubscriptionApplicationService(new PostgresSubscriptionRepository(pool),new DisabledBillingGateway());
