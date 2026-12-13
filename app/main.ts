@@ -66,8 +66,10 @@ function renderCategoryOptions(type: "income"|"expense") {
 }
 function formatIsoDate(date: {year:number;month:number;day:number}) { return String(date.year).padStart(4,"0")+"-"+String(date.month).padStart(2,"0")+"-"+String(date.day).padStart(2,"0"); }
 function setEntryDateToday() {
-  const iso=new Date().toISOString().slice(0,10), g=iso.split("-").map(Number);
-  const value=state.calendarSystem==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year:g[0]!,month:g[1]!,day:g[2]!})):iso;
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const year=Number(parts.find(part=>part.type==="year")?.value),month=Number(parts.find(part=>part.type==="month")?.value),day=Number(parts.find(part=>part.type==="day")?.value);
+  const iso=formatIsoDate({year,month,day});
+  const value=state.calendarSystem==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year,month,day})):iso;
   $<HTMLInputElement>("entryDate").value=value;
 }
 function parseEntryDate(): string {
