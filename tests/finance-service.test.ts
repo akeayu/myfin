@@ -59,7 +59,7 @@ describe("durable finance accounts and transactions",()=>{
 
   const transactionInput=(overrides:Partial<{
     entityId:"personal"|"business";type:"income"|"expense";amount:string;accountId:string;
-    category:string;note:string;effectiveDate:string;idempotencyKey:string;
+    category:string;note:string;effectiveDate:string;calendarSystem:"ETHIOPIAN"|"GREGORIAN";idempotencyKey:string;
   }>={})=>({
     entityId:"personal" as const,type:"income" as const,amount:"1250.75",
     accountId:"cash",category:"Salary",note:"Monthly salary",
