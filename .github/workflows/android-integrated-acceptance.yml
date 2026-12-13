@@ -112,12 +112,15 @@ jobs:
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
-          "$SDKMANAGER" --install emulator
+          "$SDKMANAGER" --install platform-tools emulator
+          ADB_BIN="$SDK_ROOT/platform-tools/adb"
+          test -x "$ADB_BIN"
           EMULATOR_BIN="$(find "$SDK_ROOT" -type f -name emulator -perm -111 -print -quit)"
           test -n "$EMULATOR_BIN"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$(dirname "$EMULATOR_BIN")" >> "$GITHUB_PATH"
-          adb version
-          emulator -version
+          "$ADB_BIN" version
+          "$EMULATOR_BIN" -version
           echo "PASS: KVM read/write and Android emulator SDK tooling verified."
       - name: Run full-app encrypted-storage and lifecycle acceptance on Android emulator
         timeout-minutes: 35
