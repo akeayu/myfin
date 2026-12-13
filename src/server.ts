@@ -33,6 +33,8 @@ async function main() {
   const connectionString=required("DATABASE_URL");
   const secret=Buffer.from(required("AUTH_TOKEN_SECRET"),"utf8");
   if(secret.length<32)throw new Error("AUTH_TOKEN_SECRET must contain at least 32 UTF-8 bytes.");
+  const challengePepper=required("CHALLENGE_CODE_PEPPER");
+  if(Buffer.byteLength(challengePepper,"utf8")<32)throw new Error("CHALLENGE_CODE_PEPPER must contain at least 32 UTF-8 bytes.");
   const pool=new Pool({connectionString,ssl:process.env.NODE_ENV==="production"?{rejectUnauthorized:true}:undefined,max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
   await migrate(pool);
   const identityRepository=new PostgresIdentityRepository(pool);
