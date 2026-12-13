@@ -3,7 +3,7 @@ export type AccountKind = "personal" | "organization";
 export type OrganizationRole = "owner" | "admin" | "finance_manager" | "member" | "viewer";
 export type SubscriptionMode = "free" | "personal_pro" | "business_pro" | "enterprise" | "iroka";
 export interface PublicProfile {
-  readonly userId: string; readonly email: string; readonly displayName: string;
+  readonly userId: string | null; readonly invitationId?: string; readonly email: string; readonly displayName: string;
   readonly phoneE164: string | null; readonly locale: "am-ET" | "en-ET";
   readonly accountKind: AccountKind; readonly createdAt: string;
 }
