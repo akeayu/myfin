@@ -140,8 +140,10 @@ describe("durable finance accounts and transactions",()=>{
 
   it("persists balanced income and expense journals and reloads them after service recreation",async()=>{
     const cash=await cashAccount();
-    await service.recordTransaction(transactionInput({accountId:cash}));
-    await service.recordTransaction(transactionInput({accountId:cash,type:"expense",amount:"125.50",category:"Food",note:"Market",idempotencyKey:"expense-key-0001"}));
+    const incomeEntry=await service.recordTransaction(transactionInput({accountId:cash}));
+    const expenseEntry=await service.recordTransaction(transactionInput({accountId:cash,type:"expense",amount:"125.50",category:"Food",note:"Market",idempotencyKey:"expense-key-0001"}));
+    expect(native.prepare("SELECT name,account_type FROM accounts WHERE id=?").get(incomeEntry.lines.find(line=>line.accountId!==cash)!.accountId)).toMatchObject({name:"Salary",account_type:"income"});
+    expect(native.prepare("SELECT name,account_type FROM accounts WHERE id=?").get(expenseEntry.lines.find(line=>line.accountId!==cash)!.accountId)).toMatchObject({name:"Food",account_type:"expense"});
     const entries=native.prepare("SELECT COUNT(*) AS count FROM journal_entries WHERE entity_id='personal' AND status='posted'").get() as {count:number};
     expect(entries.count).toBe(2);
     const imbalance=native.prepare("SELECT COUNT(*) AS count FROM (SELECT journal_entry_id,currency,SUM(debit_minor) d,SUM(credit_minor) c FROM journal_lines GROUP BY journal_entry_id,currency HAVING d<>c)").get() as {count:number};
