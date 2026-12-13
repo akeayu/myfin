@@ -66,6 +66,7 @@ export class HttpMyfinApiClient implements MyfinApiClient {
   updateProfile(input: Partial<Pick<PublicProfile, "displayName" | "phoneE164" | "locale">>): Promise<ApiResponse<PublicProfile>> {
     return this.call("/v1/profile", { method: "PATCH", body: JSON.stringify(input) }, true);
   }
+  listOrganizations(): Promise<ApiResponse<readonly OrganizationProfile[]>> { return this.call("/v1/organizations", {}, true); }
   getOrganization(id: string): Promise<ApiResponse<OrganizationProfile>> { return this.call("/v1/organizations/" + encodeURIComponent(id), {}, true); }
   listOrganizationMembers(id: string): Promise<ApiResponse<readonly OrganizationMember[]>> { return this.call("/v1/organizations/" + encodeURIComponent(id) + "/members", {}, true); }
   inviteOrganizationMember(id: string, email: string, role: OrganizationRole): Promise<ApiResponse<OrganizationMember>> {
