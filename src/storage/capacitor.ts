@@ -270,6 +270,9 @@ async function executeMigrationSql(tx: AsyncSqliteDatabase, sql: string): Promis
         inTrigger = false;
       }
     } else {
+      // SQL line comments are not executable statements. Drop them before
+      // semicolon buffering so comment text cannot be sent to SQLite.
+      if (/^\s*--/.test(line)) continue;
       ordinary += line + "\n";
       await flushOrdinary();
     }
