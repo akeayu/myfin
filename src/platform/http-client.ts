@@ -58,7 +58,7 @@ export class HttpMyfinApiClient implements MyfinApiClient {
     try { return await this.call("/v1/auth/logout", { method: "POST", body: JSON.stringify({ sessionId }) }, true); }
     finally { await this.vault.clear(); }
   }
-  startRecovery(input: RecoveryStartRequest): Promise<ApiResponse<{ readonly accepted: true }>> {
+  startRecovery(input: RecoveryStartRequest): Promise<ApiResponse<{ readonly accepted: true; readonly challengeId: string }>> {
     return this.call("/v1/auth/recovery/start", { method: "POST", body: JSON.stringify(input) });
   }
   completeRecovery(input: RecoveryCompleteRequest): Promise<ApiResponse<{ readonly completed: true }>> {
