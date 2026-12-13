@@ -44,7 +44,9 @@ export interface SubscriptionPlan {
   readonly features: readonly string[]; readonly limits: Readonly<Record<string, number | null>>;
   readonly price: { readonly amountMinor: string; readonly currency: string; readonly interval: "month" | "year" } | null;
 }
-export interface SubscriptionCheckout { readonly checkoutUrl: string; readonly expiresAt: string; }\nexport interface SubscriptionCancellation { readonly cancelAtPeriodEnd: boolean; readonly effectiveAt: string | null; }\nexport interface ApiError { readonly code: string; readonly message: string; readonly requestId: string; readonly retryable: boolean; }
+export interface SubscriptionCheckout { readonly checkoutUrl: string; readonly expiresAt: string; }
+export interface SubscriptionCancellation { readonly cancelAtPeriodEnd: boolean; readonly effectiveAt: string | null; }
+export interface ApiError { readonly code: string; readonly message: string; readonly requestId: string; readonly retryable: boolean; }
 export type ApiResponse<T> = { readonly ok: true; readonly data: T; readonly requestId: string } | { readonly ok: false; readonly error: ApiError };
 export interface MyfinApiClient {
   register(input: RegisterRequest): Promise<ApiResponse<RegistrationChallenge>>;
@@ -60,5 +62,7 @@ export interface MyfinApiClient {
   listOrganizationMembers(organizationId: string): Promise<ApiResponse<readonly OrganizationMember[]>>;
   inviteOrganizationMember(organizationId: string, email: string, role: OrganizationRole): Promise<ApiResponse<OrganizationMember>>;
   listSubscriptionPlans(): Promise<ApiResponse<readonly SubscriptionPlan[]>>;
-  getSubscription(): Promise<ApiResponse<SubscriptionSummary>>;\n  createSubscriptionCheckout(mode: SubscriptionMode): Promise<ApiResponse<SubscriptionCheckout>>;\n  cancelSubscription(): Promise<ApiResponse<SubscriptionCancellation>>;
+  getSubscription(): Promise<ApiResponse<SubscriptionSummary>>;
+  createSubscriptionCheckout(mode: SubscriptionMode): Promise<ApiResponse<SubscriptionCheckout>>;
+  cancelSubscription(): Promise<ApiResponse<SubscriptionCancellation>>;
 }
