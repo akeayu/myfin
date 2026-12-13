@@ -78,8 +78,9 @@ jobs:
         run: |
           set -euo pipefail
           cp capacitor.app.config.ts capacitor.config.ts
-          sed -i 's/com.myfin.app/com.myfin.app.acceptance/; s/appName: "MYFIN"/appName: "MYFIN Acceptance"/' capacitor.config.ts
           npx cap add android
+          sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.acceptance"/' android/app/build.gradle
+          grep -q 'applicationId "com.myfin.app.acceptance"' android/app/build.gradle
           node scripts/patch-android-manifest.mjs
           npx cap sync android
       - name: Assemble the single candidate APK
