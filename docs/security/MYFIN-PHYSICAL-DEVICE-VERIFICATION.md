@@ -5,7 +5,7 @@ Status: NOT RUN — no handset evidence is recorded. This protocol is not satisf
 ## Scope and safety
 
 - Use the exact APK from the successful exact-SHA workflow artifact and verify its SHA-256 before installation.
-- Use synthetic records only. Do not import real financial data, connect bank accounts, or use production credentials.
+- The emulator-tested APK is built with the CI-only acceptance entrypoint. It opens the synthetic local finance workspace and bypasses normal authentication. Do not use real credentials or financial records.
 - The APK is a debug candidate, not a production release or signed distribution build.
 - Record handset model, Android version/API, build fingerprint, security patch level, test date, source SHA and APK SHA-256.
 - Keep this full-app usability/lifecycle test separate from the SQLCipher/Keystore deep security checks below.
@@ -14,13 +14,13 @@ Status: NOT RUN — no handset evidence is recorded. This protocol is not satisf
 
 1. Verify the APK SHA-256 matches `evidence/apk-sha256.txt` from the exact-SHA workflow artifact.
 2. Install the APK on the physical Android handset and launch MYFIN.
-3. Confirm the authentication entry screen renders, and that login, registration and recovery navigation is visible. Do not enter personal or production credentials.
+3. Confirm the synthetic acceptance workspace opens without a crash. This CI acceptance build does not validate sign-in, registration, email verification or recovery screens.
 4. Inspect Dashboard, Transactions, Accounts, Budgets, Reports, Settings, Personal Profile, Organization Profile, Subscriptions and About.
 5. Check mobile layout, text readability, scrolling, safe-area insets, keyboard behavior, modal dismissal, bottom navigation and screen rotation if supported.
-6. If a dedicated test API and synthetic test account are configured, exercise registration/login, profile load, organization access and subscription display. Otherwise record backend-dependent flows as NOT RUN; do not infer they passed.
-7. With synthetic local data only, create an account, income, expense, transfer, budget and savings goal. Verify balances, totals and report categories update.
-8. Force-stop the app without clearing storage, relaunch, and verify local encrypted data remains readable.
-9. Record screenshots and exact reproduction steps for every failure. Do not clear app data or uninstall until any needed test evidence has been captured.
+6. Create or inspect only synthetic local records: account, income, expense, transfer, budget and savings goal. Verify balances, totals and report categories update.
+7. Force-stop the app without clearing storage, relaunch, and verify the acceptance records remain readable and no duplicate transactions are created.
+8. Record screenshots and exact reproduction steps for every failure. Do not clear app data or uninstall until any needed test evidence has been captured.
+9. If authentication/backend flows must be validated, use a separately built normal-auth APK with an approved test API and synthetic account; record its separate source SHA and APK SHA. Do not claim that the CI acceptance APK passed authentication.
 
 ## Required handset evidence
 
@@ -43,10 +43,10 @@ The following checks are a separate security gate and must not be represented as
 - Old-key rejection and new-key SQLCipher integrity acceptance.
 - Scan app-private database, WAL, SHM, rollback-journal, TEMP, cache, files and preferences for synthetic plaintext sentinels.
 
-Do not clear app data or uninstall before extracting the encrypted backup. The dedicated encrypted-storage smoke protocol and commands remain documented in the existing security review materials; run them only on the designated security-test build and never against real financial data.
+Do not clear app data or uninstall before extracting the encrypted backup. Run the dedicated storage checks only on the designated security-test build and never against real financial data.
 
 ## Acceptance
 
-Physical-device full-app acceptance is PASS only when the exact candidate APK is verified on the actual handset, all required applicable checks are recorded, process restart succeeds, and no unresolved critical app failure remains. SQLCipher/Keystore security acceptance is a separate PASS only when the complete storage evidence set is captured, old-key rejection and new-key integrity checks pass, fresh-install recovery succeeds, and no plaintext sentinel is found.
+Physical-device full-app acceptance is PASS only when the exact candidate APK is verified on the actual handset, all applicable UI and local finance checks are recorded, process restart succeeds, and no unresolved critical app failure remains. Authentication/backend acceptance is a separate test on the normal-auth build. SQLCipher/Keystore security acceptance is a separate PASS only when the complete storage evidence set is captured, old-key rejection and new-key integrity checks pass, fresh-install recovery succeeds, and no plaintext sentinel is found.
 
 Missing evidence is PARTIAL / NOT RUN. Neither protocol replaces an independent security review. No production release is authorized by a test pass alone.
