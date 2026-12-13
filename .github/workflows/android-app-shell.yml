@@ -79,10 +79,10 @@ jobs:
           set -euo pipefail
           cp capacitor.app.config.ts capacitor.config.ts
           npx cap add android
-          sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.acceptance"/' android/app/build.gradle
-          grep -q 'applicationId "com.myfin.app.acceptance"' android/app/build.gradle
           node scripts/patch-android-manifest.mjs
           npx cap sync android
+          sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.acceptance"/' android/app/build.gradle
+          grep -q 'applicationId "com.myfin.app.acceptance"' android/app/build.gradle
       - name: Assemble the single candidate APK
         shell: bash
         run: |
@@ -172,6 +172,30 @@ jobs:
           unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
           unzip -p "$APK" assets/public/index.html | grep -q 'Register'
           echo "PASS: normal-auth APK packaged separately from the CI acceptance app."
+      - name: Build isolated empty-data UI preview APK (no demo transactions)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf android
+          VITE_MYFIN_PREVIEW=1 npm run build:android-app
+          cp capacitor.app.config.ts capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+          sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.preview"/' android/app/build.gradle
+          grep -q 'applicationId "com.myfin.app.preview"' android/app/build.gradle
+          if [ -f android/app/src/main/res/values/strings.xml ]; then
+            sed -i 's/<string name="app_name">[^<]*<\\/string>/<string name="app_name">MYFIN UI Preview<\\/string>/' android/app/src/main/res/values/strings.xml
+          fi
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon -p android app:assembleDebug
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          cp "$APK" evidence/myfin-ui-preview.apk
+          sha256sum "$APK" | tee evidence/ui-preview-apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\\n' "$MYFIN_TARGET_SHA" >> evidence/ui-preview-apk-sha256.txt
+          unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
+          echo "PASS: empty-data UI preview package built separately; no CI acceptance transactions are run."
       - name: Upload exact APK and full acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
