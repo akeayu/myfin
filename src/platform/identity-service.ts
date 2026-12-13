@@ -45,7 +45,7 @@ export interface PasswordHasher {
   verify(passwordHash: string, password: string): Promise<boolean>;
 }
 export interface IdentitySessionService {
-  issue(user: IdentityUser, deviceId: string): Promise<SessionGrant>;
+  issue(user: IdentityUser, deviceId: string): Promise<SessionGrant>;\n  refresh(refreshToken: string): Promise<SessionGrant>;
   revoke(userId: string, sessionId: string): Promise<void>;
   revokeAll(userId: string): Promise<void>;
   authenticate(accessToken: string): Promise<{ readonly userId: string; readonly sessionId: string; readonly organizationIds: readonly string[] }>;
@@ -185,7 +185,7 @@ export class IdentityApplicationService {
     return { completed: true };
   }
 
-  async logout(principal: { readonly userId: string; readonly sessionId: string }): Promise<void> {
+  async refresh(refreshToken: string): Promise<SessionGrant> { return this.sessions.refresh(refreshToken); }\n\n  async logout(principal: { readonly userId: string; readonly sessionId: string }): Promise<void> {
     await this.sessions.revoke(principal.userId, principal.sessionId);
   }
   async authenticate(accessToken: string) {
