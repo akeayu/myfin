@@ -139,7 +139,7 @@ const iconDirs = [
 <resources><color name="myfin_launcher_background">#082B34</color></resources>`]
 ];
 for (const [path, content] of iconDirs) { await mkdir(dirname(path), { recursive: true }); await writeFile(path, content); }
-manifest = manifest.replace(/<application\\b[^>]*>/s, tag => {
+manifest = manifest.replace(/<application\b[^>]*>/s, tag => {
   const set = (name, value) => {
     const pattern = new RegExp(name + '="[^"]*"');
     return pattern.test(tag) ? tag.replace(pattern, name + '="' + value + '"') : tag.replace(/>$/, " " + name + '="' + value + '">');
