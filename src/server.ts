@@ -8,10 +8,30 @@ import { SubscriptionApplicationService } from "./platform/subscription-service.
 import { composeMyfinBackendServices } from "./platform/backend-composition.js";
 import { createMyfinApiHandler } from "./platform/http-api.js";
 
+const production = process.env.NODE_ENV === "production";
 function required(name:string):string {
   const value=process.env[name]?.trim();
   if(!value)throw new Error("Missing required environment variable: "+name);
   return value;
+}
+function validateProductionConfiguration(connectionString:string,origins:string[]):void {
+  if(!production)return;
+  let database:URL;
+  try{database=new URL(connectionString);}catch{throw new Error("DATABASE_URL must be a valid PostgreSQL URL.");}
+  if(!["postgres:","postgresql:"].includes(database.protocol)||!database.hostname||["localhost","127.0.0.1","::1"].includes(database.hostname))throw new Error("Production DATABASE_URL must point to a remote PostgreSQL service.");
+  if(!["require","verify-ca","verify-full"].includes(database.searchParams.get("sslmode")??""))throw new Error("Production DATABASE_URL must set sslmode=require or stricter.");
+  if(origins.length===0)throw new Error("CORS_ALLOWED_ORIGINS must contain at least one HTTPS web origin in production.");
+  for(const value of origins){
+    let origin:URL;
+    try{origin=new URL(value);}catch{throw new Error("CORS_ALLOWED_ORIGINS contains an invalid origin.");}
+    if(origin.protocol!=="https:"||origin.origin!==value||origin.pathname!=="/"||origin.search||origin.hash)throw new Error("Every production CORS origin must be an exact HTTPS origin without a path.");
+  }
+  const smtpPort=Number(required("SMTP_PORT"));
+  const smtpSecure=process.env.SMTP_SECURE==="true";
+  if(!Number.isInteger(smtpPort)||![465,587].includes(smtpPort))throw new Error("Production SMTP_PORT must be 465 or 587.");
+  if(smtpSecure!==(smtpPort===465))throw new Error("Use implicit TLS on port 465 or STARTTLS on port 587 (SMTP_SECURE=false).");
+  if(process.env.SMTP_REQUIRE_TLS==="false")throw new Error("SMTP_REQUIRE_TLS cannot be disabled in production.");
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(required("SMTP_FROM")))throw new Error("SMTP_FROM must be a valid sender email address on the verified provider domain.");
 }
 async function migrate(pool:Pool) {
   await pool.query("CREATE TABLE IF NOT EXISTS myfin_schema_migrations(version TEXT PRIMARY KEY,applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
@@ -35,31 +55,31 @@ async function main() {
   if(secret.length<32)throw new Error("AUTH_TOKEN_SECRET must contain at least 32 UTF-8 bytes.");
   const challengePepper=required("CHALLENGE_CODE_PEPPER");
   if(Buffer.byteLength(challengePepper,"utf8")<32)throw new Error("CHALLENGE_CODE_PEPPER must contain at least 32 UTF-8 bytes.");
-  const pool=new Pool({connectionString,ssl:process.env.NODE_ENV==="production"?{rejectUnauthorized:true}:undefined,max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
+  const originValues=(process.env.CORS_ALLOWED_ORIGINS??"").split(",").map(x=>x.trim()).filter(Boolean);
+  validateProductionConfiguration(connectionString,originValues);
+  const pool=new Pool({connectionString,ssl:production?{rejectUnauthorized:true}:undefined,max:10,idleTimeoutMillis:30000,connectionTimeoutMillis:10000});
   await migrate(pool);
   const identityRepository=new PostgresIdentityRepository(pool);
   const organizationRepository=new PostgresOrganizationRepository(pool);
+  const delivery=new SmtpIdentityDelivery({
+    host:required("SMTP_HOST"),port:Number(required("SMTP_PORT")),secure:process.env.SMTP_SECURE==="true",
+    user:required("SMTP_USER"),password:required("SMTP_PASSWORD"),from:required("SMTP_FROM"),
+    requireTLS:production||process.env.SMTP_REQUIRE_TLS==="true"
+  });
+  if(production)await delivery.verify();
   const identity=new IdentityApplicationService(
-    identityRepository,
-    new PostgresChallengeRepository(pool),
-    new Argon2idPasswordHasher(),
+    identityRepository,new PostgresChallengeRepository(pool),new Argon2idPasswordHasher(),
     new PostgresSessionService(pool,secret,Number(process.env.ACCESS_TOKEN_TTL_SECONDS??900),Number(process.env.REFRESH_TOKEN_TTL_DAYS??30)),
-    new SmtpIdentityDelivery({
-      host:required("SMTP_HOST"),port:Number(required("SMTP_PORT")),secure:process.env.SMTP_SECURE==="true",
-      user:required("SMTP_USER"),password:required("SMTP_PASSWORD"),from:required("SMTP_FROM")
-    }),
-    new PostgresRateLimiter(pool),
-    organizationRepository,
-    Number(process.env.RECOVERY_CHALLENGE_TTL_SECONDS??600)*1000,
-    challengePepper
+    delivery,new PostgresRateLimiter(pool),organizationRepository,
+    Number(process.env.RECOVERY_CHALLENGE_TTL_SECONDS??600)*1000,challengePepper
   );
   const organizations=new OrganizationApplicationService(organizationRepository);
   const subscriptions=new SubscriptionApplicationService(new PostgresSubscriptionRepository(pool),new DisabledBillingGateway());
   const handler=createMyfinApiHandler(composeMyfinBackendServices(identity,organizations,subscriptions));
-  const allowedOrigins=new Set((process.env.CORS_ALLOWED_ORIGINS??"").split(",").map(x=>x.trim()).filter(Boolean));
+  const allowedOrigins=new Set(originValues);
   const server=createServer(async(req,res)=>{
     const origin=req.headers.origin;
-    if(origin&&allowedOrigins.size>0&&!allowedOrigins.has(origin)){res.writeHead(403,{"content-type":"application/json"});res.end(JSON.stringify({error:"ORIGIN_NOT_ALLOWED"}));return;}
+    if(origin&&allowedOrigins.size>0&&!allowedOrigins.has(origin)){res.writeHead(403,{"content-type":"application/json","cache-control":"no-store"});res.end(JSON.stringify({error:"ORIGIN_NOT_ALLOWED"}));return;}
     if(req.method==="OPTIONS"){
       if(origin&&allowedOrigins.has(origin))res.setHeader("access-control-allow-origin",origin);
       res.setHeader("vary","Origin");res.setHeader("access-control-allow-methods","GET,POST,PATCH,OPTIONS");
@@ -80,7 +100,7 @@ async function main() {
       responseHeaders["referrer-policy"]="no-referrer";
       responseHeaders["cache-control"]="no-store";
       if(origin&&allowedOrigins.has(origin)){responseHeaders["access-control-allow-origin"]=origin;responseHeaders["vary"]="Origin";}
-      if(process.env.NODE_ENV==="production")responseHeaders["strict-transport-security"]="max-age=31536000; includeSubDomains";
+      if(production)responseHeaders["strict-transport-security"]="max-age=31536000; includeSubDomains";
       res.writeHead(response.status,responseHeaders);
       res.end(Buffer.from(await response.arrayBuffer()));
     } catch(error) {
@@ -92,7 +112,7 @@ async function main() {
   });
   const host=process.env.API_HOST??"0.0.0.0",port=Number(process.env.API_PORT??8080);
   server.listen(port,host,()=>process.stdout.write("MYFIN API listening on "+host+":"+port+"\\n"));
-  const shutdown=()=>server.close(()=>{void pool.end().finally(()=>process.exit(0));});
+  const shutdown=()=>server.close(()=>{delivery.close();void pool.end().finally(()=>process.exit(0));});
   process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
 }
 main().catch(error=>{process.stderr.write("MYFIN_API_STARTUP_FAILURE "+(error instanceof Error?error.message:"unknown")+"\\n");process.exit(1);});

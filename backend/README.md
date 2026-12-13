@@ -5,10 +5,20 @@ This is the MYFIN identity, organization and subscription-state API runtime. It 
 ## Run locally
 1. Provision a PostgreSQL database and apply no manual SQL; the service applies the checked-in migrations on startup.
 2. Copy `.env.example` to a private environment file or configure the variables in the hosting platform.
-3. Set `DATABASE_URL`, a random `AUTH_TOKEN_SECRET` of at least 32 bytes, SMTP host/port/user/password/from, and allowed browser origins.
+3. Set `DATABASE_URL`, distinct random `AUTH_TOKEN_SECRET` and `CHALLENGE_CODE_PEPPER` values of at least 32 bytes, SMTP host/port/user/password/from, and exact allowed browser origins.
 4. Install dependencies with `npm install`.
 5. Start with `npm run start:api`.
 6. Check `GET /health`.
+
+## Production startup gate
+- Production requires a remote PostgreSQL URL with `sslmode=require` or stricter; certificate validation is enabled.
+- Production requires one or more exact HTTPS CORS origins. Wildcards, HTTP origins and URL paths are rejected.
+- Production SMTP is limited to implicit TLS on port 465 or STARTTLS on port 587. STARTTLS is mandatory when using port 587; TLS 1.2+ and certificate validation are required.
+- The service authenticates with the configured SMTP provider using Nodemailer's `verify()` before opening its HTTP listener. Invalid credentials, unreachable SMTP, untrusted certificates or failed TLS negotiation prevent startup.
+- SMTP connection, greeting and socket timeouts are bounded. Graceful shutdown closes the mail transport and PostgreSQL pool.
+- Keep provider credentials and database/auth secrets in the hosting platform's secret manager. Never commit them or place them in client build variables.
+
+A successful SMTP startup check proves provider connectivity/authentication, not delivery to a recipient inbox. Production release acceptance must send verification and recovery messages to a controlled mailbox and confirm actual receipt, then complete the one-time-code flows through the HTTPS API.
 
 ## Security behavior
 - Passwords are hashed with Argon2id.
@@ -18,7 +28,6 @@ This is the MYFIN identity, organization and subscription-state API runtime. It 
 - Revoked sessions are checked server-side on every protected request.
 - Organization endpoints require active server-side membership; only owner/admin roles can invite members.
 - Financial records remain in the Android SQLCipher database. Server account-password recovery never rotates the Android database key.
-- SMTP must be configured; the server refuses to start without it.
 - CORS is restricted to configured origins. Android native clients can call the API without a browser Origin header.
 
 ## Subscription and billing
@@ -26,7 +35,7 @@ The server exposes the Free, Personal Pro, Business Pro, Enterprise and IROKA pl
 
 ## Not yet production-enabled
 - A real payment provider and verified webhook integration.
-- Verified production SMTP domain and delivery monitoring.
+- Verified production SMTP domain and inbox delivery monitoring.
 - Production PostgreSQL host, API hostname, CORS origins, secrets and operational monitoring.
 - Cross-device financial sync and server-side financial data services.
 - Deployment and physical-device end-to-end acceptance.

@@ -109,10 +109,19 @@ export class Argon2idPasswordHasher implements PasswordHasher {
 }
 export class SmtpIdentityDelivery {
   private readonly transport:ReturnType<typeof nodemailer.createTransport>;
-  constructor(options:{host:string;port:number;secure:boolean;user:string;password:string;from:string}){
-    this.from=options.from;this.transport=nodemailer.createTransport({host:options.host,port:options.port,secure:options.secure,auth:{user:options.user,pass:options.password},tls:{minVersion:"TLSv1.2"}});
-  }
   private readonly from:string;
+  constructor(options:{host:string;port:number;secure:boolean;user:string;password:string;from:string;requireTLS?:boolean}){
+    this.from=options.from;
+    this.transport=nodemailer.createTransport({
+      host:options.host,port:options.port,secure:options.secure,
+      auth:{user:options.user,pass:options.password},
+      requireTLS:options.requireTLS??false,
+      tls:{minVersion:"TLSv1.2",rejectUnauthorized:true},
+      connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000
+    });
+  }
+  async verify():Promise<void>{await this.transport.verify();}
+  close():void{this.transport.close();}
   async sendVerification(email:string,code:string,expiresAt:string):Promise<void>{
     await this.transport.sendMail({from:this.from,to:email,subject:"Verify your MYFIN account",text:"Your MYFIN verification code is "+code+". It expires at "+expiresAt+". If you did not request this, ignore this message."});
   }
