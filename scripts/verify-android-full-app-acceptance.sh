@@ -97,6 +97,8 @@ if grep -Fq "MYFIN_FULL_APP_ACCEPTANCE:FAIL" "$EVIDENCE/first-install.log" "$EVI
   echo "FAIL: acceptance failure marker found."
   exit 1
 fi
+timeout 10s adb logcat -b crash -d -t 1000 -v threadtime > "$EVIDENCE/crash-logcat.txt" 2>&1 || true
+adb devices -l > "$EVIDENCE/adb-devices.txt" 2>&1 || true
 {
   echo "FIRST_INSTALL=PASS"
   echo "PROCESS_RESTART=PASS"
