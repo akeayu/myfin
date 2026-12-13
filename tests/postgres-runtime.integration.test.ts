@@ -42,6 +42,9 @@ describe.skipIf(!enabled)("PostgreSQL backend integration",()=>{
     const invitation=await organizations.inviteMember(principal,owned[0]!.organizationId,"new.member@myfin.integration","finance_manager");
     expect(invitation.userId).toBeNull();
     expect((await organizations.listMembers(principal,owned[0]!.organizationId)).some(member=>member.invitationId===invitation.invitationId)).toBe(true);
+    const ownerAgain=await organizations.inviteMember(principal,owned[0]!.organizationId,"owner@myfin.integration","member");
+    expect(ownerAgain.status).toBe("active");
+    expect(ownerAgain.role).toBe("owner");
     const rotated=await sessions.refresh(verified.session.refreshToken);
     await expect(sessions.refresh(verified.session.refreshToken)).rejects.toThrow(/invalid token/i);
     expect((await sessions.authenticate(rotated.accessToken)).userId).toBe(principal.userId);
