@@ -41,11 +41,15 @@ jobs:
           ./android/gradlew -p android app:assembleDebug
       - name: Install and verify first-install and process-restart acceptance on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Hosted Linux runners may lack KVM; explicitly permit the emulator's TCG fallback.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 600
           script: |
             APK=android/app/build/outputs/apk/debug/app-debug.apk
             adb install -r "$APK"
