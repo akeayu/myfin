@@ -144,12 +144,14 @@ function render() {
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
-  const row = (e: FinanceTransaction) => '<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(e.effectiveDate)+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div></div>';
+  const row = (e: FinanceTransaction) => '<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div></div>';
   const sorted = [...state.entries];
   $("recent").innerHTML = sorted.length ? sorted.slice(0,4).map(row).join("") : '<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);
   $("allTransactions").innerHTML = filtered.length ? filtered.map(row).join("") : '<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
-  $("accountList").innerHTML = state.accounts.map(a=>{const item=state.accountBalances.find(balance=>balance.accountId===a.id);const raw=item?.balanceMinor??"0";const value=a.currency==="ETB"?money(raw):a.currency+" "+raw;return '<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.accountType.toUpperCase())+' · '+escapeHtml(a.currency)+'</small></div><b>'+escapeHtml(value)+'</b><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>';}).join("") || '<div class="empty">ሂሳብ የለም።</div>';
+  const accountGroups: readonly FinanceAccountType[]=["asset","liability","equity","income","expense"];
+  const accountTitles: Record<FinanceAccountType,string>={asset:"ንብረቶች · ASSETS",liability:"ዕዳዎች · LIABILITIES",equity:"ካፒታል · EQUITY",income:"ገቢ · INCOME",expense:"ወጪ · EXPENSES"};
+  $("accountList").innerHTML=accountGroups.map(type=>{const accounts=state.accounts.filter(a=>a.accountType===type);if(!accounts.length)return "";return "<section class='account-group'><h3>"+accountTitles[type]+"</h3>"+accounts.map(a=>{const item=state.accountBalances.find(balance=>balance.accountId===a.id);const raw=item?.balanceMinor??"0";const value=a.currency==="ETB"?money(raw):a.currency+" "+raw;return '<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.currency)+'</small></div><b>'+escapeHtml(value)+'</b><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>';}).join("")+"</section>";}).join("") || '<div class="empty">ሂሳብ የለም።</div>';
   const assetAccounts = state.accounts.filter(a=>a.accountType==="asset");
   $("entryAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
   $("entryTargetAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
@@ -163,12 +165,15 @@ function close(id: string) { $(id).classList.remove("open"); }
 function openEntry(type: EntryType) {
   if (!state.ready) { toast("የተመሰጠረ ማከማቻ አልተከፈተም።"); return; }
   $("entryType").value = type; $("transferAccountField").hidden = type !== "transfer";
+  if(type!=="transfer")renderCategoryOptions(type);
+  $<HTMLSelectElement>("entryCalendar").value=state.calendarSystem;setEntryDateToday();
   $("entryModal").classList.add("open"); $("entryAmount").focus();
 }
 async function boot() {
   try {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     const db = await CapacitorSqliteDatabase.open({ database:"myfin_finance", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
+    state.settingsDb=db; await loadSettings();
     await applyAsyncMigrations(db, [
       {id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},
       {id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004},
@@ -176,7 +181,7 @@ async function boot() {
     ]);
     state.service = new FinanceService(db);
     state.budgetService = new BudgetService(db);
-    await state.service.initialize();
+    await state.service.initialize(import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? undefined : [state.entity]);
     const recovery = await state.service.recoverPendingTransactions();
     state.ready = true;
     const today = new Date().toISOString().slice(0,10);
@@ -242,20 +247,43 @@ async function openApplication(profile: PublicProfile) {
   }
   if(!applicationBooted){applicationBooted=true;await boot();}
 }
+function renderSubscriptionCatalog() {
+  const plans=SUBSCRIPTION_CATALOG;
+  $("subscriptionPlans").innerHTML=plans.map(plan=>"<article class='plan-card'><h3>"+escapeHtml(plan.name)+"</h3><p>"+escapeHtml(plan.audience)+" · "+(plan.price?escapeHtml(plan.price.amountMinor+" "+plan.price.currency+" / "+plan.price.interval):"ዋጋ ገና አልተወሰነም · Price not configured")+"</p><ul>"+plan.features.map(feature=>"<li>"+escapeHtml(feature)+"</li>").join("")+"</ul><small>Limits: "+Object.entries(plan.limits).map(([key,value])=>escapeHtml(key.replace(/[A-Z]/g,m=>" "+m.toLowerCase())+": "+(value===null?"Unlimited":String(value)))).join(" · ")+"</small>"+(plan.mode==="free"?"":"<p class='muted'>Checkout is disabled until a billing provider and verified prices are configured.</p>")+"</article>").join("");
+  const columns=["free","personal_pro","business_pro","enterprise","iroka"] as const;
+  const rows:[string,readonly string[]][]=[
+    ["Personal finance dashboard",["free","personal_pro","business_pro","enterprise"]],
+    ["Basic income and expense tracking",["free","personal_pro","business_pro","enterprise"]],
+    ["Encrypted offline storage",["free","personal_pro","business_pro","enterprise"]],
+    ["Advanced budgets and savings",["personal_pro","business_pro","enterprise"]],
+    ["Unlimited transaction history",["personal_pro","business_pro","enterprise"]],
+    ["Organization profiles and members",["business_pro","enterprise"]],
+    ["Role-based access and approvals",["business_pro","enterprise"]],
+    ["Multi-entity administration",["enterprise"]],
+    ["Advanced audit and integration controls",["enterprise"]],
+    ["IROKA intelligence features",["iroka"]]
+  ];
+  $("subscriptionComparison").innerHTML="<div class='comparison-wrap'><table class='comparison'><thead><tr><th>Feature</th>"+columns.map(key=>"<th>"+escapeHtml(plans.find(p=>p.mode===key)!.name)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(([name,enabled])=>"<tr><th>"+escapeHtml(name)+"</th>"+columns.map(key=>"<td>"+(enabled.includes(key)?"✓":"—")+"</td>").join("")+"</tr>").join("")+"</tbody></table></div><p class='muted'>Subscription prices, checkout and payment status are not fabricated. They will become available only after verified billing configuration.</p>";
+}
 async function loadSubscriptions() {
-  if(!apiClient)return;
+  renderSubscriptionCatalog();
+  if(!apiClient){$("currentSubscription").innerHTML="<b>Subscription status not connected</b><p>The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the MYFIN API.</p>";return;}
   try {
     const current=apiMessage(await apiClient.getSubscription());
     $("currentSubscription").innerHTML="<b>Current subscription: "+escapeHtml(current.mode.replaceAll("_"," ").toUpperCase())+"</b><p>Status: "+escapeHtml(current.status)+"</p><p>Renewal: "+escapeHtml(current.renewsAt??"Not scheduled")+"</p><ul>"+current.entitlements.map(item=>"<li>"+escapeHtml(item.key)+": "+(item.enabled?"Enabled":"Disabled")+" · "+item.used+"/"+(item.limit??"Unlimited")+"</li>").join("")+"</ul>"+(current.mode!=="free"&&current.status==="active"?"<button data-cancel-subscription>Cancel renewal</button>":"");
     const plans=apiMessage(await apiClient.listSubscriptionPlans());
-    $("subscriptionPlans").innerHTML=plans.map(plan=>"<article class='plan-card'><h3>"+escapeHtml(plan.name)+"</h3><p>"+escapeHtml(plan.audience)+" · "+(plan.price?escapeHtml(plan.price.amountMinor+" "+plan.price.currency+" / "+plan.price.interval):"Price not configured")+"</p><ul>"+plan.features.map(feature=>"<li>"+escapeHtml(feature)+"</li>").join("")+"</ul>"+(plan.mode==="free"?"":plan.price?"<button class='primary' data-subscribe='"+plan.mode+"'>Continue to checkout</button>":"<small>Checkout is unavailable until MYFIN billing is configured.</small>")+"</article>").join("");
-  } catch(error) { $("subscriptionPlans").textContent=error instanceof Error?error.message:"Unable to load subscription details."; }
+    if(plans.length)$("subscriptionPlans").innerHTML=plans.map(plan=>"<article class='plan-card'><h3>"+escapeHtml(plan.name)+"</h3><p>"+escapeHtml(plan.audience)+" · "+(plan.price?escapeHtml(plan.price.amountMinor+" "+plan.price.currency+" / "+plan.price.interval):"Price not configured")+"</p><ul>"+plan.features.map(feature=>"<li>"+escapeHtml(feature)+"</li>").join("")+"</ul>"+(plan.mode==="free"?"":plan.price?"<button class='primary' data-subscribe='"+plan.mode+"'>Continue to checkout</button>":"<small>Checkout unavailable until billing is configured.</small>")+"</article>").join("");
+  } catch(error) { $("currentSubscription").textContent=error instanceof Error?error.message:"Unable to load subscription details."; }
 }
 function wireEvents() {
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
   document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense"||type==="transfer")openEntry(type);}));
   document.querySelectorAll<HTMLElement>("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter!;document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("selected",x===b));render();}));
-  $("entryType").addEventListener("change",()=>{$("transferAccountField").hidden=$<HTMLSelectElement>("entryType").value!=="transfer";});
+  $("entryType").addEventListener("change",()=>{const type=$<HTMLSelectElement>("entryType").value as EntryType;$("transferAccountField").hidden=type!=="transfer";if(type!=="transfer")renderCategoryOptions(type);});
+  $("entryCategory").addEventListener("change",async()=>{const type=$<HTMLSelectElement>("entryType").value as EntryType;if(type==="transfer"||$("entryCategory").value!=="__add_new__")return;const name=window.prompt(type==="income"?"አዲስ የገቢ ምድብ ስም ያስገቡ":"አዲስ የወጪ ምድብ ስም ያስገቡ");if(!name?.trim()){renderCategoryOptions(type);return;}const clean=name.trim().slice(0,60);if(!state.categories[type].some(x=>x.toLowerCase()===clean.toLowerCase())){state.categories[type].push(clean);await saveSetting("ui.categories."+type,JSON.stringify(state.categories[type]));}renderCategoryOptions(type);$("entryCategory").value=clean;});
+  const changeCalendar=async(value:string)=>{if(value!=="ETHIOPIAN"&&value!=="GREGORIAN")return;state.calendarSystem=value;$<HTMLSelectElement>("settingsCalendar").value=value;$<HTMLSelectElement>("entryCalendar").value=value;await saveSetting("ui.calendar",value);if($("entryDate").value)setEntryDateToday();};
+  $("entryCalendar").addEventListener("change",()=>void changeCalendar($<HTMLSelectElement>("entryCalendar").value));
+  $("settingsCalendar").addEventListener("change",()=>void changeCalendar($<HTMLSelectElement>("settingsCalendar").value));
   $("entryModal").addEventListener("click",e=>{if(e.target===$("entryModal"))close("entryModal");});
   $("closeModal").addEventListener("click",()=>close("entryModal"));
   $("entryForm").addEventListener("input",()=>{pendingTransactionKey=null;});
@@ -267,7 +295,7 @@ function wireEvents() {
       const accountId=$<HTMLSelectElement>("entryAccount").value;
       if(!accountId)throw new Error("Choose an active asset account.");
       if(!pendingTransactionKey)pendingTransactionKey=globalThis.crypto.randomUUID();
-      await state.service.recordTransaction({entityId:state.entity,type,amount:$<HTMLInputElement>("entryAmount").value,accountId,...(type==="transfer"?{targetAccountId:$<HTMLSelectElement>("entryTargetAccount").value}:{}),category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value,idempotencyKey:pendingTransactionKey});
+      await state.service.recordTransaction({entityId:state.entity,type,amount:$<HTMLInputElement>("entryAmount").value,accountId,...(type==="transfer"?{targetAccountId:$<HTMLSelectElement>("entryTargetAccount").value}:{}),category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value,effectiveDate:parseEntryDate(),calendarSystem:state.calendarSystem,idempotencyKey:pendingTransactionKey});
       await refresh();close("entryModal");$("entryForm").reset();pendingTransactionKey=null;toast("Transaction saved securely.");
     } catch(error) { toast(error instanceof Error?error.message:"Transaction could not be saved."); }
     finally { button.disabled=false; }
@@ -362,7 +390,8 @@ function wireEvents() {
     try{apiMessage(await apiClient.completeRecovery({challengeId:$<HTMLInputElement>("recoveryChallenge").value,oneTimeCode:$<HTMLInputElement>("recoveryCode").value.trim(),newPassword:$<HTMLInputElement>("recoveryNewPassword").value}));authView("login");authError("Password reset completed. Sign in with your new password. Your encrypted local database key is unchanged.");}
     catch(error){authError(error instanceof Error?error.message:"Account recovery failed.");}
   });
-  $("language").addEventListener("change",e=>{document.documentElement.lang=(e.target as HTMLSelectElement).value==="en"?"en":"am";});
+  $("language").addEventListener("change",async()=>{const language=($<HTMLSelectElement>("language").value==="en"?"en":"am") as "am"|"en";applyLanguage(language);await saveSetting("ui.language",language);});
+  $("theme").addEventListener("change",async()=>{const theme=$<HTMLSelectElement>("theme").value==="dark"?"dark":"light";document.documentElement.dataset.theme=theme;await saveSetting("ui.theme",theme);});
   document.querySelectorAll<HTMLElement>("[data-go='subscriptions']").forEach(button=>button.addEventListener("click",()=>void loadSubscriptions()));
 }
 async function runFullAppAcceptance(): Promise<void> {
@@ -420,4 +449,6 @@ async function startAuthentication() {
   }catch(error){authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved MYFIN session.");}
 }
 wireEvents();
+applyLanguage("am");
+window.setTimeout(()=>{const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),450);},950);
 startAuthentication();
