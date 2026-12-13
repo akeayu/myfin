@@ -55,7 +55,7 @@ async function loadSettings() {
   const language=values.get("ui.language");
   if(language==="am"||language==="en")$<HTMLSelectElement>("language").value=language;
   const theme=values.get("ui.theme");
-  if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;
+  if(theme==="light"||theme==="dark"){document.documentElement.dataset.theme=theme;$<HTMLSelectElement>("theme").value=theme;}
   $<HTMLSelectElement>("settingsCalendar").value=state.calendarSystem;
 }
 function renderCategoryOptions(type: "income"|"expense") {
@@ -281,7 +281,7 @@ function wireEvents() {
   document.querySelectorAll<HTMLElement>("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter!;document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("selected",x===b));render();}));
   $("entryType").addEventListener("change",()=>{const type=$<HTMLSelectElement>("entryType").value as EntryType;$("transferAccountField").hidden=type!=="transfer";if(type!=="transfer")renderCategoryOptions(type);});
   $("entryCategory").addEventListener("change",async()=>{const type=$<HTMLSelectElement>("entryType").value as EntryType;if(type==="transfer"||$("entryCategory").value!=="__add_new__")return;const name=window.prompt(type==="income"?"አዲስ የገቢ ምድብ ስም ያስገቡ":"አዲስ የወጪ ምድብ ስም ያስገቡ");if(!name?.trim()){renderCategoryOptions(type);return;}const clean=name.trim().slice(0,60);if(!state.categories[type].some(x=>x.toLowerCase()===clean.toLowerCase())){state.categories[type].push(clean);await saveSetting("ui.categories."+type,JSON.stringify(state.categories[type]));}renderCategoryOptions(type);$("entryCategory").value=clean;});
-  const changeCalendar=async(value:string)=>{if(value!=="ETHIOPIAN"&&value!=="GREGORIAN")return;state.calendarSystem=value;$<HTMLSelectElement>("settingsCalendar").value=value;$<HTMLSelectElement>("entryCalendar").value=value;await saveSetting("ui.calendar",value);if($("entryDate").value)setEntryDateToday();};
+  const changeCalendar=async(value:string)=>{if(value!=="ETHIOPIAN"&&value!=="GREGORIAN")return;let canonical:string|null=null;try{if($("entryDate").value)canonical=parseEntryDate();}catch{/* preserve an invalid draft rather than silently replacing it */}state.calendarSystem=value;$<HTMLSelectElement>("settingsCalendar").value=value;$<HTMLSelectElement>("entryCalendar").value=value;await saveSetting("ui.calendar",value);if(canonical){const p=canonical.split("-").map(Number);$<HTMLInputElement>("entryDate").value=value==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year:p[0]!,month:p[1]!,day:p[2]!})):canonical;}};
   $("entryCalendar").addEventListener("change",()=>void changeCalendar($<HTMLSelectElement>("entryCalendar").value));
   $("settingsCalendar").addEventListener("change",()=>void changeCalendar($<HTMLSelectElement>("settingsCalendar").value));
   $("entryModal").addEventListener("click",e=>{if(e.target===$("entryModal"))close("entryModal");});
@@ -449,6 +449,6 @@ async function startAuthentication() {
   }catch(error){authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved MYFIN session.");}
 }
 wireEvents();
-applyLanguage("am");
+applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 window.setTimeout(()=>{const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),450);},950);
 startAuthentication();
