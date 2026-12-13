@@ -145,12 +145,26 @@ export class FinanceService {
     const currency = currencyCode(input.currency ?? "ETB");
     const validTypes: readonly string[] = ["asset","liability","equity","income","expense"];
     if (!validTypes.includes(input.accountType)) throw new Error("Unsupported account type.");
-    const existing = await this.db.query<{ code: string }>("SELECT code FROM accounts WHERE entity_id=? ORDER BY code DESC LIMIT 1", [input.entityId]);
-    const nextCode = String(Math.max(1000, Number(existing[0]?.code ?? 999) + 1));
+    const baseCode: Record<FinanceAccountType,number>={asset:1000,liability:2000,equity:3000,income:4000,expense:5000};
+    const existing = await this.db.query<{ maximum: string | number | null }>("SELECT MAX(CAST(code AS INTEGER)) AS maximum FROM accounts WHERE entity_id=? AND account_type=?", [input.entityId,input.accountType]);
+    const nextCode = String(Math.max(baseCode[input.accountType], Number(existing[0]?.maximum ?? baseCode[input.accountType]-1) + 1));
     const account: FinanceAccount = { id: ID(), entityId: input.entityId, code: nextCode, name, accountType: input.accountType, currency, isActive: true };
     await this.db.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
       [account.id, account.entityId, account.code, account.name, account.accountType, account.currency, NOW()]);
     return account;
+  }
+
+  private async ensureCategoryAccount(entityId:FinanceEntity,accountType:"income"|"expense",currency:string,category:string):Promise<string> {
+    return this.db.transaction(async connection=>{
+      const existing=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND name=? AND is_active=1 ORDER BY code LIMIT 1",[entityId,accountType,currency,category]);
+      if(existing[0])return existing[0].id;
+      const base=accountType==="income"?4000:5000;
+      const rows=await connection.query<{maximum:string|number|null}>("SELECT MAX(CAST(code AS INTEGER)) AS maximum FROM accounts WHERE entity_id=? AND account_type=?",[entityId,accountType]);
+      const code=String(Math.max(base,Number(rows[0]?.maximum??base-1)+1));
+      const id=ID();
+      await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",[id,entityId,code,category,accountType,currency,NOW()]);
+      return id;
+    });
   }
 
   /** Deactivate an account without deleting or rewriting its posted ledger history. */
@@ -215,11 +229,7 @@ export class FinanceService {
         counterpartRows = [{ id: target.id }];
       } else {
         const counterpartType = intent.type === "income" ? "income" : "expense";
-        counterpartRows = await this.db.query<{ id: string }>(
-          "SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND is_active=1 ORDER BY code LIMIT 1",
-          [intent.entityId, counterpartType, currency]
-        );
-        if (!counterpartRows[0]) throw new Error("The default " + counterpartType + " account is missing.");
+        counterpartRows = [{ id: await this.ensureCategoryAccount(intent.entityId,counterpartType,currency,intent.category) }];
       }
       const counterpart = counterpartRows[0];
       if (!counterpart) throw new Error("The transaction counterpart account is unavailable.");
