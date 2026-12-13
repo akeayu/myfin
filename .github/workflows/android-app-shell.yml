@@ -50,8 +50,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run typecheck and unit tests
         run: npm run check
-      - name: Build full MYFIN app
-        run: npm run build:android-app
+      - name: Build full MYFIN app with CI-only acceptance entrypoint
+        run: VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
       - name: Generate native Android project and register protected storage plugins
         shell: bash
         run: |
