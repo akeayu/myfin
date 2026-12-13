@@ -103,7 +103,7 @@ export interface MyfinApiClient {
   login(input: LoginRequest): Promise<ApiResponse<AuthenticatedSession>>;
   refresh(refreshToken: string): Promise<ApiResponse<SessionGrant>>;
   logout(sessionId: string): Promise<ApiResponse<{ readonly revoked: true }>>;
-  startRecovery(input: RecoveryStartRequest): Promise<ApiResponse<{ readonly accepted: true }>>;
+  startRecovery(input: RecoveryStartRequest): Promise<ApiResponse<{ readonly accepted: true; readonly challengeId: string }>>;
   completeRecovery(input: RecoveryCompleteRequest): Promise<ApiResponse<{ readonly completed: true }>>;
   getProfile(): Promise<ApiResponse<PublicProfile>>;
   updateProfile(input: Partial<Pick<PublicProfile, "displayName" | "phoneE164" | "locale">>): Promise<ApiResponse<PublicProfile>>;
