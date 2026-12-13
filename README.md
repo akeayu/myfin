@@ -1,7 +1,8 @@
 # MYFIN
 
-MYFIN is a personal-finance application foundation, separate from ARNA/MASES.
-This A3 branch establishes the first governed financial domain and persistence contracts.
+MYFIN is a standalone personal-finance application and backend. It is separate from ARNA/MASES, AEGIS ONE, AKI FILES, MaaleNex and South Omo.
+
+**Current status:** development candidate. The complete Android UI, identity and organization contracts, subscription catalog, encrypted local finance workflows and API foundation are under active verification. This repository state is not a production release.
 
 ## Local verification
 
@@ -10,26 +11,35 @@ Requires Node.js 22 or later.
 ```sh
 npm install
 npm run check
+npm run build:android-app
 ```
 
-## A3 modules
+## Android candidate build and acceptance
 
-- `src/domain/money.ts`: integer-minor-unit money arithmetic.
-- `src/calendar/ethiopian.ts`: E.C./G.C. date-only conversion, Pagume, leap years and month arithmetic.
-- `src/ledger/ledger.ts`: balanced journals, posted-entry invariants and reversal validation.
-- `src/ledger/posting-service.ts`: transactional posting contract, idempotency and canonical SHA-256 content hashes.
-- `migrations/001_finance_and_outbox.sql` and `002_outbox_leases.sql`: checksum-tracked SQLite schema migrations, balance-on-posting and immutability triggers, plus outbox leases.
-- `src/storage/sqlite.ts`: SQLite migration runner and transactional ledger repository adapter.
-- `src/offline/outbox.ts` and `src/offline/sqlite-outbox.ts`: durable SQLite outbox, atomic leases, idempotent enqueue, retry/backoff and worker.
-- `tests/sqlite-persistence.test.ts`: real SQLite migration, posting, rollback, immutability and outbox integration tests (execution pending).
-- `src/integration/iroka-contract.ts`: verified-token interface, scoped IROKA access and owner-approved proposals.
-- `src/security/production-gates.ts`: fail-closed production security gate evaluator.
+The GitHub Actions workflow `.github/workflows/android-app-shell.yml` is the canonical candidate pipeline. It checks out and asserts one exact source SHA, builds one APK, verifies the complete app bundle, installs that same APK on a KVM-backed Android emulator, and tests a clean first install plus process restart.
 
-## Safety limits
+The workflow artifact `myfin-android-exact-sha-acceptance` contains:
+- The exact APK tested by the emulator.
+- APK and source SHA-256 / commit evidence.
+- First-install and process-restart logcat captures.
+- Android build properties, emulator diagnostics and crash logs.
 
-Synthetic data only. Do not enter real financial data. The Android encryption failure,
-Keystore lifecycle, WAL/journal/temp-file encryption, encrypted backup, recovery,
-rotation and independent security review remain production blockers.
+The acceptance script is `scripts/verify-android-full-app-acceptance.sh`. It uses synthetic CI-only records and must not be used with real financial data.
 
-This branch does not authorize merge, deployment, production credentials, cloud sync,
-or autonomous financial execution by IROKA.
+## Product modules
+
+- Authentication: registration, sign-in, email verification, account recovery and session lifecycle.
+- Profiles: personal and organization profiles, organization members and invitations.
+- Finance: encrypted accounts, income, expenses, transfers, budgets, savings goals and reports.
+- Subscriptions: Free, Personal Pro, Business Pro, Enterprise and optional IROKA catalog with server-derived entitlements.
+- Settings, security and About.
+
+## Protected storage and safety boundaries
+
+- Preserve SQLCipher encrypted persistence and Android Keystore key/session handling. No plaintext fallback is permitted.
+- Use synthetic records only in CI and development acceptance. Do not enter real financial data in an unapproved build.
+- A passing emulator run does not establish hardware-backed Keystore behavior or replace physical-device verification.
+- Production API hosting/secrets, verified mail and payment providers, billing lifecycle, cross-device finance synchronization, independent security review, production signing and release approval remain separate gates.
+- Do not merge, deploy, enable live payments or distribute as a production release without separate authorization.
+
+See [A3 implementation boundaries](docs/A3-IMPLEMENTATION-BOUNDARIES.md), [complete product contract](docs/architecture/MYFIN-A3-COMPLETE-PRODUCT-CONTRACT.md), and [Android acceptance and release gates](docs/ANDROID-ACCEPTANCE-AND-RELEASE-GATES.md).
