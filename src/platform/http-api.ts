@@ -22,6 +22,7 @@ export interface MyfinBackendServices {
   updateProfile(principal: AuthenticatedPrincipal, input: Partial<Pick<PublicProfile, "displayName" | "phoneE164" | "locale">>): Promise<PublicProfile>;
   listOrganizations(principal: AuthenticatedPrincipal): Promise<readonly OrganizationProfile[]>;
   getOrganization(principal: AuthenticatedPrincipal, organizationId: string): Promise<OrganizationProfile>;
+  updateOrganization(principal: AuthenticatedPrincipal, organizationId: string, input: Partial<Pick<OrganizationProfile,"legalName"|"displayName"|"registrationNumber">>): Promise<OrganizationProfile>;
   listMembers(principal: AuthenticatedPrincipal, organizationId: string): Promise<readonly OrganizationMember[]>;
   inviteMember(principal: AuthenticatedPrincipal, organizationId: string, email: string, role: OrganizationRole): Promise<OrganizationMember>;
   listPlans(): Promise<readonly SubscriptionPlan[]>;
@@ -92,6 +93,7 @@ export function createMyfinApiHandler(services: MyfinBackendServices) {
         return ok(await services.inviteMember(principal, membersOrgId, input.email, input.role), requestId, 201);
       }
       const orgId = pathId(path, "/v1/organizations/");
+      if (orgId && request.method === "PATCH") return ok(await services.updateOrganization(principal, orgId, await body<Partial<Pick<OrganizationProfile,"legalName"|"displayName"|"registrationNumber">>>(request)), requestId);
       if (orgId && request.method === "GET") return ok(await services.getOrganization(principal, orgId), requestId);
       return fail(404, "ROUTE_NOT_FOUND", "The requested MYFIN API route does not exist.", requestId);
     } catch (error) {
