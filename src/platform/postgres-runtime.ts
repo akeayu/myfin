@@ -139,6 +139,15 @@ export class PostgresOrganizationRepository implements OrganizationAccessReposit
     const r=await this.pool.query("SELECT o.* FROM myfin_organizations o JOIN myfin_memberships m ON m.organization_id=o.organization_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.created_at",[userId]);
     return r.rows.map(x=>({organizationId:String(x.organization_id),legalName:String(x.legal_name),displayName:String(x.display_name),registrationNumber:x.registration_number?String(x.registration_number):null,countryCode:String(x.country_code),baseCurrency:String(x.base_currency),createdAt:new Date(String(x.created_at)).toISOString()}));
   }
+  async updateOrganization(organizationId:string,input:Partial<Pick<OrganizationProfile,"legalName"|"displayName"|"registrationNumber">>):Promise<OrganizationProfile|null>{
+    const columns:Record<string,string>={legalName:"legal_name",displayName:"display_name",registrationNumber:"registration_number"};
+    const entries=Object.entries(input).filter(([key])=>key in columns);
+    if(!entries.length)return this.getOrganization(organizationId);
+    const values:unknown[]=[organizationId],sets:string[]=[];
+    for(const [key,value] of entries){values.push(typeof value==="string"?value.trim():value);sets.push(columns[key]+"=$"+values.length);}
+    const r=await this.pool.query("UPDATE myfin_organizations SET "+sets.join(",")+" WHERE organization_id=$1 RETURNING *",values);
+    const x=r.rows[0];return x?{organizationId:String(x.organization_id),legalName:String(x.legal_name),displayName:String(x.display_name),registrationNumber:x.registration_number?String(x.registration_number):null,countryCode:String(x.country_code),baseCurrency:String(x.base_currency),createdAt:new Date(String(x.created_at)).toISOString()}:null;
+  }
   async getOrganization(organizationId:string):Promise<OrganizationProfile|null>{const r=await this.pool.query("SELECT * FROM myfin_organizations WHERE organization_id=$1",[organizationId]);const x=r.rows[0];return x?{organizationId:String(x.organization_id),legalName:String(x.legal_name),displayName:String(x.display_name),registrationNumber:x.registration_number?String(x.registration_number):null,countryCode:String(x.country_code),baseCurrency:String(x.base_currency),createdAt:new Date(String(x.created_at)).toISOString()}:null;}
   async listMembers(organizationId:string):Promise<readonly OrganizationMember[]>{
     const active=await this.pool.query("SELECT u.user_id,u.email,u.display_name,m.role,m.status FROM myfin_memberships m JOIN myfin_users u ON u.user_id=m.user_id WHERE m.organization_id=$1",[organizationId]);
