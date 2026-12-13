@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
-import { Argon2idPasswordHasher, PostgresChallengeRepository, PostgresIdentityRepository, PostgresOrganizationRepository, PostgresRateLimiter, PostgresSessionService, PostgresSubscriptionRepository } from "../src/platform/postgres-runtime.js";
+import { Argon2idPasswordHasher, DisabledBillingGateway, PostgresChallengeRepository, PostgresIdentityRepository, PostgresOrganizationRepository, PostgresRateLimiter, PostgresSessionService, PostgresSubscriptionRepository } from "../src/platform/postgres-runtime.js";
 import { IdentityApplicationService } from "../src/platform/identity-service.js";
 import { OrganizationApplicationService } from "../src/platform/organization-service.js";
-import { SubscriptionApplicationService, DisabledBillingGateway } from "../src/platform/subscription-service.js";
+import { SubscriptionApplicationService } from "../src/platform/subscription-service.js";
 
 const enabled=Boolean(process.env.DATABASE_URL);
 describe.skipIf(!enabled)("PostgreSQL backend integration",()=>{
