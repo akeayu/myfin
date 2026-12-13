@@ -1,5 +1,5 @@
 import { postJournalEntry, sha256Hex } from "../ledger/posting-service.js";
-import type { JournalEntryInput, PostedJournalEntry } from "../ledger/ledger.js";
+import type { CalendarSystem, JournalEntryInput, PostedJournalEntry } from "../ledger/ledger.js";
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 import { currencyCode, parseDecimalAmount } from "../domain/money.js";
 
@@ -26,6 +26,7 @@ interface TransactionIntent {
   readonly category: string;
   readonly note: string;
   readonly effectiveDate: string;
+  readonly calendarSystem: CalendarSystem;
 }
 interface StoredTransactionCommand {
   readonly version: 1;
@@ -70,9 +71,9 @@ export class FinanceService {
    * Seeds the two local workspaces as one atomic unit. A process interruption
    * cannot leave a half-created workspace or a partially seeded chart.
    */
-  async initialize(): Promise<void> {
+  async initialize(entities: readonly FinanceEntity[] = ENTITIES.map(entity => entity.id)): Promise<void> {
     await this.db.transaction(async connection => {
-      for (const entity of ENTITIES) {
+      for (const entity of ENTITIES.filter(item => entities.includes(item.id))) {
         const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entity.id]);
         if (!existing.length) {
           await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
@@ -81,10 +82,24 @@ export class FinanceService {
         const count = await connection.query<{ count: number }>("SELECT COUNT(*) AS count FROM accounts WHERE entity_id=?", [entity.id]);
         if (Number(count[0]?.count ?? 0) === 0) {
           const defaults: readonly [string,string,string,FinanceAccountType][] = [
-            ["1000", "ጥሬ ገንዘብ", "ETB", "asset"],
-            ["4000", "ገቢ", "ETB", "income"],
-            ["5000", "ወጪ", "ETB", "expense"],
-            ["3000", "የመነሻ ካፒታል", "ETB", "equity"]
+            ["1000", "ጥሬ ገንዘብ · Cash on hand", "ETB", "asset"],
+            ["1010", "የባንክ ሂሳብ · Bank account", "ETB", "asset"],
+            ["1100", "የሚሰበሰብ ሂሳብ · Accounts receivable", "ETB", "asset"],
+            ["1200", "ዕቃ ክምችት · Inventory", "ETB", "asset"],
+            ["1500", "ቋሚ ንብረት · Equipment", "ETB", "asset"],
+            ["2000", "የሚከፈል ሂሳብ · Accounts payable", "ETB", "liability"],
+            ["2100", "የብድር ዕዳ · Loans payable", "ETB", "liability"],
+            ["3000", "የባለቤት ካፒታል · Owner capital", "ETB", "equity"],
+            ["3100", "የተያዘ ትርፍ · Retained earnings", "ETB", "equity"],
+            ["4000", "የሽያጭ ገቢ · Sales revenue", "ETB", "income"],
+            ["4100", "የአገልግሎት ገቢ · Service income", "ETB", "income"],
+            ["4200", "ሌሎች ገቢዎች · Other income", "ETB", "income"],
+            ["5000", "የሽያጭ ወጪ · Cost of sales", "ETB", "expense"],
+            ["5100", "ደመወዝ · Salaries", "ETB", "expense"],
+            ["5200", "ኪራይ · Rent", "ETB", "expense"],
+            ["5300", "የመገልገያ ክፍያ · Utilities", "ETB", "expense"],
+            ["5400", "ትራንስፖርት · Transport", "ETB", "expense"],
+            ["5900", "ሌሎች ወጪዎች · Other expenses", "ETB", "expense"]
           ];
           for (const [code,name,currency,type] of defaults) {
             await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
@@ -157,7 +172,7 @@ export class FinanceService {
    */
   async recordTransaction(input: {
     entityId: FinanceEntity; type: "income" | "expense" | "transfer"; amount: string; currency?: string;
-    accountId: string; targetAccountId?: string; category: string; note?: string; effectiveDate?: string; idempotencyKey: string;
+    accountId: string; targetAccountId?: string; category: string; note?: string; effectiveDate?: string; calendarSystem?: CalendarSystem; idempotencyKey: string;
   }): Promise<PostedJournalEntry> {
     const idempotencyKey = validateIdempotencyKey(input.idempotencyKey);
     const currency = currencyCode(input.currency ?? "ETB");
@@ -170,7 +185,7 @@ export class FinanceService {
       entityId: input.entityId, type: input.type, amountMinor: amount.minorUnits.toString(),
       currency, accountId: input.accountId,
       ...(input.type === "transfer" && input.targetAccountId ? { targetAccountId: input.targetAccountId } : {}),
-      category, note, effectiveDate: validateEffectiveDate(input.effectiveDate ?? NOW().slice(0, 10))
+      category, note, effectiveDate: validateEffectiveDate(input.effectiveDate ?? NOW().slice(0, 10)), calendarSystem: input.calendarSystem ?? "GREGORIAN"
     };
     const payloadHash = await sha256Hex(JSON.stringify(intent));
     let command = (await this.db.query<FinanceCommandRow>(
@@ -287,7 +302,7 @@ export class FinanceService {
     const entry: JournalEntryInput = {
       id: payload.journalEntryId, entityId: intent.entityId, idempotencyKey: command.idempotency_key,
       effectiveDate: intent.effectiveDate, recordedAt: payload.recordedAt,
-      calendarSystem: "GREGORIAN", calendarAlgorithmVersion: "ec-gc-1",
+      calendarSystem: intent.calendarSystem, calendarAlgorithmVersion: intent.calendarSystem === "ETHIOPIAN" ? "ec-jdn-beyene-kudlek-1" : "gc-iso-1",
       sourceReference: "MYFIN_UI:" + JSON.stringify({ type: intent.type, category: intent.category, note: intent.note }),
       lines: intent.type === "income" ? [
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
