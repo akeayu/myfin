@@ -1,6 +1,6 @@
 # MYFIN Android acceptance and release gates
 
-Status: candidate verification protocol; no physical-device acceptance or production release is claimed.
+Status: CI acceptance PASS on source SHA `74286b40e7e539020ed9c1f33839ae6b36ec583f`; physical-device acceptance and production release are still open. See [the recorded run evidence](ANDROID-ACCEPTANCE-RESULT-49111412326.md).
 
 ## Canonical CI path
 
