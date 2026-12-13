@@ -114,17 +114,29 @@ $("language").addEventListener("change",e=>{const v=(e.target as HTMLSelectEleme
 async function runFullAppAcceptance():Promise<void>{
   if(!state.service)throw new Error("Acceptance gate requires the live full-app FinanceService.");
   const service=state.service;
-  const ensureAccount=async(entityId:FinanceEntity,name:string):Promise<FinanceAccount>=>{
-    const found=(await service.listAccounts(entityId)).find(account=>account.name===name);
-    return found??service.createAccount({entityId,name,accountType:"asset",currency:"ETB"});
-  };
+  const categories=["CI Acceptance Income","CI Acceptance Expense","CI Acceptance Transfer"] as const;
+  const priorEntries=await service.listTransactions("personal");
+  const priorCounts=categories.map(category=>priorEntries.filter(entry=>entry.category===category).length);
+  const hasPriorAcceptance=priorCounts.some(count=>count>0);
+  const isProcessRestart=priorCounts.every(count=>count===1);
+  if(hasPriorAcceptance&&!isProcessRestart)throw new Error("Persisted acceptance data is incomplete or duplicated: "+priorCounts.join(","));
   const personalAccounts=await service.listAccounts("personal");
   const businessAccounts=await service.listAccounts("business");
   const personalCash=personalAccounts.find(account=>account.accountType==="asset");
   const businessCash=businessAccounts.find(account=>account.accountType==="asset");
   if(!personalCash||!businessCash)throw new Error("Acceptance gate could not find both workspace cash accounts.");
-  const savings=await ensureAccount("personal","CI Acceptance Savings");
-  if((await service.listAccounts("business")).some(account=>account.id===savings.id))throw new Error("Cross-workspace account isolation failed.");
+  const savings=personalAccounts.find(account=>account.name==="CI Acceptance Savings");
+  if(isProcessRestart){
+    if(!savings)throw new Error("Process restart lost the persisted personal savings account.");
+    if(businessAccounts.some(account=>account.id===savings.id))throw new Error("Cross-workspace account isolation failed after process restart.");
+    if(personalAccounts.some(account=>account.name==="CI Acceptance Deactivation"))throw new Error("Deactivated account became active after process restart.");
+    for(const category of categories){
+      if(priorEntries.filter(entry=>entry.category===category).length!==1)throw new Error("Persisted transaction missing or duplicated after process restart: "+category);
+    }
+    console.log("MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS",JSON.stringify({verifiedTransactions:3,personalAccounts:personalAccounts.length,businessAccounts:businessAccounts.length,encryptedDatabaseReopened:true}));
+    return;
+  }
+  if(businessAccounts.some(account=>account.id===savings?.id))throw new Error("Cross-workspace account isolation failed.");
   const disposable=await service.createAccount({entityId:"personal",name:"CI Acceptance Deactivation",accountType:"asset",currency:"ETB"});
   if(!(await service.deactivateAccount("personal",disposable.id)))throw new Error("Account deactivation did not update one row.");
   if(await service.deactivateAccount("personal",disposable.id))throw new Error("Account deactivation was not idempotent.");
@@ -132,15 +144,11 @@ async function runFullAppAcceptance():Promise<void>{
   const common={entityId:"personal" as const,amount:"12.34",currency:"ETB",accountId:personalCash.id,category:"CI Acceptance Income",note:"Synthetic full-app acceptance",effectiveDate:"2026-12-13"};
   await service.recordTransaction({...common,type:"income",idempotencyKey:"ci-full-app-income-001"});
   await service.recordTransaction({...common,type:"expense",category:"CI Acceptance Expense",idempotencyKey:"ci-full-app-expense-001"});
-  await service.recordTransaction({...common,type:"transfer",category:"CI Acceptance Transfer",targetAccountId:savings.id,idempotencyKey:"ci-full-app-transfer-001"});
+  await service.recordTransaction({...common,type:"transfer",category:"CI Acceptance Transfer",targetAccountId:(savings??await service.createAccount({entityId:"personal",name:"CI Acceptance Savings",accountType:"asset",currency:"ETB"})).id,idempotencyKey:"ci-full-app-transfer-001"});
   const entries=await service.listTransactions("personal");
-  for(const category of ["CI Acceptance Income","CI Acceptance Expense","CI Acceptance Transfer"]){
+  for(const category of categories){
     if(entries.filter(entry=>entry.category===category).length!==1)throw new Error("Acceptance transaction was missing or duplicated: "+category);
   }
-  const bootKey="myfin_full_app_acceptance_boot_count";
-  const bootCount=Number(localStorage.getItem(bootKey)??"0")+1;
-  localStorage.setItem(bootKey,String(bootCount));
-  console.log("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS",JSON.stringify({bootCount,entries:entries.length,personalAccounts:(await service.listAccounts("personal")).length,businessAccounts:(await service.listAccounts("business")).length}));
-  if(bootCount>=2)console.log("MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS",JSON.stringify({bootCount,verifiedTransactions:3}));
+  console.log("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS",JSON.stringify({entries:entries.length,personalAccounts:(await service.listAccounts("personal")).length,businessAccounts:(await service.listAccounts("business")).length}));
 }
 boot();
