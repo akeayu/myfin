@@ -38,10 +38,33 @@ async function refresh(){
   state.entries=await state.service.listTransactions(state.entity);
   render();
 }
+function renderChart(){
+  const node=$<HTMLDivElement>("chartBars");
+  if(!node)return;
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const part=(type:string)=>parts.find(x=>x.type===type)?.value??"0";
+  const year=Number(part("year")),month=Number(part("month")),day=Number(part("day"));
+  const days:{key:string;label:string;income:bigint;expense:bigint}[]=[];
+  for(let offset=6;offset>=0;offset--){
+    const date=new Date(Date.UTC(year,month-1,day-offset,12));
+    const key=date.getUTCFullYear()+"-"+String(date.getUTCMonth()+1).padStart(2,"0")+"-"+String(date.getUTCDate()).padStart(2,"0");
+    const entries=state.entries.filter(x=>x.effectiveDate===key);
+    days.push({key,label:new Intl.DateTimeFormat("am-ET",{weekday:"short",timeZone:"UTC"}).format(date),
+      income:entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n),
+      expense:entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n)});
+  }
+  const maximum=days.reduce((n,x)=>x.income>x.expense?(x.income>n?x.income:n):(x.expense>n?x.expense:n),0n)||1n;
+  node.innerHTML=days.map(x=>{
+    const incomeHeight=Math.max(4,Number(x.income*100n/maximum));
+    const expenseHeight=Math.max(4,Number(x.expense*100n/maximum));
+    return '<div class="chart-column" aria-label="'+escapeHtml(x.key)+'"><span class="bar income-bar" style="height:'+incomeHeight+'%" title="Income '+money(x.income.toString())+'"></span><span class="bar expense-bar" style="height:'+expenseHeight+'%" title="Expense '+money(x.expense.toString())+'"></span><small>'+escapeHtml(x.label)+'</small></div>';
+  }).join("");
+}
 function render(){
   const income=state.entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const expense=state.entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   $("balance").textContent=money((income-expense).toString());
+  renderChart();
   const stats=document.querySelectorAll(".stats strong");
   if(stats[0])stats[0].textContent="+ "+money(income.toString());
   if(stats[1])stats[1].textContent="− "+money(expense.toString());
