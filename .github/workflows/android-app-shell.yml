@@ -51,11 +51,11 @@ jobs:
           unzip -l "$APK" | grep -q 'assets/public/index.html'
           unzip -p "$APK" assets/public/index.html | grep -q 'MYFIN'
           unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
-          unzip -p "$APK" assets/public/index.html | grep -q 'Create your MYFIN account'
           unzip -p "$APK" assets/public/index.html | grep -q 'Financial reports'
           unzip -p "$APK" assets/public/index.html | grep -q 'Create budget'
           APP_JS=$(unzip -Z1 "$APK" | grep -E '^assets/public/assets/index-.*[.]js$' | head -n 1)
           test -n "$APP_JS"
+          unzip -p "$APK" "$APP_JS" | grep -q 'Create your MYFIN account'
           unzip -p "$APK" "$APP_JS" | grep -q 'Recover your account'
           if { unzip -p "$APK" assets/public/index.html; unzip -p "$APK" "$APP_JS"; } | grep -Eiq 'test mode|demo page|coming soon|sample balance'; then
             echo 'ERROR: demo or placeholder copy found in APK'
