@@ -5,15 +5,19 @@ const pluginSource = "native/android/MyfinKeyVaultPlugin.java";
 const pluginTarget = "android/app/src/main/java/com/myfin/app/MyfinKeyVaultPlugin.java";
 const smokePluginSource = "native/android/MyfinSmokeMarkerPlugin.java";
 const smokePluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSmokeMarkerPlugin.java";
+const sessionPluginSource = "native/android/MyfinSessionVaultPlugin.java";
+const sessionPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSessionVaultPlugin.java";
 await mkdir(dirname(pluginTarget), { recursive: true });
 await copyFile(pluginSource, pluginTarget);
 await copyFile(smokePluginSource, smokePluginTarget);
+await copyFile(sessionPluginSource, sessionPluginTarget);
 
 const activityPath = "android/app/src/main/java/com/myfin/app/MainActivity.java";
 let activity = await readFile(activityPath, "utf8");
 const requiredRegistrations = [
   ["MyfinKeyVaultPlugin.class", "registerPlugin(MyfinKeyVaultPlugin.class);"],
-  ["MyfinSmokeMarkerPlugin.class", "registerPlugin(MyfinSmokeMarkerPlugin.class);"]
+  ["MyfinSmokeMarkerPlugin.class", "registerPlugin(MyfinSmokeMarkerPlugin.class);"],
+  ["MyfinSessionVaultPlugin.class", "registerPlugin(MyfinSessionVaultPlugin.class);"]
 ];
 const classPattern = /public class MainActivity extends BridgeActivity\s*\{/;
 if (!classPattern.test(activity)) throw new Error("Capacitor MainActivity class declaration not found.");
