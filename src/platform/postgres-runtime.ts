@@ -135,6 +135,10 @@ export class PostgresOrganizationRepository implements OrganizationAccessReposit
     catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
   }
   async findMembership(userId:string,organizationId:string){const r=await this.pool.query("SELECT role,status FROM myfin_memberships WHERE user_id=$1 AND organization_id=$2",[userId,organizationId]);return r.rows[0]?{role:r.rows[0].role as OrganizationRole,status:r.rows[0].status as "invited"|"active"|"suspended"}:null;}
+  async listOrganizationsForUser(userId:string):Promise<readonly OrganizationProfile[]>{
+    const r=await this.pool.query("SELECT o.* FROM myfin_organizations o JOIN myfin_memberships m ON m.organization_id=o.organization_id WHERE m.user_id=$1 AND m.status='active' ORDER BY o.created_at",[userId]);
+    return r.rows.map(x=>({organizationId:String(x.organization_id),legalName:String(x.legal_name),displayName:String(x.display_name),registrationNumber:x.registration_number?String(x.registration_number):null,countryCode:String(x.country_code),baseCurrency:String(x.base_currency),createdAt:new Date(String(x.created_at)).toISOString()}));
+  }
   async getOrganization(organizationId:string):Promise<OrganizationProfile|null>{const r=await this.pool.query("SELECT * FROM myfin_organizations WHERE organization_id=$1",[organizationId]);const x=r.rows[0];return x?{organizationId:String(x.organization_id),legalName:String(x.legal_name),displayName:String(x.display_name),registrationNumber:x.registration_number?String(x.registration_number):null,countryCode:String(x.country_code),baseCurrency:String(x.base_currency),createdAt:new Date(String(x.created_at)).toISOString()}:null;}
   async listMembers(organizationId:string):Promise<readonly OrganizationMember[]>{
     const active=await this.pool.query("SELECT u.user_id,u.email,u.display_name,m.role,m.status FROM myfin_memberships m JOIN myfin_users u ON u.user_id=m.user_id WHERE m.organization_id=$1",[organizationId]);
