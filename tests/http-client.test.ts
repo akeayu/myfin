@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { HttpMyfinApiClient, type SecureSessionVault } from "../src/platform/http-client.js";
+import { HttpMyfinApiClient, type SecureSessionVault, type FetchPort } from "../src/platform/http-client.js";
 import type { SessionGrant } from "../src/platform/backend-contracts.js";
 
 const grant: SessionGrant = { accessToken: "access-token", accessTokenExpiresAt: "2026-12-13T07:00:00.000Z", refreshToken: "refresh-token", sessionId: "session-1" };
@@ -27,12 +27,12 @@ describe("MYFIN HTTP client", () => {
   });
   it("requires a session for protected endpoints and clears it after logout", async () => {
     const vault = new MemoryVault();
-    const fetcher = vi.fn(async () => envelope({ revoked: true as const }));
+    let capturedInit: RequestInit | undefined;\n    const fetcher: FetchPort = async (_input, init) => { capturedInit = init; return envelope({ revoked: true as const }); };
     const client = new HttpMyfinApiClient("https://api.example.com", vault, fetcher);
     await expect(client.getProfile()).rejects.toThrow(/sign in again/);
     vault.value = grant;
     await client.logout(grant.sessionId);
     expect(vault.value).toBeNull();
-    expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).get("authorization")).toBe("Bearer access-token");
+    expect(new Headers(capturedInit?.headers).get("authorization")).toBe("Bearer access-token");
   });
 });
