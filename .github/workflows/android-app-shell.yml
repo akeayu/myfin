@@ -77,6 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           cp capacitor.app.config.ts capacitor.config.ts
+          sed -i 's/com.myfin.app/com.myfin.app.acceptance/; s/appName: "MYFIN"/appName: "MYFIN Acceptance"/' capacitor.config.ts
           npx cap add android
           node scripts/patch-android-manifest.mjs
           npx cap sync android
@@ -147,6 +148,28 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-android-full-app-acceptance.sh
+      - name: Build separate normal-auth MYFIN APK (no acceptance data or login bypass)
+        shell: bash
+        env:
+          VITE_MYFIN_API_BASE_URL: ${{ vars.MYFIN_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          rm -rf android
+          npm run build:android-app
+          cp capacitor.app.config.ts capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon -p android app:assembleDebug
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          cp "$APK" evidence/myfin-normal-auth.apk
+          sha256sum "$APK" | tee evidence/normal-auth-apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\\n' "$MYFIN_TARGET_SHA" >> evidence/normal-auth-apk-sha256.txt
+          unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Register'
+          echo "PASS: normal-auth APK packaged separately from the CI acceptance app."
       - name: Upload exact APK and full acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
