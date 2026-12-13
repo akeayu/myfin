@@ -139,9 +139,6 @@ export class IdentityApplicationService {
     }
     if (!await this.challenges.consume(challenge.challengeId, nowIso())) throw new Error("Verification challenge is invalid or expired.");
     const verified = await this.users.markEmailVerified(user.userId, nowIso());
-    if (verified.accountKind === "organization") {
-      throw new Error("Organization verification must be completed through the organization provisioning workflow before session activation.");
-    }
     const session = await this.sessions.issue(verified, deviceId);
     return { profile: toPublicProfile(verified), session };
   }
