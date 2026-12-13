@@ -97,7 +97,7 @@ export class IdentityApplicationService {
     private readonly delivery: IdentityDelivery,
     private readonly limiter: IdentityRateLimiter,
     private readonly organizations: OrganizationProvisioner,
-    private readonly challengeTtlMs = 10 * 60 * 1000
+    private readonly challengeTtlMs = 10 * 60 * 1000,
     private readonly challengePepper = randomBytes(32).toString("hex")
   ) {}
 
