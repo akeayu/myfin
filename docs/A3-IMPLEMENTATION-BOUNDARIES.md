@@ -15,7 +15,7 @@ Status: active development candidate; the current product branch extends beyond 
 
 ## Verification still required
 
-- Canonical exact-SHA Android package/emulator workflow: PASS on SHA `74286b40e7e539020ed9c1f33839ae6b36ec583f` (run `49111412326`); both lifecycle markers were observed from the exact uploaded APK. The newest workflow/script revision is being revalidated.
+- Canonical exact-SHA Android package/emulator workflow: PASS on SHA `5fb0b0caf0e964b444f062ffa58a37b3da83a541` (run `49111792904`); both lifecycle markers were observed from the exact uploaded APK. The newest workflow/script revision is being revalidated.
 - Physical Android handset acceptance remains OPEN, including UI behavior, process restart and device-specific Keystore diagnostics.
 - SQLCipher WAL/journal/TEMP sidecar inspection, key-loss fail-closed, rotation, encrypted backup and fresh-install recovery evidence.
 - Independent security review and remediation of any findings.
