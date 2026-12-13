@@ -148,7 +148,7 @@ jobs:
           cp /tmp/myfin-visual-dashboard.png artifacts/myfin-visual-dashboard.png
       - name: Upload visual A3 APK and screenshot evidence
         uses: actions/upload-artifact@v4
-        with
+        with:
           name: myfin-visual-a3-acceptance-apk
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
