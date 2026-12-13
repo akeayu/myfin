@@ -1,5 +1,5 @@
 import type {
-  AuthenticatedSession, LoginRequest, OrganizationMember, OrganizationProfile, OrganizationRole,
+  AuthenticatedSession, EmailVerificationRequest, LoginRequest, OrganizationMember, OrganizationProfile, OrganizationRole, RegistrationChallenge,
   PublicProfile, RecoveryCompleteRequest, RecoveryStartRequest, RegisterRequest, SessionGrant,
   SubscriptionPlan, SubscriptionSummary
 } from "./backend-contracts.js";
@@ -10,7 +10,7 @@ export interface AuthenticatedPrincipal {
   readonly organizationIds: readonly string[];
 }
 export interface MyfinBackendServices {
-  register(input: RegisterRequest): Promise<AuthenticatedSession>;
+  register(input: RegisterRequest): Promise<RegistrationChallenge>;\n  verifyEmail(input: EmailVerificationRequest): Promise<AuthenticatedSession>;
   login(input: LoginRequest): Promise<AuthenticatedSession>;
   refresh(refreshToken: string): Promise<SessionGrant>;
   logout(principal: AuthenticatedPrincipal): Promise<void>;
@@ -57,7 +57,7 @@ export function createMyfinApiHandler(services: MyfinBackendServices) {
     const path = new URL(request.url).pathname;
     try {
       if (request.method === "POST" && path === "/v1/auth/register") return ok(await services.register(await body<RegisterRequest>(request)), requestId);
-      if (request.method === "POST" && path === "/v1/auth/login") return ok(await services.login(await body<LoginRequest>(request)), requestId);
+      if (request.method === "POST" && path === "/v1/auth/verify-email") return ok(await services.verifyEmail(await body<EmailVerificationRequest>(request)), requestId);\n      if (request.method === "POST" && path === "/v1/auth/login") return ok(await services.login(await body<LoginRequest>(request)), requestId);
       if (request.method === "POST" && path === "/v1/auth/refresh") {
         const input = await body<{ refreshToken: string }>(request);
         if (!input.refreshToken) return fail(400, "VALIDATION_ERROR", "Refresh token is required.", requestId);
