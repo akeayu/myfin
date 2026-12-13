@@ -117,6 +117,7 @@ export class IdentityApplicationService {
       phoneE164: null, locale: input.locale, accountKind: input.accountKind,
       createdAt: nowIso(), idempotencyKey: input.idempotencyKey
     });
+    if (user.accountKind === "organization") await this.organizations.createForOwner(user, input.organization!);
     const challengeId = randomBytes(24).toString("base64url");
     const code = randomCode();
     const expiresAt = new Date(Date.now() + this.challengeTtlMs).toISOString();
