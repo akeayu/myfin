@@ -1,5 +1,5 @@
 import type {
-  ApiResponse, AuthenticatedSession, LoginRequest, MyfinApiClient, OrganizationMember,
+  ApiResponse, AuthenticatedSession, EmailVerificationRequest, LoginRequest, MyfinApiClient, OrganizationMember, RegistrationChallenge,
   OrganizationProfile, OrganizationRole, PublicProfile, RecoveryCompleteRequest,
   RecoveryStartRequest, RegisterRequest, SessionGrant, SubscriptionPlan, SubscriptionSummary
 } from "./backend-contracts.js";
