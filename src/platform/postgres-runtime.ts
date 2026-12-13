@@ -162,7 +162,7 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
       Object.entries(getSubscriptionPlan(mode).limits).map(([key,limit])=>({key,enabled:true,limit,used:0}));
     return {mode,status:(row.status??"active") as SubscriptionSummary["status"],startedAt:new Date(String(row.started_at??row.user_created_at)).toISOString(),renewsAt:row.renews_at?new Date(String(row.renews_at)).toISOString():null,cancelAtPeriodEnd:Boolean(row.cancel_at_period_end),entitlements};
   }
-  async getPrices():Promise<Readonly<Partial<Record<SubscriptionMode,SubscriptionPlan["price"]>>>{
+  async getPrices(): Promise<Readonly<Partial<Record<SubscriptionMode, SubscriptionPlan["price"]>>>> {
     const r=await this.pool.query("SELECT mode,amount_minor,currency,interval FROM myfin_plan_prices WHERE active=true");
     return Object.fromEntries(r.rows.map(x=>[String(x.mode),{amountMinor:String(x.amount_minor),currency:String(x.currency),interval:x.interval as "month"|"year"}]));
   }
