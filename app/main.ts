@@ -86,6 +86,24 @@ function applyLanguage(language: "am"|"en") {
   const translations: Record<string,string> = {
     "Secure financial workspace":"ደህንነቱ የተጠበቀ የፋይናንስ የሥራ ቦታ","Sign in to MYFIN":"ወደ MYFIN ይግቡ","Access your encrypted financial workspace.":"የተመሰጠረውን የፋይናንስ የሥራ ቦታዎን ይክፈቱ።","Login":"ግባ","Register":"ይመዝገቡ","Email address":"የኢሜይል አድራሻ","Password":"የይለፍ ቃል","Sign in":"ግባ","Forgot password?":"የይለፍ ቃል ረስተዋል?","Full name":"ሙሉ ስም","Account type":"የመለያ አይነት","Personal":"የግል","Organization":"ድርጅት","Create account":"መለያ ይፍጠሩ","Verify email and continue":"ኢሜይል አረጋግጠው ይቀጥሉ","Request recovery code":"የመልሶ ማግኛ ኮድ ይጠይቁ","Reset password":"የይለፍ ቃል ይቀይሩ","Net worth · ETB":"ጠቅላላ ሀብት · ETB","Profile":"መገለጫ","Subscriptions":"የደንበኝነት እቅዶች","About":"ስለ MYFIN","Financial reports":"የፋይናንስ ሪፖርቶች","Create budget":"በጀት ይፍጠሩ","Create savings goal":"የቁጠባ ግብ ይፍጠሩ","Security":"ደህንነት","Manage subscription":"የደንበኝነት እቅድ ያስተዳድሩ","About MYFIN":"ስለ MYFIN","Personal profile":"የግል መገለጫ","Organization profile":"የድርጅት መገለጫ","Display name":"የሚታይ ስም","Phone number":"ስልክ ቁጥር","Language preference":"የቋንቋ ምርጫ","Save personal profile":"የግል መገለጫ ያስቀምጡ","MYFIN subscriptions":"የMYFIN ደንበኝነት እቅዶች","Available subscription modes":"ያሉ የደንበኝነት አይነቶች","Income and expense comparison":"የገቢና ወጪ ንጽጽር","Transactions by category":"ግብይቶች በምድብ"
   };
+  Object.assign(translations,{
+    "Secure finance. Clear decisions.":"ደህንነቱ የተጠበቀ ፋይናንስ። ግልጽ ውሳኔዎች።",
+    "Organization legal name":"የድርጅቱ ሕጋዊ ስም","Organization display name":"የድርጅቱ መጠሪያ ስም","Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)","Create secure account":"ደህንነቱ የተጠበቀ መለያ ይፍጠሩ","Verification challenge":"የማረጋገጫ ጥያቄ መለያ","Email verification code":"የኢሜይል ማረጋገጫ ኮድ","Account email":"የመለያ ኢሜይል","Challenge ID":"የጥያቄ መለያ","One-time code":"አንድ ጊዜ የሚሰራ ኮድ","New password":"አዲስ የይለፍ ቃል",
+    "We will send a time-limited recovery code if the account and delivery channel can be verified. This response will not reveal whether an account exists.":"መለያውና የመላኪያ መንገዱ ከተረጋገጡ ጊዜያዊ የመልሶ ማግኛ ኮድ እንልካለን። ይህ ምላሽ መለያው መኖሩን አያሳውቅም።",
+    "Account sessions are encrypted with the Android Keystore.":"የመለያ ክፍለ ጊዜዎች በAndroid Keystore ይመሰጠራሉ።",
+    "Create budgets and savings targets, then track actual progress from posted ledger transactions.":"በጀትና የቁጠባ ግቦችን ይፍጠሩ፤ ከተመዘገቡ የሒሳብ ግብይቶች ጋር እውነተኛ እድገትን ይከታተሉ።",
+    "Create budget":"በጀት ይፍጠሩ","Budget name":"የበጀት ስም","Expense category":"የወጪ ምድብ","Budget amount (ETB)":"የበጀት መጠን (ETB)","Period start":"የመጀመሪያ ቀን","Period end":"የመጨረሻ ቀን","Save budget":"በጀት ያስቀምጡ","Active budgets":"ንቁ በጀቶች","Goal name":"የግብ ስም","Target amount (ETB)":"የዒላማ መጠን (ETB)","Target date (optional)":"የዒላማ ቀን (አማራጭ)","Savings goals":"የቁጠባ ግቦች",
+    "Live summaries calculated from posted MYFIN ledger transactions in the selected workspace.":"በተመረጠው የሥራ ቦታ ከተመዘገቡ የMYFIN ግብይቶች የሚሰሉ የቀጥታ ማጠቃለያዎች።",
+    "Total income":"ጠቅላላ ገቢ","Total expenses":"ጠቅላላ ወጪ","Net cash movement":"የተጣራ የገንዘብ እንቅስቃሴ","Posted transactions":"የተመዘገቡ ግብይቶች","Income":"ገቢ","Expenses":"ወጪዎች",
+    "Configure your MYFIN workspace and security preferences.":"የMYFIN የሥራ ቦታዎንና የደህንነት ምርጫዎን ያዋቅሩ።",
+    "MYFIN protects financial records with SQLCipher and Android Keystore. Account sessions are stored in a separate encrypted Keystore vault. Recovery of account credentials does not replace the local database encryption key.":"MYFIN የፋይናንስ መዝገቦችን በSQLCipher እና Android Keystore ይጠብቃል። የመለያ ክፍለ ጊዜዎች በተለየ የተመሰጠረ Keystore ውስጥ ይቀመጣሉ። የመለያ ማግኛ የአካባቢያዊ ዳታቤዝ ቁልፍን አይተካም።",
+    "Manage your personal identity and organization access.":"የግል መለያዎንና የድርጅት መዳረሻዎን ያስተዳድሩ።","Organization ID":"የድርጅት መለያ","Refresh organization":"የድርጅት መረጃን ያድሱ","Legal name":"ሕጋዊ ስም","Organization members":"የድርጅት አባላት","Invite a member":"አባል ይጋብዙ","Member email":"የአባሉ ኢሜይል","Role":"ሚና","Finance manager":"የፋይናንስ አስተዳዳሪ","Member":"አባል","Viewer":"ተመልካች","Administrator":"አስተዳዳሪ","Send invitation":"ግብዣ ይላኩ","Settings and configuration":"ቅንብሮችና ውቅር","Sign out":"ውጣ",
+    "Compare subscription features, current entitlements and account limits.":"የደንበኝነት ባህሪያትን፣ የአሁኑን መብቶችና የመለያ ገደቦችን ያነጻጽሩ።","Loading current subscription…":"የአሁኑ ደንበኝነት እየተጫነ ነው…","Plan comparison · የእቅድ ንጽጽር":"የእቅድ ንጽጽር · Plan comparison",
+    "Personal · Business · Enterprise":"የግል · ንግድ · ትልቅ ድርጅት","MYFIN is an Ethiopia-first financial management platform for individuals, businesses and organizations.":"MYFIN ለግለሰቦች፣ ለንግዶችና ለድርጅቶች የተዘጋጀ ኢትዮጵያን ቅድሚያ የሚሰጥ የፋይናንስ መድረክ ነው።",
+    "It combines encrypted on-device financial records, double-entry accounting, budgeting, savings goals, financial reports and governed organization access.":"በመሣሪያው ላይ የተመሰጠሩ መዝገቦችን፣ ድርብ ግቤት ሒሳብ አያያዝን፣ በጀትን፣ የቁጠባ ግቦችን፣ ሪፖርቶችንና የተቆጣጠረ የድርጅት መዳረሻን ያጣምራል።",
+    "Product":"ምርት","Application package":"የመተግበሪያ ጥቅል","Base currency":"መሠረታዊ ገንዘብ","Data protection":"የውሂብ ጥበቃ","Privacy and security":"ግላዊነትና ደህንነት",
+    "Financial records are encrypted on the Android device. Account identity and organization access are verified by the MYFIN API. Account password recovery does not replace the encrypted local database key.":"የፋይናንስ መዝገቦች በAndroid መሣሪያ ላይ ይመሰጠራሉ። የመለያ ማንነትና የድርጅት መዳረሻ በMYFIN API ይረጋገጣሉ። የይለፍ ቃል ማግኛ የአካባቢያዊ የተመሰጠረ ዳታቤዝ ቁልፍን አይተካም።","Back to profile":"ወደ መገለጫ ተመለስ"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   while((node=walker.nextNode())){const value=node.textContent??"",trimmed=value.trim();if(!trimmed)continue;const replacement=language==="am"?translations[trimmed]:reverse.get(trimmed);if(replacement)node.textContent=value.replace(trimmed,replacement);}
@@ -160,6 +178,7 @@ function render() {
   $("dataStatus").classList.add("green");
   $("today").textContent = new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date()) + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
   renderReports(income,expense);
+  applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 function close(id: string) { $(id).classList.remove("open"); }
 function openEntry(type: EntryType) {
