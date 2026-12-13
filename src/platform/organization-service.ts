@@ -1,0 +1,39 @@
+import type { OrganizationMember, OrganizationProfile, OrganizationRole } from "./backend-contracts.js";
+import type { AuthenticatedPrincipal } from "./http-api.js";
+export interface OrganizationAccessRepository {
+  findMembership(userId: string, organizationId: string): Promise<{ readonly role: OrganizationRole; readonly status: "invited" | "active" | "suspended" } | null>;
+  getOrganization(organizationId: string): Promise<OrganizationProfile | null>;
+  listMembers(organizationId: string): Promise<readonly OrganizationMember[]>;
+  inviteMember(input: { readonly organizationId: string; readonly email: string; readonly role: Exclude<OrganizationRole,"owner">; readonly invitedBy: string }): Promise<OrganizationMember>;
+}
+function normalizeEmail(value: string): string {
+  const email=value.trim().toLowerCase();
+  if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new Error("A valid member email is required.");
+  return email;
+}
+export class OrganizationApplicationService {
+  constructor(private readonly repository: OrganizationAccessRepository) {}
+  private async membership(principal:AuthenticatedPrincipal,organizationId:string) {
+    const member=await this.repository.findMembership(principal.userId,organizationId);
+    if(!member||member.status!=="active")throw new Error("forbidden: active organization membership required");
+    return member;
+  }
+  async getOrganization(principal:AuthenticatedPrincipal,organizationId:string):Promise<OrganizationProfile>{
+    await this.membership(principal,organizationId);
+    const organization=await this.repository.getOrganization(organizationId);
+    if(!organization)throw new Error("not found");
+    return organization;
+  }
+  async listMembers(principal:AuthenticatedPrincipal,organizationId:string):Promise<readonly OrganizationMember[]>{
+    await this.membership(principal,organizationId);
+    return this.repository.listMembers(organizationId);
+  }
+  async inviteMember(principal:AuthenticatedPrincipal,organizationId:string,email:string,role:OrganizationRole):Promise<OrganizationMember>{
+    const member=await this.membership(principal,organizationId);
+    if(member.role!=="owner"&&member.role!=="admin")throw new Error("forbidden: organization administrator role required");
+    if(role==="owner")throw new Error("validation: owner role cannot be granted through an invitation");
+    const allowed:readonly OrganizationRole[]=["admin","finance_manager","member","viewer"];
+    if(!allowed.includes(role))throw new Error("validation: unsupported organization role");
+    return this.repository.inviteMember({organizationId,email:normalizeEmail(email),role,invitedBy:principal.userId});
+  }
+}
