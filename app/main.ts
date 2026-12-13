@@ -453,6 +453,7 @@ async function runFullAppAcceptance(): Promise<void> {
 
 async function startAuthentication() {
   if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1"){
+    if(import.meta.env.VITE_MYFIN_PREVIEW==="1")$("previewNotice").hidden=false;
     $("authGate").hidden=true;$("application").hidden=false;
     if(!applicationBooted){applicationBooted=true;await boot();}
     return;
