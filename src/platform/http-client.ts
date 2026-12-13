@@ -72,5 +72,7 @@ export class HttpMyfinApiClient implements MyfinApiClient {
     return this.call("/v1/organizations/" + encodeURIComponent(id) + "/members", { method: "POST", body: JSON.stringify({ email, role }) }, true);
   }
   listSubscriptionPlans(): Promise<ApiResponse<readonly SubscriptionPlan[]>> { return this.call("/v1/subscriptions/catalog"); }
-  getSubscription(): Promise<ApiResponse<SubscriptionSummary>> { return this.call("/v1/subscriptions/current", {}, true); }\n  createSubscriptionCheckout(mode: SubscriptionMode): Promise<ApiResponse<SubscriptionCheckout>> { return this.call("/v1/subscriptions/checkout", { method: "POST", body: JSON.stringify({ mode }) }, true); }\n  cancelSubscription(): Promise<ApiResponse<SubscriptionCancellation>> { return this.call("/v1/subscriptions/cancel", { method: "POST", body: JSON.stringify({}) }, true); }
+  getSubscription(): Promise<ApiResponse<SubscriptionSummary>> { return this.call("/v1/subscriptions/current", {}, true); }
+  createSubscriptionCheckout(mode: SubscriptionMode): Promise<ApiResponse<SubscriptionCheckout>> { return this.call("/v1/subscriptions/checkout", { method: "POST", body: JSON.stringify({ mode }) }, true); }
+  cancelSubscription(): Promise<ApiResponse<SubscriptionCancellation>> { return this.call("/v1/subscriptions/cancel", { method: "POST", body: JSON.stringify({}) }, true); }
 }
