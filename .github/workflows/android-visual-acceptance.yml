@@ -31,6 +31,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run integrated type and unit tests
         run: npm run check
+      - name: Verify frozen visual scope and source assets
+        run: node scripts/verify-visual-assets.mjs
       - name: Build actual MYFIN app with CI-only acceptance harness
         run: VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
       - name: Select MYFIN app Capacitor configuration
@@ -39,6 +41,8 @@ jobs:
         run: npx cap add android
       - name: Disable Android app-data auto-backup
         run: node scripts/patch-android-manifest.mjs
+      - name: Install MYFIN launcher icon and branded splash resources
+        run: node scripts/install-android-brand-assets.mjs
       - name: Configure Google Maven Central mirror for Gradle resolution
         shell: bash
         run: |
@@ -138,10 +142,16 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-android-full-app-acceptance.sh
-      - name: Upload accepted integrated full-app APK
+      - name: Stage visual screenshot evidence
+        run: |
+          mkdir -p artifacts
+          cp /tmp/myfin-visual-dashboard.png artifacts/myfin-visual-dashboard.png
+      - name: Upload visual A3 APK and screenshot evidence
         uses: actions/upload-artifact@v4
-        with:
+        with
           name: myfin-visual-a3-acceptance-apk
-          path: |\n            android/app/build/outputs/apk/debug/app-debug.apk\n            /tmp/myfin-visual-dashboard.png
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            artifacts/myfin-visual-dashboard.png
           if-no-files-found: error
           retention-days: 14
