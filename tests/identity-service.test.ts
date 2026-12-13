@@ -33,7 +33,7 @@ const session = { accessToken: "a".repeat(32), accessTokenExpiresAt: "2026-12-13
 function fixture() {
   const users = new Users(), challenges = new Challenges();
   const sent: { kind: string; email: string; code: string }[] = [];
-  const sessions = { issue: vi.fn(async () => session), revoke: vi.fn(async () => undefined), revokeAll: vi.fn(async () => undefined), authenticate: vi.fn(async () => ({ userId: "u1", sessionId: "s1", organizationIds: [] })) };
+  const sessions = { issue: vi.fn(async () => session), refresh: vi.fn(async () => session), revoke: vi.fn(async () => undefined), revokeAll: vi.fn(async () => undefined), authenticate: vi.fn(async () => ({ userId: "u1", sessionId: "s1", organizationIds: [] })) };
   const service = new IdentityApplicationService(users, challenges, { hash: async p => "argon2id-test:" + p, verify: async (h,p) => h === "argon2id-test:" + p }, sessions,
     { sendVerification: async (email,code) => { sent.push({ kind: "verify", email, code }); }, sendRecovery: async (email,code) => { sent.push({ kind: "recovery", email, code }); } },
     { assertAllowed: async () => undefined }, { createForOwner: async () => undefined });
