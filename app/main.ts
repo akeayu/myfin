@@ -6,6 +6,9 @@ import { HttpMyfinApiClient } from "../src/platform/http-client.js";
 import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction, type FinanceAccountBalance, type FinancialSummary } from "../src/finance/finance-service.js";
 import { BudgetService } from "../src/finance/budget-service.js";
+import { ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
+import { SUBSCRIPTION_CATALOG } from "../src/subscriptions/catalog.js";
+import type { CalendarSystem } from "../src/ledger/ledger.js";
 import migration001 from "../migrations/001_finance_and_outbox.sql?raw";
 import migration002 from "../migrations/002_outbox_leases.sql?raw";
 import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
@@ -14,8 +17,10 @@ import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
 
 type EntryType = "income" | "expense" | "transfer";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const state: { page: string; entity: FinanceEntity; filter: string; accounts: readonly FinanceAccount[]; accountBalances: readonly FinanceAccountBalance[]; financialSummary: readonly FinancialSummary[]; entries: readonly FinanceTransaction[]; service: FinanceService | null; budgetService: BudgetService | null; ready: boolean } = {
-  page: "dashboard", entity: "personal", filter: "all", accounts: [], accountBalances: [], financialSummary: [], entries: [], service: null, budgetService: null, ready: false
+const state: { page: string; entity: FinanceEntity; filter: string; accounts: readonly FinanceAccount[]; accountBalances: readonly FinanceAccountBalance[]; financialSummary: readonly FinancialSummary[]; entries: readonly FinanceTransaction[]; service: FinanceService | null; budgetService: BudgetService | null; settingsDb: any; categories: { income: string[]; expense: string[] }; calendarSystem: CalendarSystem; ready: boolean } = {
+  page: "dashboard", entity: "personal", filter: "all", accounts: [], accountBalances: [], financialSummary: [], entries: [], service: null, budgetService: null, settingsDb: null,
+  categories: { income: ["ደመወዝ", "ሽያጭ", "የአገልግሎት ገቢ", "ወለድ", "ሌሎች ገቢዎች"], expense: ["ምግብ", "ትራንስፖርት", "መኖሪያ", "ጤና", "ትምህርት", "ደመወዝ", "መገልገያ", "ሌሎች ወጪዎች"] },
+  calendarSystem: "ETHIOPIAN", ready: false
 };
 const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብይቶች", accounts:"ሂሳቦች", budgets:"በጀት", reports:"ሪፖርቶች", settings:"ቅንብሮች", profile:"Profile", subscriptions:"Subscriptions", about:"About" };
 let pendingTransactionKey: string | null = null;
@@ -33,6 +38,57 @@ function escapeHtml(value: string) {
 function money(minor: string | number) {
   const value = BigInt(minor), negative = value < 0n, absolute = negative ? -value : value;
   return (negative ? "−" : "") + new Intl.NumberFormat("am-ET").format(absolute / 100n) + "." + (absolute % 100n).toString().padStart(2,"0") + " ብር";
+}
+async function saveSetting(key: string, value: string) {
+  if (!state.settingsDb) throw new Error("Encrypted settings storage is not ready.");
+  await state.settingsDb.run("INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at", [key,value,new Date().toISOString()]);
+}
+async function loadSettings() {
+  if (!state.settingsDb) return;
+  const rows = await state.settingsDb.query<{setting_key:string;setting_value:string}>("SELECT setting_key,setting_value FROM app_settings");
+  const values = new Map(rows.map(row=>[row.setting_key,row.setting_value]));
+  for (const type of ["income","expense"] as const) {
+    try { const parsed=JSON.parse(values.get("ui.categories."+type)??"null"); if(Array.isArray(parsed)&&parsed.every(x=>typeof x==="string")) state.categories[type]=[...new Set(parsed.map(x=>x.trim()).filter(Boolean))]; } catch { /* keep safe built-in categories */ }
+  }
+  const calendar=values.get("ui.calendar");
+  if(calendar==="ETHIOPIAN"||calendar==="GREGORIAN")state.calendarSystem=calendar;
+  const language=values.get("ui.language");
+  if(language==="am"||language==="en")$<HTMLSelectElement>("language").value=language;
+  const theme=values.get("ui.theme");
+  if(theme==="light"||theme==="dark")document.documentElement.dataset.theme=theme;
+  $<HTMLSelectElement>("settingsCalendar").value=state.calendarSystem;
+}
+function renderCategoryOptions(type: "income"|"expense") {
+  const select=$<HTMLSelectElement>("entryCategory"), previous=select.value;
+  select.innerHTML=state.categories[type].map(value=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(value)+'</option>').join("")+'<option value="__add_new__">＋ አዲስ ምድብ ጨምር / Add new</option>';
+  select.value=state.categories[type].includes(previous)?previous:(state.categories[type][0]??"");
+}
+function formatIsoDate(date: {year:number;month:number;day:number}) { return String(date.year).padStart(4,"0")+"-"+String(date.month).padStart(2,"0")+"-"+String(date.day).padStart(2,"0"); }
+function setEntryDateToday() {
+  const iso=new Date().toISOString().slice(0,10), g=iso.split("-").map(Number);
+  const value=state.calendarSystem==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year:g[0]!,month:g[1]!,day:g[2]!})):iso;
+  $<HTMLInputElement>("entryDate").value=value;
+}
+function parseEntryDate(): string {
+  const value=$<HTMLInputElement>("entryDate").value.trim(), parts=value.split("-").map(Number);
+  if(parts.length!==3||parts.some(n=>!Number.isInteger(n)))throw new Error("Enter a valid "+(state.calendarSystem==="ETHIOPIAN"?"Ethiopian":"Gregorian")+" date as YYYY-MM-DD.");
+  if(state.calendarSystem==="ETHIOPIAN") return formatIsoDate(ethiopianToGregorian({year:parts[0]!,month:parts[1]!,day:parts[2]!}));
+  const date=new Date(value+"T00:00:00Z");if(Number.isNaN(date.getTime())||date.toISOString().slice(0,10)!==value)throw new Error("Enter a valid Gregorian date.");
+  return value;
+}
+function displayDate(iso: string) {
+  const parts=iso.split("-").map(Number);
+  if(parts.length!==3)return iso;
+  return state.calendarSystem==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year:parts[0]!,month:parts[1]!,day:parts[2]!}))+" ዓ.ም.":iso+" G.C.";
+}
+function applyLanguage(language: "am"|"en") {
+  document.documentElement.lang=language==="am"?"am":"en";
+  const translations: Record<string,string> = {
+    "Secure financial workspace":"ደህንነቱ የተጠበቀ የፋይናንስ የሥራ ቦታ","Sign in to MYFIN":"ወደ MYFIN ይግቡ","Access your encrypted financial workspace.":"የተመሰጠረውን የፋይናንስ የሥራ ቦታዎን ይክፈቱ።","Login":"ግባ","Register":"ይመዝገቡ","Email address":"የኢሜይል አድራሻ","Password":"የይለፍ ቃል","Sign in":"ግባ","Forgot password?":"የይለፍ ቃል ረስተዋል?","Full name":"ሙሉ ስም","Account type":"የመለያ አይነት","Personal":"የግል","Organization":"ድርጅት","Create account":"መለያ ይፍጠሩ","Verify email and continue":"ኢሜይል አረጋግጠው ይቀጥሉ","Request recovery code":"የመልሶ ማግኛ ኮድ ይጠይቁ","Reset password":"የይለፍ ቃል ይቀይሩ","Net worth · ETB":"ጠቅላላ ሀብት · ETB","Profile":"መገለጫ","Subscriptions":"የደንበኝነት እቅዶች","About":"ስለ MYFIN","Financial reports":"የፋይናንስ ሪፖርቶች","Create budget":"በጀት ይፍጠሩ","Create savings goal":"የቁጠባ ግብ ይፍጠሩ","Security":"ደህንነት","Manage subscription":"የደንበኝነት እቅድ ያስተዳድሩ","About MYFIN":"ስለ MYFIN","Personal profile":"የግል መገለጫ","Organization profile":"የድርጅት መገለጫ","Display name":"የሚታይ ስም","Phone number":"ስልክ ቁጥር","Language preference":"የቋንቋ ምርጫ","Save personal profile":"የግል መገለጫ ያስቀምጡ","MYFIN subscriptions":"የMYFIN ደንበኝነት እቅዶች","Available subscription modes":"ያሉ የደንበኝነት አይነቶች","Income and expense comparison":"የገቢና ወጪ ንጽጽር","Transactions by category":"ግብይቶች በምድብ"
+  };
+  const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
+  while((node=walker.nextNode())){const value=node.textContent??"",trimmed=value.trim();if(!trimmed)continue;const replacement=language==="am"?translations[trimmed]:reverse.get(trimmed);if(replacement)node.textContent=value.replace(trimmed,replacement);}
 }
 function signed(entry: FinanceTransaction) {
   return (entry.type === "income" ? "+" : entry.type === "expense" ? "−" : "⇄") + money(entry.amountMinor);
