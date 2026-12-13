@@ -1,7 +1,7 @@
 import type {
   ApiResponse, AuthenticatedSession, EmailVerificationRequest, LoginRequest, MyfinApiClient,
   OrganizationMember, OrganizationProfile, OrganizationRole, PublicProfile, RecoveryCompleteRequest,
-  RecoveryStartRequest, RegisterRequest, RegistrationChallenge, SessionGrant, SubscriptionPlan, SubscriptionSummary
+  RecoveryStartRequest, RegisterRequest, RegistrationChallenge, SessionGrant, SubscriptionCancellation, SubscriptionCheckout, SubscriptionMode, SubscriptionPlan, SubscriptionSummary
 } from "./backend-contracts.js";
 export interface SecureSessionVault { read(): Promise<SessionGrant | null>; write(session: SessionGrant): Promise<void>; clear(): Promise<void>; }
 export type FetchPort = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -72,5 +72,5 @@ export class HttpMyfinApiClient implements MyfinApiClient {
     return this.call("/v1/organizations/" + encodeURIComponent(id) + "/members", { method: "POST", body: JSON.stringify({ email, role }) }, true);
   }
   listSubscriptionPlans(): Promise<ApiResponse<readonly SubscriptionPlan[]>> { return this.call("/v1/subscriptions/catalog"); }
-  getSubscription(): Promise<ApiResponse<SubscriptionSummary>> { return this.call("/v1/subscriptions/current", {}, true); }
+  getSubscription(): Promise<ApiResponse<SubscriptionSummary>> { return this.call("/v1/subscriptions/current", {}, true); }\n  createSubscriptionCheckout(mode: SubscriptionMode): Promise<ApiResponse<SubscriptionCheckout>> { return this.call("/v1/subscriptions/checkout", { method: "POST", body: JSON.stringify({ mode }) }, true); }\n  cancelSubscription(): Promise<ApiResponse<SubscriptionCancellation>> { return this.call("/v1/subscriptions/cancel", { method: "POST", body: JSON.stringify({}) }, true); }
 }
