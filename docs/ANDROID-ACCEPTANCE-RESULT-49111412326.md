@@ -1,14 +1,14 @@
 # MYFIN exact-SHA Android emulator acceptance result
 
-Status: PASS — CI first-install and encrypted process-restart acceptance completed.
+Status: PASS — the latest candidate workflow completed clean-install and encrypted process-restart acceptance.
 
 ## Source and workflow identity
 
 - Repository: `akeayu/myfin`
 - Branch: `fix/a3-emulator-exact-sha-acceptance`
-- Exact checked-out source SHA: `74286b40e7e539020ed9c1f33839ae6b36ec583f`
-- Workflow run: [49111412326](https://github.com/akeayu/myfin/actions/runs/49111412326)
-- Job ID: `151071811538`
+- Exact checked-out source SHA: `5fb0b0caf0e964b444f062ffa58a37b3da83a541`
+- Workflow run: [49111792904](https://github.com/akeayu/myfin/actions/runs/49111792904)
+- Job ID: `151073023678`
 - Run conclusion: `success`
 - Checkout assertion: passed; checked-out HEAD matched the exact source SHA.
 - KVM preflight: passed; emulator ran with hardware acceleration.
@@ -25,16 +25,17 @@ Status: PASS — CI first-install and encrypted process-restart acceptance compl
 - Clean first install and acceptance marker: PASS.
 - Force-stop and process restart with encrypted database reopen: PASS.
 - Failure marker: not present.
+- Crash buffer capture: empty (no crash entries recorded).
 
 ## Binary identity
 
 - APK path in artifact: `myfin-candidate.apk`
-- APK SHA-256: `60720ce9289b3983b6b4234add995b48c59a922827e3f543ec461089ec84112d`
+- APK SHA-256: `e8130341e012ae0ad13998f05e8c317574569ec66a33d044e621ae2930c1d775`
 - Artifact name: `myfin-android-exact-sha-acceptance`
-- Artifact ID: `16674769917`
-- Artifact ZIP SHA-256: `37ce3aba2bfe7937e22ade5c98eacb0bfad400c966a758979715e22f6c89e7b5`
+- Artifact ID: `16675062527`
+- Artifact ZIP SHA-256: `9afac47908108c47562845f0675b2f18c2fe64bfbe3f8c9f5f9cd365b27a7084`
 - Artifact retention expiry: 2026-12-27.
-- The acceptance script compared the staged APK with the built APK byte-for-byte before installing it. The same binary produced both acceptance markers.
+- The acceptance script staged the APK and compared it byte-for-byte with the APK installed by ADB. The same binary produced both acceptance markers.
 
 ## Emulator evidence
 
