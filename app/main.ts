@@ -116,6 +116,12 @@ function applyLanguage(language: "am"|"en") {
     "Optional intelligence package separate from MYFIN core":"ከMYFIN ዋና ምርት የተለየ አማራጭ የብልህነት ጥቅል","Consent-based financial summaries and cash-flow analysis":"በፈቃድ የሚመሠረቱ የፋይናንስ ማጠቃለያዎችና የገንዘብ ፍሰት ትንተና","Budget and spending insights":"የበጀትና የወጪ ግንዛቤዎች","Transaction categorization proposals":"የግብይት ምደባ ሐሳቦች","Owner-approved recommendations":"በባለቤት የተፈቀዱ ምክረ ሐሳቦች","No autonomous ledger posting or money movement":"ያለ ፈቃድ የሒሳብ መዝገብ ማስገባት ወይም ገንዘብ ማንቀሳቀስ የለም",
     "Subscription status not connected":"የደንበኝነት ሁኔታ አልተገናኘም","The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the MYFIN API.":"የእቅዶች ዝርዝርና ንጽጽር ከመስመር ውጭ ይታያሉ። የተረጋገጠ እቅድ፣ የእድሳት ቀንና የክፍያ ሁኔታ የMYFIN API ይፈልጋሉ።","Checkout is disabled until a billing provider and verified prices are configured.":"የክፍያ አቅራቢና የተረጋገጡ ዋጋዎች እስኪዋቀሩ ድረስ ክፍያ አይነቃም።","Checkout unavailable until billing is configured.":"የክፍያ ስርዓት እስኪዋቀር ድረስ ግዢ አይገኝም።","Continue to checkout":"ወደ ክፍያ ይቀጥሉ","Cancel renewal":"እድሳት ይሰርዙ","Current subscription:":"የአሁኑ ደንበኝነት:","Status:":"ሁኔታ:","Renewal:":"እድሳት:","No budgets have been created in this workspace.":"በዚህ የሥራ ቦታ ምንም በጀት አልተፈጠረም።","No savings goals have been created in this workspace.":"በዚህ የሥራ ቦታ ምንም የቁጠባ ግብ አልተፈጠረም።","Contribution (ETB)":"መዋጮ (ETB)","Add contribution":"መዋጮ ያክሉ","No target date":"የዒላማ ቀን የለም","Unable to load subscription details.":"የደንበኝነት ዝርዝሮችን መጫን አልተቻለም።"
   });
+  Object.assign(translations,{
+    "Everything in Free":"ሁሉንም የነፃ እቅድ ባህሪያት","Everything in Business Pro":"ሁሉንም የBusiness Pro ባህሪያት",
+    "Ethiopian":"ኢትዮጵያ","Gregorian":"ግሪጎሪያን","Add new":"አዲስ ያክሉ","Category name":"የምድብ ስም",
+    "workspaces":"የሥራ ቦታዎች","accounts":"ሂሳቦች","monthly transactions":"ወርሃዊ ግብይቶች","report history months":"የሪፖርት ታሪክ ወራት","iroka requests":"የIROKA ጥያቄዎች","organization members":"የድርጅት አባላት","Unlimited":"ያልተገደበ",
+    "UI preview build":"የቅድመ እይታ ግንባታ","Empty encrypted workspace":"ባዶ የተመሰጠረ የሥራ ቦታ","system setup, not sample transactions":"የስርዓት መነሻ ቅንብር እንጂ የሙከራ ግብይቶች አይደሉም","Do not enter real financial records.":"እውነተኛ የፋይናንስ መዝገቦችን አያስገቡ።"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
