@@ -196,7 +196,7 @@ jobs:
           test -s "$APK"
           cp "$APK" evidence/myfin-ui-preview.apk
           sha256sum "$APK" | tee evidence/ui-preview-apk-sha256.txt
-          printf 'MYFIN_SOURCE_SHA=%s\\n' "$MYFIN_TARGET_SHA" >> evidence/ui-preview-apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" >> evidence/ui-preview-apk-sha256.txt
           unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
           echo "PASS: empty-data UI preview package built separately; no CI acceptance transactions are run."
       - name: Upload exact APK and full acceptance evidence
