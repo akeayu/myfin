@@ -12,6 +12,7 @@ function services(): MyfinBackendServices {
     authenticate: vi.fn(async token => { if (token !== "a".repeat(32)) throw new Error("invalid token"); return { userId: "u1", sessionId: "s1", organizationIds: ["org1"] }; }),
     getProfile: vi.fn(async () => ({ userId: "u1", email: "person@example.com", displayName: "Person", phoneE164: null, locale: "en-ET" as const, accountKind: "personal" as const, createdAt: "2026-12-13T00:00:00.000Z" })),
     updateProfile: vi.fn(async (_principal, input) => ({ userId: "u1", email: "person@example.com", displayName: input.displayName ?? "Person", phoneE164: input.phoneE164 ?? null, locale: input.locale ?? "en-ET", accountKind: "personal" as const, createdAt: "2026-12-13T00:00:00.000Z" })),
+    listOrganizations: vi.fn(async () => []),
     getOrganization: vi.fn(async (_principal, id) => ({ organizationId: id, legalName: "Example PLC", displayName: "Example", registrationNumber: null, countryCode: "ET", baseCurrency: "ETB", createdAt: "2026-12-13T00:00:00.000Z" })),
     listMembers: vi.fn(async () => []),
     inviteMember: vi.fn(async (_principal, _id, email, role) => ({ userId: "u2", email, displayName: "Member", role, status: "invited" as const })),
