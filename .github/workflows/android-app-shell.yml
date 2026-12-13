@@ -4,9 +4,29 @@ on:
     branches:
       - fix/a3-emulator-exact-sha-acceptance
       - feat/a3-complete-product-foundation
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'native/android/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'capacitor*.ts'
+      - 'vite*.ts'
+      - 'package.json'
+      - '.github/workflows/android-app-shell.yml'
   pull_request:
     branches:
       - feat/a3-integrated-full-app-account-transactions
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'native/android/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'capacitor*.ts'
+      - 'vite*.ts'
+      - 'package.json'
+      - '.github/workflows/android-app-shell.yml'
   workflow_dispatch:
     inputs:
       target_sha:
@@ -40,7 +60,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
@@ -152,7 +171,7 @@ jobs:
         run: |
           {
             echo "## MYFIN exact-SHA Android acceptance"
-            echo "- Source SHA: `$MYFIN_TARGET_SHA`"
+            echo "- Source SHA: $MYFIN_TARGET_SHA"
             if grep -q 'MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS' evidence/first-install.log 2>/dev/null; then echo "- First install: PASS"; else echo "- First install: NOT PROVEN"; fi
             if grep -q 'MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS' evidence/process-restart.log 2>/dev/null; then echo "- Process restart: PASS"; else echo "- Process restart: NOT PROVEN"; fi
             echo "- APK SHA-256:"
