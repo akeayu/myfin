@@ -1,6 +1,6 @@
 import type {
   AuthenticatedSession, EmailVerificationRequest, LoginRequest, OrganizationMember, OrganizationProfile,
-  OrganizationRole, PublicProfile, RecoveryCompleteRequest, RecoveryStartRequest, RegisterRequest,
+  OrganizationRole, PublicProfile, RecoveryCompleteRequest, RecoveryStartRequest, RegisterRequest, SubscriptionCancellation, SubscriptionCheckout, SubscriptionMode,
   RegistrationChallenge, SessionGrant, SubscriptionPlan, SubscriptionSummary
 } from "./backend-contracts.js";
 
@@ -24,7 +24,7 @@ export interface MyfinBackendServices {
   listMembers(principal: AuthenticatedPrincipal, organizationId: string): Promise<readonly OrganizationMember[]>;
   inviteMember(principal: AuthenticatedPrincipal, organizationId: string, email: string, role: OrganizationRole): Promise<OrganizationMember>;
   listPlans(): Promise<readonly SubscriptionPlan[]>;
-  getSubscription(principal: AuthenticatedPrincipal): Promise<SubscriptionSummary>;
+  getSubscription(principal: AuthenticatedPrincipal): Promise<SubscriptionSummary>;\n  createSubscriptionCheckout(principal: AuthenticatedPrincipal, mode: SubscriptionMode): Promise<SubscriptionCheckout>;\n  cancelSubscription(principal: AuthenticatedPrincipal): Promise<SubscriptionCancellation>;
 }
 const json = (status: number, body: unknown, requestId: string) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-request-id": requestId } });
@@ -76,7 +76,7 @@ export function createMyfinApiHandler(services: MyfinBackendServices) {
       if (request.method === "GET" && path === "/v1/profile") return ok(await services.getProfile(principal), requestId);
       if (request.method === "PATCH" && path === "/v1/profile") return ok(await services.updateProfile(principal, await body<Partial<Pick<PublicProfile, "displayName" | "phoneE164" | "locale">>>(request)), requestId);
       if (request.method === "GET" && path === "/v1/subscriptions/catalog") return ok(await services.listPlans(), requestId);
-      if (request.method === "GET" && path === "/v1/subscriptions/current") return ok(await services.getSubscription(principal), requestId);
+      if (request.method === "GET" && path === "/v1/subscriptions/current") return ok(await services.getSubscription(principal), requestId);\n      if (request.method === "POST" && path === "/v1/subscriptions/checkout") { const input = await body<{ mode: SubscriptionMode }>(request); return ok(await services.createSubscriptionCheckout(principal, input.mode), requestId, 201); }\n      if (request.method === "POST" && path === "/v1/subscriptions/cancel") return ok(await services.cancelSubscription(principal), requestId);
 
       const membersOrgId = pathId(path, "/v1/organizations/", "/members");
       if (membersOrgId && request.method === "GET") return ok(await services.listMembers(principal, membersOrgId), requestId);
