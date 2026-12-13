@@ -20,6 +20,7 @@ export interface MyfinBackendServices {
   authenticate(accessToken: string): Promise<AuthenticatedPrincipal>;
   getProfile(principal: AuthenticatedPrincipal): Promise<PublicProfile>;
   updateProfile(principal: AuthenticatedPrincipal, input: Partial<Pick<PublicProfile, "displayName" | "phoneE164" | "locale">>): Promise<PublicProfile>;
+  listOrganizations(principal: AuthenticatedPrincipal): Promise<readonly OrganizationProfile[]>;
   getOrganization(principal: AuthenticatedPrincipal, organizationId: string): Promise<OrganizationProfile>;
   listMembers(principal: AuthenticatedPrincipal, organizationId: string): Promise<readonly OrganizationMember[]>;
   inviteMember(principal: AuthenticatedPrincipal, organizationId: string, email: string, role: OrganizationRole): Promise<OrganizationMember>;
@@ -81,6 +82,8 @@ export function createMyfinApiHandler(services: MyfinBackendServices) {
       if (request.method === "GET" && path === "/v1/subscriptions/current") return ok(await services.getSubscription(principal), requestId);
       if (request.method === "POST" && path === "/v1/subscriptions/checkout") { const input = await body<{ mode: SubscriptionMode }>(request); return ok(await services.createSubscriptionCheckout(principal, input.mode), requestId, 201); }
       if (request.method === "POST" && path === "/v1/subscriptions/cancel") return ok(await services.cancelSubscription(principal), requestId);
+
+      if (request.method === "GET" && path === "/v1/organizations") return ok(await services.listOrganizations(principal), requestId);
 
       const membersOrgId = pathId(path, "/v1/organizations/", "/members");
       if (membersOrgId && request.method === "GET") return ok(await services.listMembers(principal, membersOrgId), requestId);
