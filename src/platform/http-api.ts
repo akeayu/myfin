@@ -14,7 +14,7 @@ export interface MyfinBackendServices {
   login(input: LoginRequest): Promise<AuthenticatedSession>;
   refresh(refreshToken: string): Promise<SessionGrant>;
   logout(principal: AuthenticatedPrincipal): Promise<void>;
-  startRecovery(input: RecoveryStartRequest): Promise<void>;
+  startRecovery(input: RecoveryStartRequest): Promise<{ readonly accepted: true; readonly challengeId: string }>;
   completeRecovery(input: RecoveryCompleteRequest): Promise<void>;
   authenticate(accessToken: string): Promise<AuthenticatedPrincipal>;
   getProfile(principal: AuthenticatedPrincipal): Promise<PublicProfile>;
