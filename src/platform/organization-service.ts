@@ -3,6 +3,7 @@ import type { AuthenticatedPrincipal } from "./http-api.js";
 export interface OrganizationAccessRepository {
   findMembership(userId: string, organizationId: string): Promise<{ readonly role: OrganizationRole; readonly status: "invited" | "active" | "suspended" } | null>;
   getOrganization(organizationId: string): Promise<OrganizationProfile | null>;
+  listOrganizationsForUser(userId: string): Promise<readonly OrganizationProfile[]>;
   listMembers(organizationId: string): Promise<readonly OrganizationMember[]>;
   inviteMember(input: { readonly organizationId: string; readonly email: string; readonly role: Exclude<OrganizationRole,"owner">; readonly invitedBy: string }): Promise<OrganizationMember>;
 }
@@ -17,6 +18,9 @@ export class OrganizationApplicationService {
     const member=await this.repository.findMembership(principal.userId,organizationId);
     if(!member||member.status!=="active")throw new Error("forbidden: active organization membership required");
     return member;
+  }
+  async listOrganizations(principal:AuthenticatedPrincipal):Promise<readonly OrganizationProfile[]>{
+    return this.repository.listOrganizationsForUser(principal.userId);
   }
   async getOrganization(principal:AuthenticatedPrincipal,organizationId:string):Promise<OrganizationProfile>{
     await this.membership(principal,organizationId);
