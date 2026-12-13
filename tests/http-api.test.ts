@@ -16,7 +16,9 @@ function services(): MyfinBackendServices {
     listMembers: vi.fn(async () => []),
     inviteMember: vi.fn(async (_principal, _id, email, role) => ({ userId: "u2", email, displayName: "Member", role, status: "invited" as const })),
     listPlans: vi.fn(async () => []),
-    getSubscription: vi.fn(async () => ({ mode: "free" as const, status: "active" as const, startedAt: "2026-12-13T00:00:00.000Z", renewsAt: null, cancelAtPeriodEnd: false, entitlements: [] }))
+    getSubscription: vi.fn(async () => ({ mode: "free" as const, status: "active" as const, startedAt: "2026-12-13T00:00:00.000Z", renewsAt: null, cancelAtPeriodEnd: false, entitlements: [] })),
+    createSubscriptionCheckout: vi.fn(async () => ({ checkoutUrl: "https://pay.example/session", expiresAt: "2026-12-13T08:00:00.000Z" })),
+    cancelSubscription: vi.fn(async () => ({ cancelAtPeriodEnd: true, effectiveAt: "2027-01-01T00:00:00.000Z" }))
   };
 }
 const req = (path: string, method = "GET", body?: unknown, auth = true) => new Request("https://api.myfin.invalid" + path, { method, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...(auth ? { authorization: "Bearer " + "a".repeat(32) } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
