@@ -11,6 +11,7 @@ on:
       - 'native/android/**'
       - 'scripts/**'
       - 'migrations/**'
+      - 'tests/**'
       - 'capacitor*.ts'
       - 'vite*.ts'
       - 'package.json'
