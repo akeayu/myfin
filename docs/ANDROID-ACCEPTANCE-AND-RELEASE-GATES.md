@@ -1,33 +1,40 @@
-# MYFIN Android acceptance and release gates
+# Android acceptance and release gates
 
-Status: CI acceptance PASS on source SHA `5fb0b0caf0e964b444f062ffa58a37b3da83a541`; physical-device acceptance and production release are still open. See [the recorded run evidence](ANDROID-ACCEPTANCE-RESULT-49111792904.md).
+## Exact-SHA workflow
 
-## Canonical CI path
+Workflow: `.github/workflows/android-app-shell.yml`
 
-The canonical workflow is `.github/workflows/android-app-shell.yml`. It checks out the exact candidate SHA (PR head, push SHA or explicit dispatch input), asserts the checkout, builds one APK with the CI-only acceptance entrypoint, and installs that same APK on a KVM-backed Android emulator.
+The workflow checks out the requested source SHA (not a PR merge ref), asserts `git rev-parse HEAD`, typechecks and runs the unit suite, builds the CI acceptance APK, verifies the package contract, checks KVM, runs first-install and process-restart acceptance against the exact staged APK, then builds separate normal-auth and empty-data preview APKs.
 
-The APK is copied to the evidence directory before installation and the acceptance script compares the staged copy byte-for-byte with the APK installed by ADB. CI must observe both:
-- `MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS`
-- `MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS`
+## Package separation
 
-The process-restart phase force-stops the app without clearing its app data or uninstalling it. The artifact contains the exact APK, source SHA, APK SHA-256, both logcat captures, Android build properties and emulator diagnostics. Artifacts are uploaded even when the emulator path fails.
+- `com.myfin.app` — normal authentication, database `myfin_finance_v2`, no acceptance bypass.
+- `com.myfin.app.preview` — preview-only auth bypass, database `myfin_finance_preview`, no synthetic transactions. This is the recommended package for physical UI review.
+- `com.myfin.app.acceptance` — CI-only bypass and synthetic fixtures, database `myfin_finance_acceptance`. Never use for real records.
 
-A KVM preflight failure or emulator boot failure is infrastructure failure, not an application acceptance pass. The workflow deliberately refuses a TCG fallback because the prior software-emulation path did not boot reliably.
+The legacy `myfin_finance` database is left untouched and is not loaded by the current normal app. It must not be deleted or migrated until any prior local data is reviewed.
 
-## CI build limitation
+## Emulator acceptance evidence
 
-The emulator APK uses `VITE_MYFIN_ACCEPTANCE=1`, which enters a synthetic local workspace and bypasses the normal authentication gate. It tests encrypted local finance persistence and process restart, not real API authentication. It is not a production distribution APK.
+The CI acceptance test must prove:
+1. KVM is available; no TCG fallback.
+2. The exact APK is installed, and its SHA-256 matches the staged artifact.
+3. First-install marker is observed.
+4. Process-restart marker is observed after force-stop/reopen.
+5. Encrypted database reopening is confirmed.
+6. Failure marker is absent; crash logcat and ADB device diagnostics are uploaded.
+7. Normal-auth and empty-data preview APKs are separately built and packaged.
 
-## Physical-device validation — required after CI
+The acceptance APK's three synthetic transactions are expected test fixtures, not production seed data. The preview APK has no transactions and only creates the default zero-balance chart of accounts.
 
-Emulator success is not physical-device acceptance. A person with the handset must install the exact artifact APK and complete the checklist in [MYFIN physical-device verification](security/MYFIN-PHYSICAL-DEVICE-VERIFICATION.md). Device hardware and Keystore security level cannot be inferred from emulator results.
+## Production release gates
 
-## Release decision
+- Configure and verify `VITE_MYFIN_API_BASE_URL` with the real HTTPS MYFIN API endpoint. It is empty in the current CI environment; auth flows cannot be live-tested until set.
+- Verify email delivery for registration, verification and account recovery.
+- Configure real subscription prices and billing provider before enabling checkout.
+- Complete independent SQLCipher/Android Keystore review, including key-loss, rotation and recovery behavior.
+- Complete physical-device validation on a supported handset.
+- Produce and verify a production-signed release artifact.
+- Obtain explicit release/merge approval.
 
-- **CI acceptance PASS:** both markers observed from the same APK and exact source SHA; evidence artifact uploaded.
-- **Physical-device PASS:** handset UI/local-finance checklist complete and process restart verified.
-- **Storage security PASS:** SQLCipher/Keystore, key rotation, backup/restore, sidecar and plaintext-sentinel evidence complete.
-- **Independent security review:** completed with findings dispositioned.
-- **Production release:** production API, mail and billing integrations configured; production signing verified; release approval separately granted.
-
-Any missing gate remains OPEN. Do not describe a debug APK as a production release.
+**Current status: emulator acceptance is a CI gate, not production release approval. No merge or deployment has been performed.**
