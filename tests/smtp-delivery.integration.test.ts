@@ -108,12 +108,14 @@ describe("MYFIN SMTP identity delivery integration", () => {
     await delivery.sendRecovery("owner@myfin.test", "654321", "2026-12-13T18:10:00.000Z");
 
     expect(messages).toHaveLength(2);
-    expect(messages[0]!.raw).toContain("To: owner@myfin.test");
-    expect(messages[0]!.raw).toContain("Subject: Verify your MYFIN account");
-    expect(messages[0]!.raw).toContain("123456");
-    expect(messages[0]!.raw).toContain("2026-12-13T18:00:00.000Z");
-    expect(messages[1]!.raw).toContain("Subject: MYFIN account recovery");
-    expect(messages[1]!.raw).toContain("654321");
-    expect(messages[1]!.raw).toContain("2026-12-13T18:10:00.000Z");
+    const verification = messages[0]!.raw.replace(/=\r\n/g, "");
+    const recovery = messages[1]!.raw.replace(/=\r\n/g, "");
+    expect(verification).toContain("To: owner@myfin.test");
+    expect(verification).toContain("Subject: Verify your MYFIN account");
+    expect(verification).toContain("123456");
+    expect(verification).toContain("2026-12-13T18:00:00.000Z");
+    expect(recovery).toContain("Subject: MYFIN account recovery");
+    expect(recovery).toContain("654321");
+    expect(recovery).toContain("2026-12-13T18:10:00.000Z");
   }, 15000);
 });
