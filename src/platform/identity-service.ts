@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type {
   AuthenticatedSession, EmailVerificationRequest, LoginRequest, PublicProfile,
   RecoveryCompleteRequest, RecoveryStartRequest, RegisterRequest, RegistrationChallenge,
@@ -63,7 +63,7 @@ export interface OrganizationProvisioner {
 }
 const nowIso = () => new Date().toISOString();
 const randomCode = () => randomBytes(4).readUInt32BE(0).toString().padStart(10, "0").slice(-6);
-const digest = (challengeId: string, code: string) => createHash("sha256").update(challengeId + ":" + code).digest("hex");
+const digest = (challengeId: string, code: string, pepper: string) => createHmac("sha256", pepper).update(challengeId + ":" + code).digest("hex");
 const maskedEmail = (email: string) => {
   const [local, domain] = email.split("@");
   return (local!.slice(0, 1) + "***@" + domain);
@@ -119,7 +119,7 @@ export class IdentityApplicationService {
     const challengeId = randomBytes(24).toString("base64url");
     const code = randomCode();
     const expiresAt = new Date(Date.now() + this.challengeTtlMs).toISOString();
-    await this.challenges.create({ challengeId, userId: user.userId, purpose: "email_verification", codeHash: digest(challengeId, code), expiresAt });
+    await this.challenges.create({ challengeId, userId: user.userId, purpose: "email_verification", codeHash: digest(challengeId, code, this.challengePepper), expiresAt });
     await this.delivery.sendVerification(email, code, expiresAt);
     return { challengeId, maskedDestination: maskedEmail(email), expiresAt };
   }
@@ -132,7 +132,7 @@ export class IdentityApplicationService {
         Date.parse(challenge.expiresAt) <= Date.now() || challenge.attempts >= 5) {
       throw new Error("Verification challenge is invalid or expired.");
     }
-    if (!sameHash(challenge.codeHash, digest(challenge.challengeId, input.oneTimeCode.trim()))) {
+    if (!sameHash(challenge.codeHash, digest(challenge.challengeId, input.oneTimeCode.trim(), this.challengePepper))) {
       await this.challenges.recordFailedAttempt(challenge.challengeId);
       throw new Error("Verification challenge is invalid or expired.");
     }
