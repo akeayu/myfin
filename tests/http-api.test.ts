@@ -44,7 +44,7 @@ describe("MYFIN HTTP API boundary", () => {
     const backend = services(), handler = createMyfinApiHandler(backend);
     const response = await handler(req("/v1/auth/login", "POST", { email: "person@example.com", password: "bad", deviceId: "device-1" }, false));
     const payload = await response.json();
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(401);
     expect(JSON.stringify(payload)).not.toContain("invalid credentials");
   });
   it("returns a non-enumerating recovery-start acknowledgement", async () => {
