@@ -5,20 +5,47 @@ import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction } from "../src/finance/finance-service.js";
+import { BudgetService } from "../src/finance/budget-service.js";
 import migration001 from "../migrations/001_finance_and_outbox.sql?raw";
 import migration002 from "../migrations/002_outbox_leases.sql?raw";
 import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
 import migration004 from "../migrations/004_account_lifecycle.sql?raw";
+import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
 
 type EntryType = "income" | "expense" | "transfer";
 const $ = <T extends HTMLElement>(id:string) => document.getElementById(id) as T;
-const state:{page:string;entity:FinanceEntity;filter:string;accounts:readonly FinanceAccount[];entries:readonly FinanceTransaction[];service:FinanceService|null;ready:boolean}={
-  page:"dashboard",entity:"personal",filter:"all",accounts:[],entries:[],service:null,ready:false
+const state:{page:string;entity:FinanceEntity;filter:string;accounts:readonly FinanceAccount[];entries:readonly FinanceTransaction[];service:FinanceService|null;budgetService:BudgetService|null;ready:boolean}={
+  page:"dashboard",entity:"personal",filter:"all",accounts:[],entries:[],service:null,budgetService:null,ready:false
 };
 let pendingTransactionKey:string|null=null;
 const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይቶች",accounts:"ሂሳቦች",budgets:"በጀት",reports:"ሪፖርቶች",settings:"ቅንብሮች",profile:"Profile",subscriptions:"Subscriptions",about:"About"};
 function toast(message:string){const node=$<HTMLDivElement>("toast");node.textContent=message;node.classList.add("show");window.setTimeout(()=>node.classList.remove("show"),2600);}
-function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
+function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));
+const todayIso = new Date().toISOString().slice(0,10);
+const monthStart = todayIso.slice(0,8)+"01";
+$("budgetStart").value = monthStart; $("budgetEnd").value = todayIso;
+$("goalDate").min = todayIso;
+$("budgetForm").addEventListener("submit",async event=>{
+  event.preventDefault(); if(!state.budgetService||!state.ready)return;
+  try {
+    await state.budgetService.createBudget({entityId:state.entity,name:$<HTMLInputElement>("budgetName").value,category:$<HTMLInputElement>("budgetCategory").value,amount:$<HTMLInputElement>("budgetAmount").value,currency:"ETB",periodStart:$<HTMLInputElement>("budgetStart").value,periodEnd:$<HTMLInputElement>("budgetEnd").value});
+    $("budgetForm").reset(); $("budgetStart").value=monthStart; $("budgetEnd").value=todayIso; await refreshBudgets(); toast("Budget saved.");
+  } catch(error) { toast(error instanceof Error?error.message:"Budget could not be saved."); }
+});
+$("savingsGoalForm").addEventListener("submit",async event=>{
+  event.preventDefault(); if(!state.budgetService||!state.ready)return;
+  try {
+    await state.budgetService.createSavingsGoal({entityId:state.entity,name:$<HTMLInputElement>("goalName").value,targetAmount:$<HTMLInputElement>("goalTarget").value,currency:"ETB",targetDate:$<HTMLInputElement>("goalDate").value||undefined});
+    $("savingsGoalForm").reset(); await refreshBudgets(); toast("Savings goal created.");
+  } catch(error) { toast(error instanceof Error?error.message:"Savings goal could not be created."); }
+});
+$("savingsGoalList").addEventListener("submit",async event=>{
+  const form=event.target; if(!(form instanceof HTMLFormElement)||!form.dataset.contribute||!state.budgetService)return;
+  event.preventDefault();
+  try { await state.budgetService.addSavingsContribution(state.entity,form.dataset.contribute,$<HTMLInputElement>(form.querySelector("input")!.id||"").value); await refreshBudgets(); toast("Savings contribution recorded."); }
+  catch(error) { toast(error instanceof Error?error.message:"Contribution could not be recorded."); }
+});
+\ndocument.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
 function money(minor:string|number){const value=BigInt(minor);const negative=value<0n;const absolute=negative?-value:value;const whole=absolute/100n;const fraction=(absolute%100n).toString().padStart(2,"0");return (negative?"−":"")+new Intl.NumberFormat("am-ET").format(whole)+"."+fraction+" ብር";}
 function escapeHtml(value:string){return value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));}
 function signed(entry:FinanceTransaction){return (entry.type==="income"?"+":entry.type==="expense"?"−":"⇄")+money(entry.amountMinor);}
@@ -47,16 +74,45 @@ function render(){
   $("entryTargetAccount").disabled=assetAccounts.length<2;
   $("dataStatus").textContent="SQLCipher የተመሰጠረ ማከማቻ · ንቁ";
   $("dataStatus").classList.add("green");
-  $("today").textContent=new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date())+" · "+(state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
+  $("today").textContent=new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date())+" · "+(state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");\n  renderReports(income,expense);
 }
-function openEntry(type:EntryType){if(!state.ready){toast("የተመሰጠረ ማከማቻ እስኪከፈት ይጠብቁ።");return;} $("entryType").value=type;$("transferAccountField").hidden=type!=="transfer";$("entryModal").classList.add("open");$("entryAmount").focus();}
+
+function renderReports(income: bigint, expense: bigint) {
+  $("reportIncome").textContent = money(income.toString());
+  $("reportExpense").textContent = money(expense.toString());
+  $("reportNet").textContent = money((income-expense).toString());
+  $("reportCount").textContent = String(state.entries.length);
+  const max = income > expense ? income : expense;
+  const incomeWidth = max === 0n ? 0 : Number(income * 100n / max);
+  const expenseWidth = max === 0n ? 0 : Number(expense * 100n / max);
+  $("incomeBar").style.width = incomeWidth + "%";
+  $("expenseBar").style.width = expenseWidth + "%";
+  const groups = new Map<string,bigint>();
+  for (const entry of state.entries) groups.set(entry.category,(groups.get(entry.category)??0n)+BigInt(entry.amountMinor)*(entry.type==="expense"?-1n:1n));
+  $("categoryReport").innerHTML = [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,value])=>"<div class='settingsrow'><span>"+escapeHtml(name)+"</span><b>"+money(value.toString())+"</b></div>").join("") || "<p class='muted'>No posted transactions are available for this workspace.</p>";
+}
+async function refreshBudgets() {
+  if (!state.budgetService || !state.ready) return;
+  const budgets = await state.budgetService.listBudgets(state.entity);
+  $("budgetList").innerHTML = budgets.map(item => {
+    const spent = state.entries.filter(entry=>entry.type==="expense"&&entry.category.toLowerCase()===item.category.toLowerCase()&&entry.effectiveDate>=item.periodStart&&entry.effectiveDate<=item.periodEnd).reduce((sum,entry)=>sum+BigInt(entry.amountMinor),0n);
+    const pct = BigInt(item.amountMinor)===0n?0:Number(spent*100n/BigInt(item.amountMinor));
+    return "<article class='plan-card'><h3>"+escapeHtml(item.name)+"</h3><p>"+escapeHtml(item.category)+" · "+escapeHtml(item.periodStart)+" – "+escapeHtml(item.periodEnd)+"</p><b>"+money(spent.toString())+" / "+money(item.amountMinor)+"</b><div class='progress-track'><div class='progress-fill "+(pct>100?"expense-fill":"")+"' style='width:"+Math.min(100,pct)+"%'></div></div><small>"+pct+"% used</small></article>";
+  }).join("") || "<p class='muted'>No budgets have been created in this workspace.</p>";
+  const goals = await state.budgetService.listSavingsGoals(state.entity);
+  $("savingsGoalList").innerHTML = goals.map(goal => {
+    const pct = Number(BigInt(goal.savedMinor)*100n/BigInt(goal.targetMinor));
+    return "<article class='plan-card'><h3>"+escapeHtml(goal.name)+"</h3><p>"+money(goal.savedMinor)+" saved of "+money(goal.targetMinor)+"</p><div class='progress-track'><div class='progress-fill' style='width:"+Math.min(100,pct)+"%'></div></div><small>"+pct+"% · "+escapeHtml(goal.status)+" · "+escapeHtml(goal.targetDate??"No target date")+"</small>"+(goal.status==="active"?"<form data-contribute='"+escapeHtml(goal.id)+"'><div class='field'><label>Contribution (ETB)</label><input name='amount' type='number' min='0.01' step='0.01' required></div><button class='secondary' type='submit'>Add contribution</button></form>":"")+"</article>";
+  }).join("") || "<p class='muted'>No savings goals have been created in this workspace.</p>";
+}
+\nfunction openEntry(type:EntryType){if(!state.ready){toast("የተመሰጠረ ማከማቻ እስኪከፈት ይጠብቁ።");return;} $("entryType").value=type;$("transferAccountField").hidden=type!=="transfer";$("entryModal").classList.add("open");$("entryAmount").focus();}
 function close(id:string){$(id).classList.remove("open");}
 async function boot(){
   try{
     if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     const db=await CapacitorSqliteDatabase.open({database:"myfin_finance",encrypted:true,encryptionSecretProvider:new AndroidKeystoreSecretProvider(),version:1});
-    await applyAsyncMigrations(db,[{id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},{id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004}]);
-    state.service=new FinanceService(db);
+    await applyAsyncMigrations(db,[{id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},{id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004},{id:"005_budgets_goals_settings.sql",sql:migration005}]);
+    state.service=new FinanceService(db);\n    state.budgetService=new BudgetService(db);
     await state.service.initialize();
     const recovery=await state.service.recoverPendingTransactions();
     state.ready=true;
