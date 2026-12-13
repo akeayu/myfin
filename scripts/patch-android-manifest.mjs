@@ -12,6 +12,14 @@ await copyFile(pluginSource, pluginTarget);
 await copyFile(smokePluginSource, smokePluginTarget);
 await copyFile(sessionPluginSource, sessionPluginTarget);
 
+// Keep Android/Gradle dependency resolution resilient to a transient Maven Central
+// endpoint issue while retaining Google Maven for Android-specific artifacts.
+for (const gradleFile of ["android/build.gradle","android/settings.gradle"]) {
+  let gradle = await readFile(gradleFile, "utf8");
+  gradle = gradle.replace(/repositories\\s*\\{/g, match => match + "\\n        maven { url 'https://repo1.maven.org/maven2' }\\n        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }");
+  await writeFile(gradleFile, gradle);
+}
+
 const activityPath = "android/app/src/main/java/com/myfin/app/MainActivity.java";
 let activity = await readFile(activityPath, "utf8");
 const requiredRegistrations = [
