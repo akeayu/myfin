@@ -58,6 +58,7 @@ export interface MyfinApiClient {
   completeRecovery(input: RecoveryCompleteRequest): Promise<ApiResponse<{ readonly completed: true }>>;
   getProfile(): Promise<ApiResponse<PublicProfile>>;
   updateProfile(input: Partial<Pick<PublicProfile, "displayName" | "phoneE164" | "locale">>): Promise<ApiResponse<PublicProfile>>;
+  listOrganizations(): Promise<ApiResponse<readonly OrganizationProfile[]>>;
   getOrganization(organizationId: string): Promise<ApiResponse<OrganizationProfile>>;
   listOrganizationMembers(organizationId: string): Promise<ApiResponse<readonly OrganizationMember[]>>;
   inviteOrganizationMember(organizationId: string, email: string, role: OrganizationRole): Promise<ApiResponse<OrganizationMember>>;
