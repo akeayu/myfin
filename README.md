@@ -24,7 +24,7 @@ The workflow artifact `myfin-android-exact-sha-acceptance` contains:
 - First-install and process-restart logcat captures.
 - Android build properties, emulator diagnostics and crash logs.
 
-The acceptance script is `scripts/verify-android-full-app-acceptance.sh`. It uses synthetic CI-only records and must not be used with real financial data.
+The emulator APK is built with `VITE_MYFIN_ACCEPTANCE=1`, which opens a synthetic local workspace and bypasses the normal authentication gate for CI lifecycle testing. It is a test-enabled debug candidate, not a production distribution APK. The acceptance script is `scripts/verify-android-full-app-acceptance.sh`. Never use real credentials or financial data in this build.
 
 ## Product modules
 
