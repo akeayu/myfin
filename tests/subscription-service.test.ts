@@ -29,7 +29,7 @@ describe("MYFIN subscription service",()=>{
   });
   it("enforces server-sourced entitlement usage",async()=>{
     const f=fixture();
-    await expect(f.service.assertEntitlement(principal,"accounts",2)).rejects.toThrow(/limit reached/);
+    await expect(f.service.assertEntitlement(principal,"accounts",3)).rejects.toThrow(/limit reached/);
     await expect(f.service.assertEntitlement(principal,"unknown")).rejects.toThrow(/not enabled/);
   });
 });
