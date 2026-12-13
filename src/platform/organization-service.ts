@@ -4,6 +4,7 @@ export interface OrganizationAccessRepository {
   findMembership(userId: string, organizationId: string): Promise<{ readonly role: OrganizationRole; readonly status: "invited" | "active" | "suspended" } | null>;
   getOrganization(organizationId: string): Promise<OrganizationProfile | null>;
   listOrganizationsForUser(userId: string): Promise<readonly OrganizationProfile[]>;
+  updateOrganization(organizationId: string, input: Partial<Pick<OrganizationProfile,"legalName"|"displayName"|"registrationNumber">>): Promise<OrganizationProfile | null>;
   listMembers(organizationId: string): Promise<readonly OrganizationMember[]>;
   inviteMember(input: { readonly organizationId: string; readonly email: string; readonly role: Exclude<OrganizationRole,"owner">; readonly invitedBy: string }): Promise<OrganizationMember>;
 }
@@ -27,6 +28,16 @@ export class OrganizationApplicationService {
     const organization=await this.repository.getOrganization(organizationId);
     if(!organization)throw new Error("not found");
     return organization;
+  }
+  async updateOrganization(principal:AuthenticatedPrincipal,organizationId:string,input:Partial<Pick<OrganizationProfile,"legalName"|"displayName"|"registrationNumber">>):Promise<OrganizationProfile>{
+    const member=await this.membership(principal,organizationId);
+    if(member.role!=="owner"&&member.role!=="admin")throw new Error("forbidden: organization administrator role required");
+    if(input.legalName!==undefined&&(input.legalName.trim().length<2||input.legalName.trim().length>180))throw new Error("validation: organization legal name is invalid");
+    if(input.displayName!==undefined&&(input.displayName.trim().length<2||input.displayName.trim().length>120))throw new Error("validation: organization display name is invalid");
+    if(input.registrationNumber!==undefined&&input.registrationNumber!==null&&input.registrationNumber.trim().length>100)throw new Error("validation: registration number is invalid");
+    const updated=await this.repository.updateOrganization(organizationId,{...input,legalName:input.legalName?.trim(),displayName:input.displayName?.trim(),registrationNumber:input.registrationNumber?.trim()??input.registrationNumber});
+    if(!updated)throw new Error("not found");
+    return updated;
   }
   async listMembers(principal:AuthenticatedPrincipal,organizationId:string):Promise<readonly OrganizationMember[]>{
     await this.membership(principal,organizationId);
