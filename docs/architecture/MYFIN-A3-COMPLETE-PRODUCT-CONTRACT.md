@@ -37,7 +37,7 @@ Required route families:
 
 ## Android acceptance and release gates
 - Canonical CI pipeline: `.github/workflows/android-app-shell.yml`. It builds one candidate APK, asserts the exact source SHA, tests that same APK on a KVM-backed emulator, and uploads APK plus first-install/restart logs and SHA evidence.
-- CI acceptance requires both `MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS` and `MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS` from the same APK and exact source SHA. A runner boot failure is infrastructure failure, not application acceptance.
+- CI acceptance builds with `VITE_MYFIN_ACCEPTANCE=1`, which bypasses the normal authentication gate and opens a synthetic local workspace. It requires both `MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS` and `MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS` from the same APK and exact source SHA. A runner boot failure is infrastructure failure, not application acceptance. The CI-enabled APK is not a production distribution build.
 - Physical-device validation is mandatory after CI and must be recorded using `docs/security/MYFIN-PHYSICAL-DEVICE-VERIFICATION.md`.
 - SQLCipher/Keystore deep checks and independent security review are separate release gates; emulator success cannot prove hardware-backed key protection.
 - Production API, verified email/payment providers, billing lifecycle, cross-device finance sync and production signing must be completed before production release.
