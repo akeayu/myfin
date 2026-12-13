@@ -281,6 +281,7 @@ function renderSubscriptionCatalog() {
   const featureRows=[...new Set(columns.flatMap(mode=>effectiveFeatures(mode)))].sort((a,b)=>a.localeCompare(b));
   const availability=new Map(columns.map(mode=>[mode,new Set(effectiveFeatures(mode))]));
   $("subscriptionComparison").innerHTML="<div class='comparison-wrap'><table class='comparison'><thead><tr><th>Feature</th>"+columns.map(key=>"<th>"+escapeHtml(plans.find(p=>p.mode===key)!.name)+"</th>").join("")+"</tr></thead><tbody>"+featureRows.map(name=>"<tr><th>"+escapeHtml(name)+"</th>"+columns.map(key=>"<td>"+(availability.get(key)!.has(name)?"✓":"—")+"</td>").join("")+"</tr>").join("")+"</tbody></table></div><p class='muted'>Subscription prices, checkout and payment status are not fabricated. They will become available only after verified billing configuration.</p>";
+  applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 async function loadSubscriptions() {
   renderSubscriptionCatalog();
