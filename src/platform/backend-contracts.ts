@@ -44,7 +44,7 @@ export interface RegisterRequest {
   };
   readonly idempotencyKey: string;
 }
-export interface RegistrationChallenge {\n  readonly challengeId: string;\n  readonly maskedDestination: string;\n  readonly expiresAt: string;\n}\nexport interface EmailVerificationRequest { readonly challengeId: string; readonly oneTimeCode: string; }\nexport interface LoginRequest {
+export interface RegistrationChallenge {\n  readonly challengeId: string;\n  readonly maskedDestination: string;\n  readonly expiresAt: string;\n}\nexport interface EmailVerificationRequest { readonly challengeId: string; readonly oneTimeCode: string; readonly deviceId: string; }\nexport interface LoginRequest {
   readonly email: string;
   readonly password: string;
   readonly deviceId: string;
