@@ -36,7 +36,7 @@ Required route families:
 - IROKA: scoped, consented, data-minimized read/proposal access; every financial action requires explicit owner approval in MYFIN.
 
 ## Android acceptance and release gates
-- Canonical CI pipeline: `.github/workflows/android-app-shell.yml`. It builds one candidate APK, asserts the exact source SHA, tests that same APK on a KVM-backed emulator, and uploads APK plus first-install/restart logs and SHA evidence.
+- Canonical CI pipeline: `.github/workflows/android-app-shell.yml`. It builds one candidate APK, asserts the exact source SHA, tests that same APK on a KVM-backed emulator, and uploads APK plus first-install/restart logs and SHA evidence. Latest PASS: source SHA `5fb0b0caf0e964b444f062ffa58a37b3da83a541`, run [49111792904](../ANDROID-ACCEPTANCE-RESULT-49111792904.md).
 - CI acceptance builds with `VITE_MYFIN_ACCEPTANCE=1`, which bypasses the normal authentication gate and opens a synthetic local workspace. It requires both `MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS` and `MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS` from the same APK and exact source SHA. A runner boot failure is infrastructure failure, not application acceptance. The CI-enabled APK is not a production distribution build.
 - Physical-device validation is mandatory after CI and must be recorded using `docs/security/MYFIN-PHYSICAL-DEVICE-VERIFICATION.md`.
 - SQLCipher/Keystore deep checks and independent security review are separate release gates; emulator success cannot prove hardware-backed key protection.
