@@ -1,9 +1,11 @@
-name: MYFIN Android finance app shell
+name: MYFIN Android full application package candidate
 on:
   push:
     branches:
       - feat/a3-android-finance-app-shell
+      - feat/a3-integrated-full-app-account-transactions
       - feat/a3-encrypted-finance-accounts-transactions
+      - feat/a3-complete-product-foundation
   pull_request:
     branches:
       - fix/a3-user-accessible-encrypted-backup-export
@@ -11,7 +13,7 @@ on:
 permissions:
   contents: read
 jobs:
-  android-app-shell:
+  android-full-app-package:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -25,7 +27,7 @@ jobs:
           java-version: "21"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Verify existing core contracts
+      - name: Verify complete app contracts and build
         run: npm run check
       - name: Build actual MYFIN finance app web bundle
         run: npm run build:android-app
@@ -41,18 +43,23 @@ jobs:
         run: |
           chmod +x android/gradlew
           ./android/gradlew -p android app:assembleDebug
-      - name: Verify APK package and app-shell assets
+      - name: Verify complete MYFIN application package
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -l "$APK" | grep -q 'assets/public/index.html'
           unzip -p "$APK" assets/public/index.html | grep -q 'MYFIN'
-          unzip -p "$APK" assets/public/index.html | grep -q 'የገንዘብ አስተዳደር'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Create your MYFIN account'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Recover your account'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Financial reports'
+          unzip -p "$APK" assets/public/index.html | grep -q 'Create budget'
+          if unzip -p "$APK" assets/public/index.html | grep -Eiq 'test mode|demo page|coming soon|sample balance'; then echo 'ERROR: demo or placeholder copy found in APK'; exit 1; fi
           sha256sum "$APK"
       - name: Upload MYFIN app-shell APK
         uses: actions/upload-artifact@v4
         with:
-          name: myfin-android-app-shell-apk
+          name: myfin-android-full-app-candidate-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
