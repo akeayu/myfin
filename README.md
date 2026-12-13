@@ -2,7 +2,7 @@
 
 MYFIN is a standalone personal-finance application and backend. It is separate from ARNA/MASES, AEGIS ONE, AKI FILES, MaaleNex and South Omo.
 
-**Current status:** development candidate. Exact-SHA Android emulator acceptance passed on `74286b40e7e539020ed9c1f33839ae6b36ec583f` (run [49111412326](https://github.com/akeayu/myfin/actions/runs/49111412326)); physical handset validation and production gates remain open. This repository state is not a production release.
+**Current status:** development candidate. Exact-SHA Android emulator acceptance passed on `5fb0b0caf0e964b444f062ffa58a37b3da83a541` (run [49111792904](https://github.com/akeayu/myfin/actions/runs/49111792904)); physical handset validation and production gates remain open. This repository state is not a production release.
 
 ## Local verification
 
@@ -18,7 +18,7 @@ npm run build:android-app
 
 The GitHub Actions workflow `.github/workflows/android-app-shell.yml` is the canonical candidate pipeline. It checks out and asserts one exact source SHA, builds one APK, verifies the complete app bundle, installs that same APK on a KVM-backed Android emulator, and tests a clean first install plus process restart.
 
-Latest successful evidence: [MYFIN Android acceptance result](docs/ANDROID-ACCEPTANCE-RESULT-49111412326.md). The workflow artifact `myfin-android-exact-sha-acceptance` contains:
+Latest successful evidence: [MYFIN Android acceptance result](docs/ANDROID-ACCEPTANCE-RESULT-49111792904.md). The workflow artifact `myfin-android-exact-sha-acceptance` contains:
 - The exact APK tested by the emulator.
 - APK and source SHA-256 / commit evidence.
 - First-install and process-restart logcat captures.
