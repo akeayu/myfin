@@ -2,8 +2,8 @@
 set -euo pipefail
 APK="android/app/build/outputs/apk/debug/app-debug.apk"
 EVIDENCE="evidence"
-PACKAGE="com.myfin.app"
-ACTIVITY="$PACKAGE/.MainActivity"
+PACKAGE="${MYFIN_ANDROID_PACKAGE_ID:-com.myfin.app}"
+ACTIVITY="${MYFIN_ANDROID_ACTIVITY:-$PACKAGE/.MainActivity}"
 mkdir -p "$EVIDENCE"
 test -s "$APK"
 test -s "$EVIDENCE/myfin-candidate.apk"
