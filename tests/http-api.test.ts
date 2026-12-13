@@ -14,7 +14,7 @@ function services(): MyfinBackendServices {
     updateProfile: vi.fn(async (_principal, input) => ({ userId: "u1", email: "person@example.com", displayName: input.displayName ?? "Person", phoneE164: input.phoneE164 ?? null, locale: input.locale ?? "en-ET", accountKind: "personal" as const, createdAt: "2026-12-13T00:00:00.000Z" })),
     getOrganization: vi.fn(async (_principal, id) => ({ organizationId: id, legalName: "Example PLC", displayName: "Example", registrationNumber: null, countryCode: "ET", baseCurrency: "ETB", createdAt: "2026-12-13T00:00:00.000Z" })),
     listMembers: vi.fn(async () => []),
-    inviteMember: vi.fn(async (_principal, _id, email, role) => ({ userId: "u2", email, displayName: "Member", role, status: "invited" })),
+    inviteMember: vi.fn(async (_principal, _id, email, role) => ({ userId: "u2", email, displayName: "Member", role, status: "invited" as const })),
     listPlans: vi.fn(async () => []),
     getSubscription: vi.fn(async () => ({ mode: "free" as const, status: "active" as const, startedAt: "2026-12-13T00:00:00.000Z", renewsAt: null, cancelAtPeriodEnd: false, entitlements: [] }))
   };
