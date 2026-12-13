@@ -9,7 +9,7 @@ export interface FinanceAccount {
   readonly id: string; readonly entityId: string; readonly code: string; readonly name: string;
   readonly accountType: FinanceAccountType; readonly currency: string; readonly isActive: boolean;
 }
-export interface FinanceTransaction {
+export interface FinanceAccountBalance { readonly accountId: string; readonly name: string; readonly accountType: FinanceAccountType; readonly currency: string; readonly balanceMinor: string; readonly isActive: boolean; }\nexport interface FinancialSummary { readonly currency: string; readonly assetsMinor: string; readonly liabilitiesMinor: string; readonly netWorthMinor: string; }\nexport interface FinanceTransaction {
   readonly id: string; readonly entityId: string; readonly type: "income" | "expense" | "transfer";
   readonly amountMinor: string; readonly currency: string; readonly effectiveDate: string;
   readonly recordedAt: string; readonly accountId: string; readonly category: string; readonly note: string;
@@ -98,6 +98,30 @@ export class FinanceService {
       "SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive FROM accounts WHERE entity_id=? AND is_active=1 ORDER BY code",
       [entityId]
     );
+  }
+
+  async listAccountBalances(entityId: FinanceEntity): Promise<readonly FinanceAccountBalance[]> {
+    const rows = await this.db.query<{id:string;name:string;accountType:FinanceAccountType;currency:string;isActive:number;debitNetMinor:string}>(
+      "SELECT a.id,a.name,a.account_type AS accountType,a.currency,a.is_active AS isActive,CAST(COALESCE(SUM(CAST(j.debit_minor AS INTEGER)-CAST(j.credit_minor AS INTEGER)),0) AS TEXT) AS debitNetMinor FROM accounts a LEFT JOIN journal_lines j ON j.account_id=a.id AND j.entity_id=a.entity_id WHERE a.entity_id=? GROUP BY a.id,a.name,a.account_type,a.currency,a.is_active ORDER BY a.code",
+      [entityId]
+    );
+    return rows.map(row=>({accountId:row.id,name:row.name,accountType:row.accountType,currency:row.currency,balanceMinor:(["asset","expense"].includes(row.accountType)?BigInt(row.debitNetMinor):-BigInt(row.debitNetMinor)).toString(),isActive:Boolean(row.isActive)}));
+  }
+
+  async getFinancialSummary(entityId: FinanceEntity): Promise<readonly FinancialSummary[]> {
+    const rows = await this.db.query<{currency:string;accountType:FinanceAccountType;debitNetMinor:string}>(
+      "SELECT a.currency,a.account_type AS accountType,CAST(COALESCE(SUM(CAST(j.debit_minor AS INTEGER)-CAST(j.credit_minor AS INTEGER)),0) AS TEXT) AS debitNetMinor FROM accounts a LEFT JOIN journal_lines j ON j.account_id=a.id AND j.entity_id=a.entity_id WHERE a.entity_id=? GROUP BY a.currency,a.account_type",
+      [entityId]
+    );
+    const totals=new Map<string,{assets:bigint;liabilities:bigint}>();
+    for(const row of rows){
+      const value=totals.get(row.currency)??{assets:0n,liabilities:0n};
+      const debitNet=BigInt(row.debitNetMinor);
+      if(row.accountType==="asset")value.assets+=debitNet;
+      if(row.accountType==="liability")value.liabilities-=debitNet;
+      totals.set(row.currency,value);
+    }
+    return [...totals.entries()].map(([currency,value])=>({currency,assetsMinor:value.assets.toString(),liabilitiesMinor:value.liabilities.toString(),netWorthMinor:(value.assets-value.liabilities).toString()}));
   }
 
   async createAccount(input: { entityId: FinanceEntity; name: string; accountType: FinanceAccountType; currency?: string }): Promise<FinanceAccount> {
