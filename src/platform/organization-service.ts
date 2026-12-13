@@ -35,7 +35,11 @@ export class OrganizationApplicationService {
     if(input.legalName!==undefined&&(input.legalName.trim().length<2||input.legalName.trim().length>180))throw new Error("validation: organization legal name is invalid");
     if(input.displayName!==undefined&&(input.displayName.trim().length<2||input.displayName.trim().length>120))throw new Error("validation: organization display name is invalid");
     if(input.registrationNumber!==undefined&&input.registrationNumber!==null&&input.registrationNumber.trim().length>100)throw new Error("validation: registration number is invalid");
-    const updated=await this.repository.updateOrganization(organizationId,{...input,legalName:input.legalName?.trim(),displayName:input.displayName?.trim(),registrationNumber:input.registrationNumber?.trim()??input.registrationNumber});
+    const patch:Partial<Pick<OrganizationProfile,"legalName"|"displayName"|"registrationNumber">>={};
+    if(input.legalName!==undefined)patch.legalName=input.legalName.trim();
+    if(input.displayName!==undefined)patch.displayName=input.displayName.trim();
+    if(input.registrationNumber!==undefined)patch.registrationNumber=input.registrationNumber===null?null:input.registrationNumber.trim();
+    const updated=await this.repository.updateOrganization(organizationId,patch);
     if(!updated)throw new Error("not found");
     return updated;
   }
