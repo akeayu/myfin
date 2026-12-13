@@ -26,7 +26,7 @@ interface TransactionIntent {
   readonly category: string;
   readonly note: string;
   readonly effectiveDate: string;
-  readonly calendarSystem: CalendarSystem;
+  readonly calendarSystem?: CalendarSystem;
 }
 interface StoredTransactionCommand {
   readonly version: 1;
@@ -183,7 +183,7 @@ export class FinanceService {
       entityId: input.entityId, type: input.type, amountMinor: amount.minorUnits.toString(),
       currency, accountId: input.accountId,
       ...(input.type === "transfer" && input.targetAccountId ? { targetAccountId: input.targetAccountId } : {}),
-      category, note, effectiveDate: validateEffectiveDate(input.effectiveDate ?? NOW().slice(0, 10)), calendarSystem: input.calendarSystem ?? "GREGORIAN"
+      category, note, effectiveDate: validateEffectiveDate(input.effectiveDate ?? NOW().slice(0, 10)), ...(input.calendarSystem ? { calendarSystem: input.calendarSystem } : {})
     };
     const payloadHash = await sha256Hex(JSON.stringify(intent));
     let command = (await this.db.query<FinanceCommandRow>(
@@ -300,7 +300,7 @@ export class FinanceService {
     const entry: JournalEntryInput = {
       id: payload.journalEntryId, entityId: intent.entityId, idempotencyKey: command.idempotency_key,
       effectiveDate: intent.effectiveDate, recordedAt: payload.recordedAt,
-      calendarSystem: intent.calendarSystem, calendarAlgorithmVersion: intent.calendarSystem === "ETHIOPIAN" ? "ec-jdn-beyene-kudlek-1" : "gc-iso-1",
+      calendarSystem: intent.calendarSystem ?? "GREGORIAN", calendarAlgorithmVersion: intent.calendarSystem === "ETHIOPIAN" ? "ec-jdn-beyene-kudlek-1" : "gc-iso-1",
       sourceReference: "MYFIN_UI:" + JSON.stringify({ type: intent.type, category: intent.category, note: intent.note }),
       lines: intent.type === "income" ? [
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: BigInt(intent.amountMinor), creditMinor: 0n, memo: intent.category },
