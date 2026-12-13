@@ -1,10 +1,10 @@
 # MYFIN Android physical-device verification protocol
 
-Status: PENDING — CI emulator acceptance passed in [run 49111412326](../ANDROID-ACCEPTANCE-RESULT-49111412326.md); no handset evidence is recorded. This protocol is not satisfied by emulator results.
+Status: PENDING — CI emulator acceptance passed in [run 49111792904](../ANDROID-ACCEPTANCE-RESULT-49111412326.md); no handset evidence is recorded. This protocol is not satisfied by emulator results.
 
 ## Scope and safety
 
-- Use `myfin-candidate.apk` from artifact `myfin-android-exact-sha-acceptance` (run `49111412326`) and verify SHA-256 `60720ce9289b3983b6b4234add995b48c59a922827e3f543ec461089ec84112d` before installation.
+- Use `myfin-candidate.apk` from artifact `myfin-android-exact-sha-acceptance` (run `49111412326`) and verify SHA-256 `e8130341e012ae0ad13998f05e8c317574569ec66a33d044e621ae2930c1d775` before installation.
 - The emulator-tested APK is built with the CI-only acceptance entrypoint. It opens the synthetic local finance workspace and bypasses normal authentication. Do not use real credentials or financial records.
 - The APK is a debug candidate, not a production release or signed distribution build.
 - Record handset model, Android version/API, build fingerprint, security patch level, test date, source SHA and APK SHA-256.
