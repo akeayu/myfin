@@ -57,7 +57,8 @@ describe("MYFIN identity application service", () => {
     const unknown = await f.service.startRecovery({ email: "missing@example.com", delivery: "email" });
     expect(unknown.accepted).toBe(true);
     expect(f.sent).toHaveLength(0);
-    await f.service.register(registration);
+    const registrationChallenge = await f.service.register(registration);
+    await f.service.verifyEmail({ challengeId: registrationChallenge.challengeId, oneTimeCode: f.sent[0]!.code }, "device-1");
     const known = await f.service.startRecovery({ email: "person@example.com", delivery: "email" });
     expect(known.accepted).toBe(true);
     expect(f.sent).toHaveLength(2);
