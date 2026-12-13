@@ -20,6 +20,7 @@ export function composeMyfinBackendServices(
     authenticate: token => identity.authenticate(token),
     getProfile: principal => identity.getProfile(principal),
     updateProfile: (principal,input) => identity.updateProfile(principal,input),
+    listOrganizations: principal => organizations.listOrganizations(principal),
     getOrganization: (principal,id) => organizations.getOrganization(principal,id),
     listMembers: (principal,id) => organizations.listMembers(principal,id),
     inviteMember: (principal,id,email,role) => organizations.inviteMember(principal,id,email,role),
