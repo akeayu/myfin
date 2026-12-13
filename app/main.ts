@@ -4,7 +4,7 @@ import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
 import { HttpMyfinApiClient } from "../src/platform/http-client.js";
 import type { PublicProfile } from "../src/platform/backend-contracts.js";
-import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction } from "../src/finance/finance-service.js";
+import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction, type FinanceAccountBalance, type FinancialSummary } from "../src/finance/finance-service.js";
 import { BudgetService } from "../src/finance/budget-service.js";
 import migration001 from "../migrations/001_finance_and_outbox.sql?raw";
 import migration002 from "../migrations/002_outbox_leases.sql?raw";
@@ -14,8 +14,8 @@ import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
 
 type EntryType = "income" | "expense" | "transfer";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const state: { page: string; entity: FinanceEntity; filter: string; accounts: readonly FinanceAccount[]; entries: readonly FinanceTransaction[]; service: FinanceService | null; budgetService: BudgetService | null; ready: boolean } = {
-  page: "dashboard", entity: "personal", filter: "all", accounts: [], entries: [], service: null, budgetService: null, ready: false
+const state: { page: string; entity: FinanceEntity; filter: string; accounts: readonly FinanceAccount[]; accountBalances: readonly FinanceAccountBalance[]; financialSummary: readonly FinancialSummary[]; entries: readonly FinanceTransaction[]; service: FinanceService | null; budgetService: BudgetService | null; ready: boolean } = {
+  page: "dashboard", entity: "personal", filter: "all", accounts: [], accountBalances: [], financialSummary: [], entries: [], service: null, budgetService: null, ready: false
 };
 const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብይቶች", accounts:"ሂሳቦች", budgets:"በጀት", reports:"ሪፖርቶች", settings:"ቅንብሮች", profile:"Profile", subscriptions:"Subscriptions", about:"About" };
 let pendingTransactionKey: string | null = null;
@@ -74,6 +74,8 @@ async function refreshBudgets() {
 async function refresh() {
   if (!state.service || !state.ready) return;
   state.accounts = await state.service.listAccounts(state.entity);
+  state.accountBalances = await state.service.listAccountBalances(state.entity);
+  state.financialSummary = await state.service.getFinancialSummary(state.entity);
   state.entries = await state.service.listTransactions(state.entity);
   render();
   await refreshBudgets();
@@ -81,7 +83,8 @@ async function refresh() {
 function render() {
   const income = state.entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const expense = state.entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
-  $("balance").textContent = money((income-expense).toString());
+  const etbSummary = state.financialSummary.find(item=>item.currency==="ETB");
+  $("balance").textContent = money(etbSummary?.netWorthMinor ?? "0");
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
