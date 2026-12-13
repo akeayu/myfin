@@ -1,6 +1,6 @@
 # MYFIN A3 Complete Product and Backend Contract
 
-Status: implementation baseline; no production backend is claimed by this specification.
+Status: implementation baseline; no production backend or production release is claimed by this specification.
 
 ## Product boundary
 MYFIN is the system of record for identity-linked financial workspaces, profiles, accounts, budgets, transactions, reports, subscriptions and user-authorized integrations. IROKA remains a separately authorized intelligence service and cannot post, reverse, transfer or mutate ledger data autonomously.
@@ -35,10 +35,10 @@ Required route families:
 - Offline: local encrypted finance operations may continue within explicitly supported offline policy. Sync must reconcile server receipts and never duplicate journal postings.
 - IROKA: scoped, consented, data-minimized read/proposal access; every financial action requires explicit owner approval in MYFIN.
 
-## Release gates
-1. Contract and migration tests.
-2. API integration tests with a real persistent adapter and verified mail/payment adapters.
-3. Android end-to-end tests for registration, login, recovery, profiles, organization roles, financial flows and subscriptions.
-4. SQLCipher process-restart and recovery tests remain green on the same exact SHA.
-5. Physical-device acceptance; APK is a full product build, never a smoke harness.
-6. No production credentials, deployment, merge or live payment activation without separate approval.
+## Android acceptance and release gates
+- Canonical CI pipeline: `.github/workflows/android-app-shell.yml`. It builds one candidate APK, asserts the exact source SHA, tests that same APK on a KVM-backed emulator, and uploads APK plus first-install/restart logs and SHA evidence.
+- CI acceptance requires both `MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS` and `MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS` from the same APK and exact source SHA. A runner boot failure is infrastructure failure, not application acceptance.
+- Physical-device validation is mandatory after CI and must be recorded using `docs/security/MYFIN-PHYSICAL-DEVICE-VERIFICATION.md`.
+- SQLCipher/Keystore deep checks and independent security review are separate release gates; emulator success cannot prove hardware-backed key protection.
+- Production API, verified email/payment providers, billing lifecycle, cross-device finance sync and production signing must be completed before production release.
+- No production credentials, deployment, merge or live payment activation without separate approval.
