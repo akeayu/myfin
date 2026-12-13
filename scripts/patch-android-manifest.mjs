@@ -140,11 +140,11 @@ const iconDirs = [
 ];
 for (const [path, content] of iconDirs) { await mkdir(dirname(path), { recursive: true }); await writeFile(path, content); }
 manifest = manifest.replace(/<application\b[^>]*>/s, tag => {
-  const set = (name, value) => {
+  const set = (source, name, value) => {
     const pattern = new RegExp(name + '="[^"]*"');
-    return pattern.test(tag) ? tag.replace(pattern, name + '="' + value + '"') : tag.replace(/>$/, " " + name + '="' + value + '">');
+    return pattern.test(source) ? source.replace(pattern, name + '="' + value + '"') : source.replace(/>$/, " " + name + '="' + value + '">');
   };
-  return set("android:icon", "@mipmap/ic_launcher").replace(/>$/, ' android:roundIcon="@mipmap/ic_launcher_round">');
+  return set(set(tag, "android:icon", "@mipmap/ic_launcher"), "android:roundIcon", "@mipmap/ic_launcher_round");
 });
 await writeFile(manifestPath, manifest);
 console.log("MYFIN branded adaptive and legacy launcher icons installed.");
