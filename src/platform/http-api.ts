@@ -57,7 +57,7 @@ export function createMyfinApiHandler(services: MyfinBackendServices) {
     const path = new URL(request.url).pathname;
     try {
       if (request.method === "POST" && path === "/v1/auth/register") return ok(await services.register(await body<RegisterRequest>(request)), requestId);
-      if (request.method === "POST" && path === "/v1/auth/verify-email") { const input = await body<EmailVerificationRequest>(request); return ok(await services.verifyEmail(input, input.deviceId), requestId); }\n      if (request.method === "POST" && path === "/v1/auth/login") return ok(await services.login(await body<LoginRequest>(request)), requestId);
+      if (request.method === "POST" && path === "/v1/auth/verify-email") { const input = await body<EmailVerificationRequest>(request); return ok(await services.verifyEmail(input, request.headers.get("x-device-id") ?? requestId), requestId); }\n      if (request.method === "POST" && path === "/v1/auth/login") return ok(await services.login(await body<LoginRequest>(request)), requestId);
       if (request.method === "POST" && path === "/v1/auth/refresh") {
         const input = await body<{ refreshToken: string }>(request);
         if (!input.refreshToken) return fail(400, "VALIDATION_ERROR", "Refresh token is required.", requestId);
