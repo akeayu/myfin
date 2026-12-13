@@ -7,6 +7,7 @@ import type { IdentityChallenge, IdentityChallengeRepository, IdentityRepository
 import type { OrganizationAccessRepository } from "./organization-service.js";
 import type { OrganizationMember, OrganizationProfile, OrganizationRole, SubscriptionMode, SubscriptionPlan, SubscriptionSummary } from "./backend-contracts.js";
 import type { BillingGateway, SubscriptionRepository } from "./subscription-service.js";
+import { getSubscriptionPlan } from "../subscriptions/catalog.js";
 
 const sha256 = (value:string) => createHash("sha256").update(value).digest("hex");
 const now = () => new Date();
@@ -158,7 +159,7 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
     const mode=(row.mode??"free") as SubscriptionMode;
     const e=await this.pool.query("SELECT entitlement_key,enabled,usage_limit,used FROM myfin_entitlements WHERE user_id=$1",[userId]);
     const entitlements=e.rows.length?e.rows.map(x=>({key:String(x.entitlement_key),enabled:Boolean(x.enabled),limit:x.usage_limit===null?null:Number(x.usage_limit),used:Number(x.used)})):
-      (await import("../subscriptions/catalog.js")).getSubscriptionPlan(mode).features.map((_,i)=>({key:"feature_"+i,enabled:true,limit:null,used:0}));
+      Object.entries(getSubscriptionPlan(mode).limits).map(([key,limit])=>({key,enabled:true,limit,used:0}));
     return {mode,status:(row.status??"active") as SubscriptionSummary["status"],startedAt:new Date(String(row.started_at??row.user_created_at)).toISOString(),renewsAt:row.renews_at?new Date(String(row.renews_at)).toISOString():null,cancelAtPeriodEnd:Boolean(row.cancel_at_period_end),entitlements};
   }
   async getPrices():Promise<Readonly<Partial<Record<SubscriptionMode,SubscriptionPlan["price"]>>>{
