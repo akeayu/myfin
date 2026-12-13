@@ -172,13 +172,14 @@ function openEntry(type: EntryType) {
 async function boot() {
   try {
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
-    const db = await CapacitorSqliteDatabase.open({ database:"myfin_finance", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
-    state.settingsDb=db; await loadSettings();
+    const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : "myfin_finance", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
+    state.settingsDb=db;
     await applyAsyncMigrations(db, [
       {id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},
       {id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004},
       {id:"005_budgets_goals_settings.sql",sql:migration005}
     ]);
+    await loadSettings();
     state.service = new FinanceService(db);
     state.budgetService = new BudgetService(db);
     await state.service.initialize(import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? undefined : [state.entity]);
@@ -251,19 +252,16 @@ function renderSubscriptionCatalog() {
   const plans=SUBSCRIPTION_CATALOG;
   $("subscriptionPlans").innerHTML=plans.map(plan=>"<article class='plan-card'><h3>"+escapeHtml(plan.name)+"</h3><p>"+escapeHtml(plan.audience)+" · "+(plan.price?escapeHtml(plan.price.amountMinor+" "+plan.price.currency+" / "+plan.price.interval):"ዋጋ ገና አልተወሰነም · Price not configured")+"</p><ul>"+plan.features.map(feature=>"<li>"+escapeHtml(feature)+"</li>").join("")+"</ul><small>Limits: "+Object.entries(plan.limits).map(([key,value])=>escapeHtml(key.replace(/[A-Z]/g,m=>" "+m.toLowerCase())+": "+(value===null?"Unlimited":String(value)))).join(" · ")+"</small>"+(plan.mode==="free"?"":"<p class='muted'>Checkout is disabled until a billing provider and verified prices are configured.</p>")+"</article>").join("");
   const columns=["free","personal_pro","business_pro","enterprise","iroka"] as const;
-  const rows:[string,readonly string[]][]=[
-    ["Personal finance dashboard",["free","personal_pro","business_pro","enterprise"]],
-    ["Basic income and expense tracking",["free","personal_pro","business_pro","enterprise"]],
-    ["Encrypted offline storage",["free","personal_pro","business_pro","enterprise"]],
-    ["Advanced budgets and savings",["personal_pro","business_pro","enterprise"]],
-    ["Unlimited transaction history",["personal_pro","business_pro","enterprise"]],
-    ["Organization profiles and members",["business_pro","enterprise"]],
-    ["Role-based access and approvals",["business_pro","enterprise"]],
-    ["Multi-entity administration",["enterprise"]],
-    ["Advanced audit and integration controls",["enterprise"]],
-    ["IROKA intelligence features",["iroka"]]
-  ];
-  $("subscriptionComparison").innerHTML="<div class='comparison-wrap'><table class='comparison'><thead><tr><th>Feature</th>"+columns.map(key=>"<th>"+escapeHtml(plans.find(p=>p.mode===key)!.name)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(([name,enabled])=>"<tr><th>"+escapeHtml(name)+"</th>"+columns.map(key=>"<td>"+(enabled.includes(key)?"✓":"—")+"</td>").join("")+"</tr>").join("")+"</tbody></table></div><p class='muted'>Subscription prices, checkout and payment status are not fabricated. They will become available only after verified billing configuration.</p>";
+  const effectiveFeatures=(mode:typeof columns[number]):string[]=>{
+    const own=plans.find(plan=>plan.mode===mode)?.features??[];
+    const inherited:string[]=[];
+    if(mode==="personal_pro")inherited.push(...(plans.find(plan=>plan.mode==="free")?.features??[]));
+    if(mode==="enterprise"){inherited.push(...(plans.find(plan=>plan.mode==="free")?.features??[]),...(plans.find(plan=>plan.mode==="business_pro")?.features??[]));}
+    return [...new Set([...inherited,...own].filter(feature=>!/^Everything in /i.test(feature)))];
+  };
+  const featureRows=[...new Set(columns.flatMap(mode=>effectiveFeatures(mode)))].sort((a,b)=>a.localeCompare(b));
+  const availability=new Map(columns.map(mode=>[mode,new Set(effectiveFeatures(mode))]));
+  $("subscriptionComparison").innerHTML="<div class='comparison-wrap'><table class='comparison'><thead><tr><th>Feature</th>"+columns.map(key=>"<th>"+escapeHtml(plans.find(p=>p.mode===key)!.name)+"</th>").join("")+"</tr></thead><tbody>"+featureRows.map(name=>"<tr><th>"+escapeHtml(name)+"</th>"+columns.map(key=>"<td>"+(availability.get(key)!.has(name)?"✓":"—")+"</td>").join("")+"</tr>").join("")+"</tbody></table></div><p class='muted'>Subscription prices, checkout and payment status are not fabricated. They will become available only after verified billing configuration.</p>";
 }
 async function loadSubscriptions() {
   renderSubscriptionCatalog();
@@ -310,7 +308,7 @@ function wireEvents() {
   });
   $("entityBtn").addEventListener("click",openEntity);$("settingsEntity").addEventListener("click",openEntity);$("closeEntity").addEventListener("click",()=>close("entityModal"));
   document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as FinanceEntity;document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));}));
-  $("confirmEntity").addEventListener("click",async()=>{state.entity=pendingEntity;$("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");await refresh();});
+  $("confirmEntity").addEventListener("click",async()=>{state.entity=pendingEntity;$("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");if(state.service)await state.service.initialize([state.entity]);await refresh();});
   $("closeAccountModal").addEventListener("click",()=>close("accountModal"));
   $("addAccount").addEventListener("click",()=>{if(state.ready)$("accountModal").classList.add("open");else toast("Encrypted storage is not ready.");});
   $("accountForm").addEventListener("submit",async e=>{
