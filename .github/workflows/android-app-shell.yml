@@ -10,6 +10,7 @@ on:
     branches:
       - fix/a3-user-accessible-encrypted-backup-export
       - feat/a3-android-finance-app-shell
+      - feat/a3-integrated-full-app-account-transactions
 permissions:
   contents: read
 jobs:
@@ -29,13 +30,13 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Verify complete app contracts and build
         run: npm run check
-      - name: Build actual MYFIN finance app web bundle
+      - name: Build actual MYFIN app web bundle
         run: npm run build:android-app
       - name: Select MYFIN app Capacitor configuration
         run: cp capacitor.app.config.ts capacitor.config.ts
       - name: Generate native Android project from MYFIN app target
         run: npx cap add android
-      - name: Disable Android app-data auto-backup
+      - name: Disable Android app-data auto-backup and register Keystore plugins
         run: node scripts/patch-android-manifest.mjs
       - name: Sync Capacitor native plugins
         run: npx cap sync android
@@ -51,26 +52,17 @@ jobs:
           unzip -p "$APK" assets/public/index.html | grep -q 'MYFIN'
           unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
           unzip -p "$APK" assets/public/index.html | grep -q 'Create your MYFIN account'
-          APP_JS=$(unzip -Z1 "$APK" | grep '^assets/public/assets/.*\\.js
           unzip -p "$APK" assets/public/index.html | grep -q 'Financial reports'
           unzip -p "$APK" assets/public/index.html | grep -q 'Create budget'
-          if { unzip -p "$APK" assets/public/index.html; unzip -p "$APK" "$APP_JS"; } | grep -Eiq 'test mode|demo page|coming soon|sample balance'; then echo 'ERROR: demo or placeholder copy found in APK'; exit 1; fi
-          sha256sum "$APK"
-      - name: Upload MYFIN full-app candidate APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: myfin-android-full-app-candidate-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
- | head -n 1)
+          APP_JS=$(unzip -Z1 "$APK" | grep -E '^assets/public/assets/.*[.]js$' | head -n 1)
           test -n "$APP_JS"
           unzip -p "$APK" "$APP_JS" | grep -q 'Recover your account'
-          unzip -p "$APK" assets/public/index.html | grep -q 'Financial reports'
-          unzip -p "$APK" assets/public/index.html | grep -q 'Create budget'
-          if unzip -p "$APK" assets/public/index.html | grep -Eiq 'test mode|demo page|coming soon|sample balance'; then echo 'ERROR: demo or placeholder copy found in APK'; exit 1; fi
+          if { unzip -p "$APK" assets/public/index.html; unzip -p "$APK" "$APP_JS"; } | grep -Eiq 'test mode|demo page|coming soon|sample balance'; then
+            echo 'ERROR: demo or placeholder copy found in APK'
+            exit 1
+          fi
           sha256sum "$APK"
-      - name: Upload MYFIN app-shell APK
+      - name: Upload MYFIN full-app candidate APK
         uses: actions/upload-artifact@v4
         with:
           name: myfin-android-full-app-candidate-apk
