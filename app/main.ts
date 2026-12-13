@@ -144,6 +144,7 @@ async function refreshBudgets() {
     const contribution = goal.status === "active" ? "<form data-contribute='"+escapeHtml(goal.id)+"'><div class='field'><label>Contribution (ETB)</label><input name='amount' type='number' min='0.01' step='0.01' required></div><button class='secondary' type='submit'>Add contribution</button></form>" : "";
     return "<article class='plan-card'><h3>"+escapeHtml(goal.name)+"</h3><p>"+money(goal.savedMinor)+" saved of "+money(goal.targetMinor)+"</p><div class='progress-track'><div class='progress-fill' style='width:"+Math.min(100,pct)+"%'></div></div><small>"+pct+"% · "+escapeHtml(goal.status)+" · "+escapeHtml(goal.targetDate ?? "No target date")+"</small>"+contribution+"</article>";
   }).join("") || "<p class='muted'>No savings goals have been created in this workspace.</p>";
+  applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 async function refresh() {
   if (!state.service || !state.ready) return;
@@ -285,13 +286,14 @@ function renderSubscriptionCatalog() {
 }
 async function loadSubscriptions() {
   renderSubscriptionCatalog();
-  if(!apiClient){$("currentSubscription").innerHTML="<b>Subscription status not connected</b><p>The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the MYFIN API.</p>";return;}
+  if(!apiClient){$("currentSubscription").innerHTML="<b>Subscription status not connected</b><p>The catalogue and comparison above are available offline. A server-confirmed plan, renewal date and payment state require the MYFIN API.</p>";applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");return;}
   try {
     const current=apiMessage(await apiClient.getSubscription());
     $("currentSubscription").innerHTML="<b>Current subscription: "+escapeHtml(current.mode.replaceAll("_"," ").toUpperCase())+"</b><p>Status: "+escapeHtml(current.status)+"</p><p>Renewal: "+escapeHtml(current.renewsAt??"Not scheduled")+"</p><ul>"+current.entitlements.map(item=>"<li>"+escapeHtml(item.key)+": "+(item.enabled?"Enabled":"Disabled")+" · "+item.used+"/"+(item.limit??"Unlimited")+"</li>").join("")+"</ul>"+(current.mode!=="free"&&current.status==="active"?"<button data-cancel-subscription>Cancel renewal</button>":"");
     const plans=apiMessage(await apiClient.listSubscriptionPlans());
     if(plans.length)$("subscriptionPlans").innerHTML=plans.map(plan=>"<article class='plan-card'><h3>"+escapeHtml(plan.name)+"</h3><p>"+escapeHtml(plan.audience)+" · "+(plan.price?escapeHtml(plan.price.amountMinor+" "+plan.price.currency+" / "+plan.price.interval):"Price not configured")+"</p><ul>"+plan.features.map(feature=>"<li>"+escapeHtml(feature)+"</li>").join("")+"</ul>"+(plan.mode==="free"?"":plan.price?"<button class='primary' data-subscribe='"+plan.mode+"'>Continue to checkout</button>":"<small>Checkout unavailable until billing is configured.</small>")+"</article>").join("");
   } catch(error) { $("currentSubscription").textContent=error instanceof Error?error.message:"Unable to load subscription details."; }
+  applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 function wireEvents() {
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
