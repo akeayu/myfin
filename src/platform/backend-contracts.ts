@@ -44,7 +44,7 @@ export interface RegisterRequest {
   };
   readonly idempotencyKey: string;
 }
-export interface LoginRequest {
+export interface RegistrationChallenge {\n  readonly challengeId: string;\n  readonly maskedDestination: string;\n  readonly expiresAt: string;\n}\nexport interface EmailVerificationRequest { readonly challengeId: string; readonly oneTimeCode: string; }\nexport interface LoginRequest {
   readonly email: string;
   readonly password: string;
   readonly deviceId: string;
@@ -99,7 +99,7 @@ export type ApiResponse<T> = { readonly ok: true; readonly data: T; readonly req
 
 /** Transport boundary used by the Android client. Implementations must use TLS and pinning policy. */
 export interface MyfinApiClient {
-  register(input: RegisterRequest): Promise<ApiResponse<AuthenticatedSession>>;
+  register(input: RegisterRequest): Promise<ApiResponse<RegistrationChallenge>>;\n  verifyEmail(input: EmailVerificationRequest): Promise<ApiResponse<AuthenticatedSession>>;
   login(input: LoginRequest): Promise<ApiResponse<AuthenticatedSession>>;
   refresh(refreshToken: string): Promise<ApiResponse<SessionGrant>>;
   logout(sessionId: string): Promise<ApiResponse<{ readonly revoked: true }>>;
