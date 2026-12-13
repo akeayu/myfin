@@ -4,57 +4,30 @@ Status: candidate verification protocol; no physical-device acceptance or produc
 
 ## Canonical CI path
 
-The canonical workflow is `.github/workflows/android-app-shell.yml`. It must:
-1. Check out the exact candidate commit (PR head SHA, push SHA, or explicitly supplied dispatch SHA), never the synthetic PR merge ref.
-2. Assert `git rev-parse HEAD` equals the selected candidate SHA.
-3. Build one native Android APK.
-4. Preserve that APK and its SHA-256.
-5. Verify required MYFIN application screens/contracts and reject demo/placeholder content.
-6. Require KVM and hardware-accelerated Android emulation; do not silently fall back to TCG.
-7. Remove any existing package, install the preserved APK as a clean install, and observe `MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS`.
-8. Force-stop without clearing app data, relaunch the same package, and observe `MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS`.
-9. Upload the tested APK, source SHA, APK SHA-256, both logcat captures and emulator diagnostics even when a test fails.
+The canonical workflow is `.github/workflows/android-app-shell.yml`. It checks out the exact candidate SHA (PR head, push SHA or explicit dispatch input), asserts the checkout, builds one APK with the CI-only acceptance entrypoint, and installs that same APK on a KVM-backed Android emulator.
 
-A successful run is valid only when the run's checked-out SHA, evidence's source SHA and APK SHA all match. The APK in the uploaded artifact is the exact APK copied before emulator installation and installed by the acceptance script. A workflow that fails KVM preflight or emulator boot is an infrastructure failure; it is not an application acceptance pass.
+The APK is copied to the evidence directory before installation and the acceptance script compares the staged copy byte-for-byte with the APK installed by ADB. CI must observe both:
+- `MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS`
+- `MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS`
 
-## Evidence fields
+The process-restart phase force-stops the app without clearing its app data or uninstalling it. The artifact contains the exact APK, source SHA, APK SHA-256, both logcat captures, Android build properties and emulator diagnostics. Artifacts are uploaded even when the emulator path fails.
 
-- Repository and branch.
-- Exact candidate source SHA.
-- Workflow run ID and URL.
-- APK SHA-256.
-- Android API/release and emulator build fingerprint.
-- Clean install marker and its log.
-- Process-restart marker and its log.
-- Failure marker scan and crash log.
-- Artifact ID, name and retention expiry.
+A KVM preflight failure or emulator boot failure is infrastructure failure, not an application acceptance pass. The workflow deliberately refuses a TCG fallback because the prior software-emulation path did not boot reliably.
+
+## CI build limitation
+
+The emulator APK uses `VITE_MYFIN_ACCEPTANCE=1`, which enters a synthetic local workspace and bypasses the normal authentication gate. It tests encrypted local finance persistence and process restart, not real API authentication. It is not a production distribution APK.
 
 ## Physical-device validation — required after CI
 
-Emulator success is not physical-device acceptance. The handset test must be completed by a person with the device in hand; this workflow cannot remotely inspect a user's phone.
-
-Use the exact APK from the successful exact-SHA workflow artifact. Keep synthetic data only.
-
-### Installation and core application checks
-
-1. Record APK SHA-256 and compare it with the workflow evidence.
-2. Install the APK on the target Android handset.
-3. Launch MYFIN and verify login/registration gate renders without a crash.
-4. Complete the CI-free app entry path only if a separately configured test API and synthetic test account are available; never enter real credentials or financial data into a build without an approved API.
-5. Inspect Dashboard, Transactions, Accounts, Budgets, Reports, Settings, Profile, Organization, Subscriptions and About for layout overflow, clipped controls, unreadable text, broken navigation and keyboard/safe-area issues.
-6. Where the test environment permits, create a synthetic account and income/expense/transfer records; confirm totals and reports update correctly.
-7. Force-stop MYFIN from Android Settings or the app switcher, relaunch it, and confirm encrypted local data is still available.
-8. Record handset manufacturer/model, Android version/build, date, APK SHA, and screenshots/logs for failures.
-
-### Keystore and encrypted-storage checks
-
-The separate protocol in [MYFIN physical-device verification](security/MYFIN-PHYSICAL-DEVICE-VERIFICATION.md) remains mandatory for Keystore security level, SQLCipher key lifecycle, rotation, backup/restore, sidecar inspection and plaintext sentinel scans. Do not infer StrongBox/TEE protection from emulator results.
+Emulator success is not physical-device acceptance. A person with the handset must install the exact artifact APK and complete the checklist in [MYFIN physical-device verification](security/MYFIN-PHYSICAL-DEVICE-VERIFICATION.md). Device hardware and Keystore security level cannot be inferred from emulator results.
 
 ## Release decision
 
-- **CI acceptance PASS:** both markers observed on the same APK and exact source SHA, evidence artifact uploaded.
-- **Physical-device PASS:** handset test record complete, process restart verified, and required Keystore/storage evidence reviewed.
+- **CI acceptance PASS:** both markers observed from the same APK and exact source SHA; evidence artifact uploaded.
+- **Physical-device PASS:** handset UI/local-finance checklist complete and process restart verified.
+- **Storage security PASS:** SQLCipher/Keystore, key rotation, backup/restore, sidecar and plaintext-sentinel evidence complete.
 - **Independent security review:** completed with findings dispositioned.
 - **Production release:** production API, mail and billing integrations configured; production signing verified; release approval separately granted.
 
-A missing gate remains OPEN. Do not describe a debug APK as a production release.
+Any missing gate remains OPEN. Do not describe a debug APK as a production release.
