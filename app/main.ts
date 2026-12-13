@@ -94,13 +94,14 @@ async function boot(){
     const recovery=await state.service.recoverPendingTransactions();
     state.ready=true;
     await refresh();
-    const stylesheet=document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href="/styles/myfin.css"]');
     const logo=document.querySelector<HTMLImageElement>(".brand-mark");
     const themeControl=$<HTMLSelectElement>("themeMode");
     const iconUses=document.querySelectorAll('svg use[href^="/icons.svg#"]');
-    if(!stylesheet||!logo||!themeControl||iconUses.length<15)throw new Error("Visual identity assets or theme controls are incomplete.");
+    const designTokens=getComputedStyle(document.documentElement);
+    const stylesheetLoaded=document.styleSheets.length>0&&designTokens.getPropertyValue("--bg").trim()!=="";
+    if(!stylesheetLoaded||!logo||!themeControl||iconUses.length<15)throw new Error("Visual identity assets or theme controls are incomplete.");
     await new Promise<void>((resolve,reject)=>{if(logo.complete&&logo.naturalWidth>0){resolve();return;}logo.addEventListener("load",()=>resolve(),{once:true});logo.addEventListener("error",()=>reject(new Error("MYFIN logo asset failed to load.")),{once:true});});
-    console.log("MYFIN_VISUAL_ACCEPTANCE:PASS",JSON.stringify({logoLoaded:true,iconReferences:iconUses.length,themeMode,stylesheet:stylesheet.getAttribute("href")}));
+    console.log("MYFIN_VISUAL_ACCEPTANCE:PASS",JSON.stringify({logoLoaded:true,iconReferences:iconUses.length,themeMode,stylesheetLoaded,backgroundToken:designTokens.getPropertyValue("--bg").trim()}));
     if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1") await runFullAppAcceptance();
     toast(recovery.failed>0?"የተወሰኑ ግብይቶች እንደገና ሊሞከሩ ይጠብቃሉ።":"የተመሰጠረ የፋይናንስ ማከማቻ ተከፍቷል።");
   }catch(error){
