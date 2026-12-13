@@ -160,11 +160,16 @@ export class PostgresSubscriptionRepository implements SubscriptionRepository {
   async getCurrent(userId:string):Promise<SubscriptionSummary>{
     const r=await this.pool.query("SELECT s.*,u.created_at AS user_created_at FROM myfin_users u LEFT JOIN LATERAL (SELECT * FROM myfin_subscriptions WHERE user_id=u.user_id ORDER BY created_at DESC LIMIT 1) s ON true WHERE u.user_id=$1",[userId]);
     const row=r.rows[0];if(!row)throw new Error("not found");
-    const mode=(row.mode??"free") as SubscriptionMode;
+    const storedMode=(row.mode??"free") as SubscriptionMode;
+    const storedStatus=(row.status??"active") as SubscriptionSummary["status"];
+    const renewal=row.renews_at?new Date(String(row.renews_at)):null;
+    const ended=storedStatus==="expired"||(storedStatus==="cancelled"&&(!renewal||renewal.getTime()<=Date.now()));
+    const mode=ended?"free":storedMode;
+    const status=ended?"active":storedStatus;
     const e=await this.pool.query("SELECT entitlement_key,enabled,usage_limit,used FROM myfin_entitlements WHERE user_id=$1",[userId]);
-    const entitlements=e.rows.length?e.rows.map(x=>({key:String(x.entitlement_key),enabled:Boolean(x.enabled),limit:x.usage_limit===null?null:Number(x.usage_limit),used:Number(x.used)})):
+    const entitlements=!ended&&e.rows.length?e.rows.map(x=>({key:String(x.entitlement_key),enabled:Boolean(x.enabled),limit:x.usage_limit===null?null:Number(x.usage_limit),used:Number(x.used)})):
       Object.entries(getSubscriptionPlan(mode).limits).map(([key,limit])=>({key,enabled:true,limit,used:0}));
-    return {mode,status:(row.status??"active") as SubscriptionSummary["status"],startedAt:new Date(String(row.started_at??row.user_created_at)).toISOString(),renewsAt:row.renews_at?new Date(String(row.renews_at)).toISOString():null,cancelAtPeriodEnd:Boolean(row.cancel_at_period_end),entitlements};
+    return {mode,status,startedAt:new Date(String(ended?row.user_created_at:(row.started_at??row.user_created_at))).toISOString(),renewsAt:ended?null:(renewal?.toISOString()??null),cancelAtPeriodEnd:ended?false:Boolean(row.cancel_at_period_end),entitlements};
   }
   async getPrices(): Promise<Readonly<Partial<Record<SubscriptionMode, SubscriptionPlan["price"]>>>> {
     const r=await this.pool.query("SELECT mode,amount_minor,currency,interval FROM myfin_plan_prices WHERE active=true");
