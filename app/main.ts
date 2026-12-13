@@ -1,4 +1,7 @@
 import { Capacitor } from "@capacitor/core";
+import { HttpMyfinApiClient } from "../src/platform/http-client.js";
+import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
+import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction } from "../src/finance/finance-service.js";
@@ -13,7 +16,7 @@ const state:{page:string;entity:FinanceEntity;filter:string;accounts:readonly Fi
   page:"dashboard",entity:"personal",filter:"all",accounts:[],entries:[],service:null,ready:false
 };
 let pendingTransactionKey:string|null=null;
-const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይቶች",accounts:"ሂሳቦች",budgets:"በጀት",reports:"ሪፖርቶች",settings:"ቅንብሮች"};
+const labels:Record<string,string>={dashboard:"ዋና",transactions:"ግብይቶች",accounts:"ሂሳቦች",budgets:"በጀት",reports:"ሪፖርቶች",settings:"ቅንብሮች",profile:"Profile",subscriptions:"Subscriptions",about:"About"};
 function toast(message:string){const node=$<HTMLDivElement>("toast");node.textContent=message;node.classList.add("show");window.setTimeout(()=>node.classList.remove("show"),2600);}
 function navigate(page:string){if(!labels[page])return;state.page=page;document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===page));document.querySelectorAll<HTMLElement>("[data-go]").forEach(x=>x.classList.toggle("active",x.dataset.go===page));}
 function money(minor:string|number){const value=BigInt(minor);const negative=value<0n;const absolute=negative?-value:value;const whole=absolute/100n;const fraction=(absolute%100n).toString().padStart(2,"0");return (negative?"−":"")+new Intl.NumberFormat("am-ET").format(whole)+"."+fraction+" ብር";}
@@ -151,4 +154,177 @@ async function runFullAppAcceptance():Promise<void>{
   }
   console.log("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS",JSON.stringify({entries:entries.length,personalAccounts:(await service.listAccounts("personal")).length,businessAccounts:(await service.listAccounts("business")).length}));
 }
-boot();
+
+let apiClient: HttpMyfinApiClient | null = null;
+const sessionVault = new AndroidSecureSessionVault();
+let currentProfile: PublicProfile | null = null;
+let applicationBooted = false;
+function authError(message: string) {
+  const node = $("authError");
+  node.textContent = message;
+  node.hidden = false;
+}
+function clearAuthError() { $("authError").hidden = true; $("authError").textContent = ""; }
+function authView(view: "login" | "register" | "recovery" | "verify" | "recoveryComplete") {
+  clearAuthError();
+  const forms: Record<string,string> = { login:"loginForm", register:"registerForm", recovery:"recoveryStartForm", verify:"verifyEmailForm", recoveryComplete:"recoveryCompleteForm" };
+  for (const id of Object.values(forms)) $(id).hidden = true;
+  $(forms[view]!).hidden = false;
+  document.querySelectorAll<HTMLElement>("[data-auth-view]").forEach(x => x.classList.toggle("selected", x.dataset.authView === view));
+  $("authTitle").textContent = view === "register" ? "Create your MYFIN account" : view === "recovery" || view === "recoveryComplete" ? "Recover your account" : view === "verify" ? "Verify your email" : "Sign in to MYFIN";
+  $("authIntro").textContent = view === "verify" ? "Enter the one-time code sent to your verified email address." : view.startsWith("recovery") ? "Complete the secure account recovery process." : "Use your verified MYFIN account to access your financial workspace.";
+}
+function profileToForm(profile: PublicProfile) {
+  currentProfile = profile;
+  $("profileName").value = profile.displayName;
+  $("profileEmail").value = profile.email;
+  $("profilePhone").value = profile.phoneE164 ?? "";
+  $("profileLocale").value = profile.locale;
+}
+async function openApplication(profile: PublicProfile) {
+  currentProfile = profile;
+  profileToForm(profile);
+  $("authGate").hidden = true;
+  $("application").hidden = false;
+  if (!applicationBooted) {
+    applicationBooted = true;
+    await boot();
+  }
+}
+function apiMessage<T>(result: { ok: true; data: T } | { ok: false; error: { message: string } }): T {
+  if (!result.ok) throw new Error(result.error.message);
+  return result.data;
+}
+async function startAuthentication() {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") {
+    authError("MYFIN authentication and encrypted storage require the native Android application.");
+    return;
+  }
+  const configured = (import.meta.env.VITE_MYFIN_API_BASE_URL as string | undefined)?.trim();
+  if (!configured) {
+    authError("MYFIN secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.");
+    authView("login");
+    return;
+  }
+  try {
+    apiClient = new HttpMyfinApiClient(configured, sessionVault);
+    const saved = await sessionVault.read();
+    if (!saved) { authView("login"); return; }
+    let profile = await apiClient.getProfile();
+    if (!profile.ok) {
+      const refreshed = await apiClient.refresh(saved.refreshToken);
+      if (!refreshed.ok) throw new Error("Your session expired. Please sign in again.");
+      profile = await apiClient.getProfile();
+    }
+    await openApplication(apiMessage(profile));
+  } catch (error) {
+    authError(error instanceof Error ? error.message : "Unable to verify the saved MYFIN session.");
+    authView("login");
+  }
+}
+document.querySelectorAll<HTMLElement>("[data-auth-view]").forEach(button => button.addEventListener("click", () => authView(button.dataset.authView as "login" | "register" | "recovery")));
+$("registerKind").addEventListener("change", () => {
+  const organization = $("registerKind").value === "organization";
+  $("registerOrganizationFields").hidden = !organization;
+  $("registerLegalName").required = organization;
+  $("registerDisplayName").required = organization;
+});
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault(); clearAuthError();
+  if (!apiClient) { authError("MYFIN secure API is not configured."); return; }
+  const button = $<HTMLButtonElement>("loginSubmit"); button.disabled = true;
+  try {
+    const result = await apiClient.login({ email: $<HTMLInputElement>("loginEmail").value.trim(), password: $<HTMLInputElement>("loginPassword").value, deviceId: globalThis.crypto.randomUUID() });
+    await openApplication(apiMessage(result).profile);
+  } catch (error) { authError(error instanceof Error ? error.message : "Sign-in failed."); }
+  finally { button.disabled = false; }
+});
+$("registerForm").addEventListener("submit", async event => {
+  event.preventDefault(); clearAuthError();
+  if (!apiClient) { authError("MYFIN secure API is not configured."); return; }
+  const button = $<HTMLButtonElement>("registerSubmit"); button.disabled = true;
+  try {
+    const kind = $<HTMLSelectElement>("registerKind").value as "personal" | "organization";
+    const input = {
+      email: $<HTMLInputElement>("registerEmail").value.trim(),
+      password: $<HTMLInputElement>("registerPassword").value,
+      displayName: $<HTMLInputElement>("registerName").value.trim(),
+      accountKind: kind,
+      locale: $<HTMLSelectElement>("registerLocale").value as "am-ET" | "en-ET",
+      idempotencyKey: globalThis.crypto.randomUUID(),
+      ...(kind === "organization" ? { organization: { legalName: $<HTMLInputElement>("registerLegalName").value.trim(), displayName: $<HTMLInputElement>("registerDisplayName").value.trim(), registrationNumber: $<HTMLInputElement>("registerRegistrationNumber").value.trim() || null } } : {})
+    };
+    const challenge = apiMessage(await apiClient.register(input));
+    $("verifyChallenge").value = challenge.challengeId;
+    $("authIntro").textContent = "A verification code was requested for " + challenge.maskedDestination + ". It expires at " + challenge.expiresAt + ".";
+    authView("verify");
+    $("verifyChallenge").value = challenge.challengeId;
+  } catch (error) { authError(error instanceof Error ? error.message : "Registration failed."); }
+  finally { button.disabled = false; }
+});
+$("verifyEmailForm").addEventListener("submit", async event => {
+  event.preventDefault(); clearAuthError();
+  if (!apiClient) return;
+  try {
+    const result = await apiClient.verifyEmail({ challengeId: $<HTMLInputElement>("verifyChallenge").value, oneTimeCode: $<HTMLInputElement>("verifyCode").value.trim() });
+    await openApplication(apiMessage(result).profile);
+  } catch (error) { authError(error instanceof Error ? error.message : "Email verification failed."); }
+});
+$("recoveryStartForm").addEventListener("submit", async event => {
+  event.preventDefault(); clearAuthError();
+  if (!apiClient) return;
+  try {
+    const result = apiMessage(await apiClient.startRecovery({ email: $<HTMLInputElement>("recoveryEmail").value.trim(), delivery: "email" }));
+    $("recoveryChallenge").value = result.challengeId;
+    authView("recoveryComplete");
+    $("recoveryChallenge").value = result.challengeId;
+    $("authIntro").textContent = "If the account can be verified, a time-limited recovery code will be delivered to its registered email.";
+  } catch (error) { authError(error instanceof Error ? error.message : "Recovery request could not be completed."); }
+});
+$("recoveryCompleteForm").addEventListener("submit", async event => {
+  event.preventDefault(); clearAuthError();
+  if (!apiClient) return;
+  try {
+    apiMessage(await apiClient.completeRecovery({ challengeId: $<HTMLInputElement>("recoveryChallenge").value, oneTimeCode: $<HTMLInputElement>("recoveryCode").value.trim(), newPassword: $<HTMLInputElement>("recoveryNewPassword").value }));
+    authView("login");
+    authError("Password reset completed. Sign in with your new password. Your encrypted local database key is not changed by account password recovery.");
+  } catch (error) { authError(error instanceof Error ? error.message : "Account recovery failed."); }
+});
+$("saveProfile").addEventListener("click", async () => {
+  if (!apiClient) return;
+  try {
+    const profile = apiMessage(await apiClient.updateProfile({ displayName: $<HTMLInputElement>("profileName").value.trim(), phoneE164: $<HTMLInputElement>("profilePhone").value.trim() || null, locale: $<HTMLSelectElement>("profileLocale").value as "am-ET" | "en-ET" }));
+    profileToForm(profile); toast("Profile saved.");
+  } catch (error) { toast(error instanceof Error ? error.message : "Profile update failed."); }
+});
+$("loadOrganization").addEventListener("click", async () => {
+  if (!apiClient) return;
+  const id = $<HTMLInputElement>("organizationId").value.trim();
+  if (!id) { toast("Enter an organization ID."); return; }
+  try {
+    const organization = apiMessage(await apiClient.getOrganization(id));
+    const members = apiMessage(await apiClient.listOrganizationMembers(id));
+    $("organizationDetails").innerHTML = "<h3>" + escapeHtml(organization.displayName) + "</h3><p>" + escapeHtml(organization.legalName) + " · " + escapeHtml(organization.countryCode) + " · " + escapeHtml(organization.baseCurrency) + "</p>";
+    $("organizationMembers").innerHTML = "<h3>Members</h3>" + (members.map(member => "<div class='settingsrow'><span>" + escapeHtml(member.displayName) + " · " + escapeHtml(member.email) + "</span><b>" + escapeHtml(member.role) + " · " + escapeHtml(member.status) + "</b></div>").join("") || "<p class='muted'>No members are listed.</p>");
+  } catch (error) { toast(error instanceof Error ? error.message : "Organization access failed."); }
+});
+async function loadSubscriptions() {
+  if (!apiClient) return;
+  try {
+    const current = apiMessage(await apiClient.getSubscription());
+    $("currentSubscription").innerHTML = "<b>Current subscription: " + escapeHtml(current.mode.replaceAll("_", " ").toUpperCase()) + "</b><p>Status: " + escapeHtml(current.status) + "</p><p>Renewal: " + escapeHtml(current.renewsAt ?? "Not scheduled") + "</p><ul>" + current.entitlements.map(item => "<li>" + escapeHtml(item.key) + ": " + (item.enabled ? "Enabled" : "Disabled") + " · " + item.used + "/" + (item.limit ?? "Unlimited") + "</li>").join("") + "</ul>";
+    const plans = apiMessage(await apiClient.listSubscriptionPlans());
+    $("subscriptionPlans").innerHTML = plans.map(plan => "<article class='plan-card'><h3>" + escapeHtml(plan.name) + "</h3><p>" + escapeHtml(plan.audience) + " · " + (plan.price ? escapeHtml(plan.price.amountMinor + " " + plan.price.currency + " / " + plan.price.interval) : "Price not configured") + "</p><ul>" + plan.features.map(feature => "<li>" + escapeHtml(feature) + "</li>").join("") + "</ul></article>").join("");
+  } catch (error) { $("subscriptionPlans").textContent = error instanceof Error ? error.message : "Unable to load subscription details."; }
+}
+document.querySelectorAll<HTMLElement>("[data-go='subscriptions']").forEach(button => button.addEventListener("click", () => { void loadSubscriptions(); }));
+$("logoutButton").addEventListener("click", async () => {
+  try {
+    const saved = await sessionVault.read();
+    if (apiClient && saved) await apiClient.logout(saved.sessionId);
+    else await sessionVault.clear();
+  } catch (error) { toast(error instanceof Error ? error.message : "Sign-out failed."); return; }
+  $("application").hidden = true; $("authGate").hidden = false; applicationBooted = false; currentProfile = null; authView("login");
+});
+
+startAuthentication();
