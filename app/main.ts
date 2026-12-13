@@ -159,6 +159,15 @@ function profileToForm(profile: PublicProfile) {
   $("profileName").value=profile.displayName; $("profileEmail").value=profile.email;
   $("profilePhone").value=profile.phoneE164??""; $("profileLocale").value=profile.locale;
 }
+function renderOrganization(org: {organizationId:string;legalName:string;displayName:string;registrationNumber:string|null;countryCode:string;baseCurrency:string},members: readonly {userId:string|null;email:string;displayName:string;role:string;status:string}[]) {
+  $("organizationPanel").hidden=false;
+  $("organizationId").value=org.organizationId;
+  $("organizationLegalName").value=org.legalName;
+  $("organizationDisplayName").value=org.displayName;
+  $("organizationRegistrationNumber").value=org.registrationNumber??"";
+  $("organizationDetails").innerHTML="<h3>"+escapeHtml(org.displayName)+"</h3><p>"+escapeHtml(org.legalName)+" · "+escapeHtml(org.countryCode)+" · "+escapeHtml(org.baseCurrency)+"</p>";
+  $("organizationMembers").innerHTML="<h3>Members</h3>"+members.map(member=>"<div class='settingsrow'><span>"+escapeHtml(member.displayName)+" · "+escapeHtml(member.email)+"</span><b>"+escapeHtml(member.role)+" · "+escapeHtml(member.status)+"</b></div>").join("")||"<p class='muted'>No members are listed.</p>";
+}
 async function openApplication(profile: PublicProfile) {
   profileToForm(profile);
   state.entity=profile.accountKind==="organization"?"business":"personal";
@@ -169,12 +178,10 @@ async function openApplication(profile: PublicProfile) {
     try{
       const organizations=apiMessage(await apiClient.listOrganizations());
       if(organizations.length){
-        $("organizationId").value=organizations[0]!.organizationId;
         const organization=organizations[0]!;
-        $("organizationDetails").innerHTML="<h3>"+escapeHtml(organization.displayName)+"</h3><p>"+escapeHtml(organization.legalName)+" · "+escapeHtml(organization.countryCode)+" · "+escapeHtml(organization.baseCurrency)+"</p>";
         const members=apiMessage(await apiClient.listOrganizationMembers(organization.organizationId));
-        $("organizationMembers").innerHTML="<h3>Members</h3>"+members.map(member=>"<div class='settingsrow'><span>"+escapeHtml(member.displayName)+" · "+escapeHtml(member.email)+"</span><b>"+escapeHtml(member.role)+" · "+escapeHtml(member.status)+"</b></div>").join("");
-      }
+        renderOrganization(organization,members);
+      } else { $("organizationPanel").hidden=true; }
     }catch(error){toast(error instanceof Error?error.message:"Organization list could not be loaded.");}
   }
   if(!applicationBooted){applicationBooted=true;await boot();}
