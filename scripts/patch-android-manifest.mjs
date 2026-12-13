@@ -16,7 +16,7 @@ await copyFile(sessionPluginSource, sessionPluginTarget);
 // endpoint issue while retaining Google Maven for Android-specific artifacts.
 for (const gradleFile of ["android/build.gradle","android/settings.gradle"]) {
   let gradle = await readFile(gradleFile, "utf8");
-  gradle = gradle.replace(/repositories\\s*\\{/g, match => match + "\\n        maven { url 'https://repo1.maven.org/maven2' }\\n        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }");
+  gradle = gradle.replace(/repositories\s*\{/g, match => match + "\n        maven { url 'https://repo1.maven.org/maven2' }\n        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }");
   await writeFile(gradleFile, gradle);
 }
 
