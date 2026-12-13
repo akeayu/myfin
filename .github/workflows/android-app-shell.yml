@@ -53,12 +53,23 @@ jobs:
           unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
           unzip -p "$APK" assets/public/index.html | grep -q 'Financial reports'
           unzip -p "$APK" assets/public/index.html | grep -q 'Create budget'
-          APP_JS=$(unzip -Z1 "$APK" | grep -E '^assets/public/assets/index-.*[.]js$' | head -n 1)
-          test -n "$APP_JS"
-          unzip -p "$APK" "$APP_JS" | grep -q 'Create your MYFIN account'
-          unzip -p "$APK" "$APP_JS" | grep -q 'Recover your account'
-          if { unzip -p "$APK" assets/public/index.html; unzip -p "$APK" "$APP_JS"; } | grep -Eiq 'test mode|demo page|coming soon|sample balance'; then
-            echo 'ERROR: demo or placeholder copy found in APK'
+          JS_ASSETS=$(unzip -Z1 "$APK" | grep -E '^assets/public/assets/.*[.]js
+      - name: Upload MYFIN full-app candidate APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-android-full-app-candidate-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+ || true)
+          test -n "$JS_ASSETS"
+          BUNDLE=$(mktemp)
+          while IFS= read -r JS; do unzip -p "$APK" "$JS" >> "$BUNDLE"; done <<< "$JS_ASSETS"
+          grep -q 'Create your MYFIN account' "$BUNDLE"
+          grep -q 'Recover your account' "$BUNDLE"
+          PLACEHOLDERS=$( { unzip -p "$APK" assets/public/index.html; cat "$BUNDLE"; } | grep -Eio 'test mode|demo page|coming soon|sample balance' | sort -u || true )
+          if [ -n "$PLACEHOLDERS" ]; then
+            echo "ERROR: demo or placeholder copy found in APK: $PLACEHOLDERS"
             exit 1
           fi
           sha256sum "$APK"
