@@ -39,6 +39,8 @@ describe.skipIf(!enabled)("PostgreSQL backend integration",()=>{
     expect(principal.organizationIds).toHaveLength(1);
     const owned=await organizations.listOrganizations(principal);
     expect(owned[0]?.displayName).toBe("MYFIN Integration");
+    const updatedOrganization=await organizations.updateOrganization(principal,owned[0]!.organizationId,{displayName:"MYFIN Integration Updated"});
+    expect(updatedOrganization.displayName).toBe("MYFIN Integration Updated");
     const invitation=await organizations.inviteMember(principal,owned[0]!.organizationId,"new.member@myfin.integration","finance_manager");
     expect(invitation.userId).toBeNull();
     expect((await organizations.listMembers(principal,owned[0]!.organizationId)).some(member=>member.invitationId===invitation.invitationId)).toBe(true);
