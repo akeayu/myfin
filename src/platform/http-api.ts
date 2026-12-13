@@ -93,7 +93,7 @@ export function createMyfinApiHandler(services: MyfinBackendServices) {
       return fail(404, "ROUTE_NOT_FOUND", "The requested MYFIN API route does not exist.", requestId);
     } catch (error) {
       const message = error instanceof Error ? error.message : "INTERNAL_ERROR";
-      if (message === "AUTH_REQUIRED") return fail(401, "AUTH_REQUIRED", "Authentication is required.", requestId);
+      if (message === "AUTH_REQUIRED" || /invalid credentials/i.test(message)) return fail(401, "AUTH_INVALID", "Email or password is incorrect.", requestId);
       if (message === "CONTENT_TYPE_REQUIRED" || message === "INVALID_JSON_BODY") return fail(400, message, "A valid JSON request body is required.", requestId);
       if (/expired|invalid token|revoked/i.test(message)) return fail(401, "AUTH_INVALID", "The session is invalid or expired.", requestId);
       if (/forbidden|membership|permission/i.test(message)) return fail(403, "FORBIDDEN", "You do not have permission for this organization or resource.", requestId);
