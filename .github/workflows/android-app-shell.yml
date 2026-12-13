@@ -168,7 +168,7 @@ jobs:
           test -s "$APK"
           cp "$APK" evidence/myfin-normal-auth.apk
           sha256sum "$APK" | tee evidence/normal-auth-apk-sha256.txt
-          printf 'MYFIN_SOURCE_SHA=%s\\n' "$MYFIN_TARGET_SHA" >> evidence/normal-auth-apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" >> evidence/normal-auth-apk-sha256.txt
           unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
           unzip -p "$APK" assets/public/index.html | grep -q 'Register'
           echo "PASS: normal-auth APK packaged separately from the CI acceptance app."
@@ -185,7 +185,7 @@ jobs:
           sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.preview"/' android/app/build.gradle
           grep -q 'applicationId "com.myfin.app.preview"' android/app/build.gradle
           if [ -f android/app/src/main/res/values/strings.xml ]; then
-            sed -i 's/<string name="app_name">[^<]*<\\/string>/<string name="app_name">MYFIN UI Preview<\\/string>/' android/app/src/main/res/values/strings.xml
+            sed -i 's/<string name="app_name">[^<]*<\/string>/<string name="app_name">MYFIN UI Preview<\/string>/' android/app/src/main/res/values/strings.xml
           fi
           chmod +x android/gradlew
           ./android/gradlew --no-daemon -p android app:assembleDebug
