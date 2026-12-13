@@ -157,7 +157,23 @@ function profileToForm(profile: PublicProfile) {
   $("profilePhone").value=profile.phoneE164??""; $("profileLocale").value=profile.locale;
 }
 async function openApplication(profile: PublicProfile) {
-  profileToForm(profile); $("authGate").hidden=true; $("application").hidden=false;
+  profileToForm(profile);
+  state.entity=profile.accountKind==="organization"?"business":"personal";
+  $("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";
+  $("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";
+  $("authGate").hidden=true; $("application").hidden=false;
+  if(apiClient){
+    try{
+      const organizations=apiMessage(await apiClient.listOrganizations());
+      if(organizations.length){
+        $("organizationId").value=organizations[0]!.organizationId;
+        const organization=organizations[0]!;
+        $("organizationDetails").innerHTML="<h3>"+escapeHtml(organization.displayName)+"</h3><p>"+escapeHtml(organization.legalName)+" · "+escapeHtml(organization.countryCode)+" · "+escapeHtml(organization.baseCurrency)+"</p>";
+        const members=apiMessage(await apiClient.listOrganizationMembers(organization.organizationId));
+        $("organizationMembers").innerHTML="<h3>Members</h3>"+members.map(member=>"<div class='settingsrow'><span>"+escapeHtml(member.displayName)+" · "+escapeHtml(member.email)+"</span><b>"+escapeHtml(member.role)+" · "+escapeHtml(member.status)+"</b></div>").join("");
+      }
+    }catch(error){toast(error instanceof Error?error.message:"Organization list could not be loaded.");}
+  }
   if(!applicationBooted){applicationBooted=true;await boot();}
 }
 async function loadSubscriptions() {
