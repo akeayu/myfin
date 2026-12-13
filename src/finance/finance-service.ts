@@ -79,32 +79,30 @@ export class FinanceService {
           await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
             [entity.id, entity.name, "ETB", NOW()]);
         }
-        const count = await connection.query<{ count: number }>("SELECT COUNT(*) AS count FROM accounts WHERE entity_id=?", [entity.id]);
-        if (Number(count[0]?.count ?? 0) === 0) {
-          const defaults: readonly [string,string,string,FinanceAccountType][] = [
-            ["1000", "ጥሬ ገንዘብ · Cash on hand", "ETB", "asset"],
-            ["1010", "የባንክ ሂሳብ · Bank account", "ETB", "asset"],
-            ["1100", "የሚሰበሰብ ሂሳብ · Accounts receivable", "ETB", "asset"],
-            ["1200", "ዕቃ ክምችት · Inventory", "ETB", "asset"],
-            ["1500", "ቋሚ ንብረት · Equipment", "ETB", "asset"],
-            ["2000", "የሚከፈል ሂሳብ · Accounts payable", "ETB", "liability"],
-            ["2100", "የብድር ዕዳ · Loans payable", "ETB", "liability"],
-            ["3000", "የባለቤት ካፒታል · Owner capital", "ETB", "equity"],
-            ["3100", "የተያዘ ትርፍ · Retained earnings", "ETB", "equity"],
-            ["4000", "የሽያጭ ገቢ · Sales revenue", "ETB", "income"],
-            ["4100", "የአገልግሎት ገቢ · Service income", "ETB", "income"],
-            ["4200", "ሌሎች ገቢዎች · Other income", "ETB", "income"],
-            ["5000", "የሽያጭ ወጪ · Cost of sales", "ETB", "expense"],
-            ["5100", "ደመወዝ · Salaries", "ETB", "expense"],
-            ["5200", "ኪራይ · Rent", "ETB", "expense"],
-            ["5300", "የመገልገያ ክፍያ · Utilities", "ETB", "expense"],
-            ["5400", "ትራንስፖርት · Transport", "ETB", "expense"],
-            ["5900", "ሌሎች ወጪዎች · Other expenses", "ETB", "expense"]
-          ];
-          for (const [code,name,currency,type] of defaults) {
-            await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-              [ID(), entity.id, code, name, type, currency, NOW()]);
-          }
+        const defaults: readonly [string,string,string,FinanceAccountType][] = [
+          ["1000", "ጥሬ ገንዘብ", "ETB", "asset"],
+          ["1010", "የባንክ ሂሳብ · Bank account", "ETB", "asset"],
+          ["1100", "የሚሰበሰብ ሂሳብ · Accounts receivable", "ETB", "asset"],
+          ["1200", "ዕቃ ክምችት · Inventory", "ETB", "asset"],
+          ["1500", "ቋሚ ንብረት · Equipment", "ETB", "asset"],
+          ["2000", "የሚከፈል ሂሳብ · Accounts payable", "ETB", "liability"],
+          ["2100", "የብድር ዕዳ · Loans payable", "ETB", "liability"],
+          ["3000", "የባለቤት ካፒታል · Owner capital", "ETB", "equity"],
+          ["3100", "የተያዘ ትርፍ · Retained earnings", "ETB", "equity"],
+          ["4000", "የሽያጭ ገቢ · Sales revenue", "ETB", "income"],
+          ["4100", "የአገልግሎት ገቢ · Service income", "ETB", "income"],
+          ["4200", "ሌሎች ገቢዎች · Other income", "ETB", "income"],
+          ["5000", "የሽያጭ ወጪ · Cost of sales", "ETB", "expense"],
+          ["5100", "ደመወዝ · Salaries", "ETB", "expense"],
+          ["5200", "ኪራይ · Rent", "ETB", "expense"],
+          ["5300", "የመገልገያ ክፍያ · Utilities", "ETB", "expense"],
+          ["5400", "ትራንስፖርት · Transport", "ETB", "expense"],
+          ["5900", "ሌሎች ወጪዎች · Other expenses", "ETB", "expense"]
+        ];
+        for (const [code,name,currency,type] of defaults) {
+          const exists=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entity.id,code]);
+          if(!exists.length) await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
+            [ID(), entity.id, code, name, type, currency, NOW()]);
         }
       }
     });
