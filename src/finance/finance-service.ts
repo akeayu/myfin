@@ -9,7 +9,9 @@ export interface FinanceAccount {
   readonly id: string; readonly entityId: string; readonly code: string; readonly name: string;
   readonly accountType: FinanceAccountType; readonly currency: string; readonly isActive: boolean;
 }
-export interface FinanceAccountBalance { readonly accountId: string; readonly name: string; readonly accountType: FinanceAccountType; readonly currency: string; readonly balanceMinor: string; readonly isActive: boolean; }\nexport interface FinancialSummary { readonly currency: string; readonly assetsMinor: string; readonly liabilitiesMinor: string; readonly netWorthMinor: string; }\nexport interface FinanceTransaction {
+export interface FinanceAccountBalance { readonly accountId: string; readonly name: string; readonly accountType: FinanceAccountType; readonly currency: string; readonly balanceMinor: string; readonly isActive: boolean; }
+export interface FinancialSummary { readonly currency: string; readonly assetsMinor: string; readonly liabilitiesMinor: string; readonly netWorthMinor: string; }
+export interface FinanceTransaction {
   readonly id: string; readonly entityId: string; readonly type: "income" | "expense" | "transfer";
   readonly amountMinor: string; readonly currency: string; readonly effectiveDate: string;
   readonly recordedAt: string; readonly accountId: string; readonly category: string; readonly note: string;
