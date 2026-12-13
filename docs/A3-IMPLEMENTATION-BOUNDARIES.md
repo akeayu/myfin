@@ -1,33 +1,36 @@
 # MYFIN A3 implementation boundaries
 
-## Implemented in this branch
+Status: active development candidate; the current product branch extends beyond the original A3 domain-only baseline. This document records implemented scope and remaining verification gates; it does not declare production readiness.
 
-- Integer-minor-unit money values and decimal parsing.
-- E.C./G.C. conversion using the Beyene–Kudlek Julian Day Number epoch, Pagume/leap-year handling and month arithmetic.
-- A published E.C. 2012 Meskerem 1 reference vector and date round-trip tests.
-- Double-entry journal validation, immutable posted-entry shape, reversal validation and a transactional posting-service contract.
-- Canonical journal serialization and SHA-256 content hashing through Web Crypto.
-- SQLite ledger/outbox schema with balance-on-posting, entity matching, reversal and immutability constraints.
-- Offline outbox persistence/transport contracts, idempotency requirements and version-conflict classification.
-- IROKA token-verifier interface, scope/expiry checks and human-approval-only proposal boundary.
-- Fail-closed production security gate evaluator.
+## Implemented product and platform scope
 
-## Not yet implemented or verified
+- Android application entry flow: sign-in, registration, email verification and account recovery contracts.
+- Personal and organization profiles, organization member listing and invitations.
+- Subscription catalog and server-derived entitlements for Free, Personal Pro, Business Pro, Enterprise and optional IROKA.
+- Financial workspace UI: dashboard, accounts, income, expenses, transfers, budgets, savings goals and reports.
+- Integer-minor-unit money arithmetic and ledger-derived balances/report summaries.
+- SQLCipher-backed local persistence and Android Keystore integration remain protected dependencies; plaintext fallback is prohibited.
+- PostgreSQL-backed identity, organization, session, subscription and entitlement adapters are part of the development candidate.
+- CI-only full-app acceptance entrypoint exercises clean first install, encrypted data persistence and process restart using synthetic records.
 
-- Production SQLite repository adapter, migration runner and transaction/concurrency tests.
-- Durable outbox adapter, retry scheduler, transport, server receipts and end-to-end conflict resolution.
-- Full chart-of-accounts lifecycle, budgets, debt, goals, reporting and application/UI integration.
-- A broad authoritative E.C. reference-vector suite, historical edge-case validation and independent calendar review.
-- A concrete IROKA token signature verifier, issuer key rotation, consent workflow and production transport.
-- Android SQLCipher, Keystore, WAL/journal/temp-file, backup, recovery and key-rotation verification.
-- Runtime Android device tests, accessibility, performance and operational testing.
+## Verification still required
 
-## Safety
+- Canonical exact-SHA Android package/emulator workflow must pass both first-install and process-restart markers on the exact APK it uploads.
+- Physical Android handset acceptance, including UI behavior, process restart and device-specific Keystore diagnostics.
+- SQLCipher WAL/journal/TEMP sidecar inspection, key-loss fail-closed, rotation, encrypted backup and fresh-install recovery evidence.
+- Independent security review and remediation of any findings.
+- Production API hosting/secrets, verified SMTP delivery, payment provider/webhooks, approved prices and billing lifecycle.
+- Cross-device finance synchronization, server-side finance command receipts and operational recovery validation.
+- Production signing, release provenance and a separately authorized release process.
 
-Synthetic data only. No production credentials, cloud sync or real financial data.
-Production readiness remains blocked until all security gates have evidence marked PASS,
-including physical-device verification and independent security review.
+## CI acceptance limits
 
-## Governance
+The CI acceptance APK is deliberately built with `VITE_MYFIN_ACCEPTANCE=1`. It opens the synthetic local acceptance workspace and bypasses the normal sign-in gate so the emulator can test encrypted finance persistence without production API credentials. It is a test-enabled debug candidate, not a production distribution build. Do not use real credentials or financial records.
 
-A3 work only. No merge, release, signing, deployment, production data intake, or A4/A5 closure.
+The normal app build without this flag retains the regular authentication flow. Physical UI review of the acceptance APK must not be reported as authentication/backend acceptance.
+
+## Safety and governance
+
+Synthetic data only. No production credentials, cloud sync or real financial data in acceptance tests.
+
+No merge, production signing, release, deployment, live payment activation, production data intake or A4/A5 closure without the required evidence and separate authorization.
