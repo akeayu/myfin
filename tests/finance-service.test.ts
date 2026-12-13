@@ -211,3 +211,26 @@ describe("encrypted budget and savings domain", () => {
     await expect(budgets.addSavingsContribution("personal", goal.id, "11.00")).rejects.toThrow(/exceeds/i);
   });
 });
+
+
+describe("ledger-derived account balances and net worth",()=>{
+  let native:DatabaseSync;
+  let service:FinanceService;
+  beforeEach(async()=>{native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize();});
+  afterEach(()=>native.close());
+  it("calculates balances from journal lines and treats transfers as net-worth neutral",async()=>{
+    const accounts=await service.listAccounts("personal");
+    const cash=accounts.find(a=>a.accountType==="asset")!;
+    const savings=await service.createAccount({entityId:"personal",name:"Savings",accountType:"asset",currency:"ETB"});
+    await service.recordTransaction({entityId:"personal",type:"income",amount:"100.00",accountId:cash.id,category:"Salary",idempotencyKey:"balance-income-01"});
+    await service.recordTransaction({entityId:"personal",type:"expense",amount:"25.00",accountId:cash.id,category:"Food",idempotencyKey:"balance-expense-01"});
+    await service.recordTransaction({entityId:"personal",type:"transfer",amount:"20.00",accountId:cash.id,targetAccountId:savings.id,category:"Savings transfer",idempotencyKey:"balance-transfer-01"});
+    const balances=await service.listAccountBalances("personal");
+    expect(balances.find(a=>a.accountId===cash.id)?.balanceMinor).toBe("5500");
+    expect(balances.find(a=>a.accountId===savings.id)?.balanceMinor).toBe("2000");
+    const summary=(await service.getFinancialSummary("personal")).find(x=>x.currency==="ETB");
+    expect(summary?.assetsMinor).toBe("7500");
+    expect(summary?.netWorthMinor).toBe("7500");
+    expect((await service.getFinancialSummary("business")).find(x=>x.currency==="ETB")?.netWorthMinor).toBe("0");
+  });
+});
