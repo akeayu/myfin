@@ -1,16 +1,10 @@
 import type {
-  ApiResponse, AuthenticatedSession, EmailVerificationRequest, LoginRequest, MyfinApiClient, OrganizationMember, RegistrationChallenge,
-  OrganizationProfile, OrganizationRole, PublicProfile, RecoveryCompleteRequest,
-  RecoveryStartRequest, RegisterRequest, SessionGrant, SubscriptionPlan, SubscriptionSummary
+  ApiResponse, AuthenticatedSession, EmailVerificationRequest, LoginRequest, MyfinApiClient,
+  OrganizationMember, OrganizationProfile, OrganizationRole, PublicProfile, RecoveryCompleteRequest,
+  RecoveryStartRequest, RegisterRequest, RegistrationChallenge, SessionGrant, SubscriptionPlan, SubscriptionSummary
 } from "./backend-contracts.js";
-
-export interface SecureSessionVault {
-  read(): Promise<SessionGrant | null>;
-  write(session: SessionGrant): Promise<void>;
-  clear(): Promise<void>;
-}
+export interface SecureSessionVault { read(): Promise<SessionGrant | null>; write(session: SessionGrant): Promise<void>; clear(): Promise<void>; }
 export type FetchPort = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-
 export class HttpMyfinApiClient implements MyfinApiClient {
   private readonly baseUrl: URL;
   constructor(baseUrl: string, private readonly vault: SecureSessionVault, private readonly fetcher: FetchPort = fetch) {
@@ -30,7 +24,8 @@ export class HttpMyfinApiClient implements MyfinApiClient {
       if (!session?.accessToken) throw new Error("MYFIN session is unavailable; sign in again.");
       headers.set("authorization", "Bearer " + session.accessToken);
     }
-    const response = await this.fetcher(new URL(this.baseUrl.toString().replace(/\/$/, "") + path), { ...init, headers, cache: "no-store", redirect: "error" });
+    const url = new URL(this.baseUrl.toString().replace(/\/$/, "") + path);
+    const response = await this.fetcher(url, { ...init, headers, cache: "no-store", redirect: "error" });
     const payload = await response.json() as ApiResponse<T>;
     if (!payload || typeof payload !== "object" || !("ok" in payload)) throw new Error("MYFIN API returned an invalid response envelope.");
     if (!response.ok || !payload.ok) {
@@ -43,8 +38,11 @@ export class HttpMyfinApiClient implements MyfinApiClient {
     if (result.ok) await this.vault.write(result.data.session);
     return result;
   }
-  async register(input: RegisterRequest): Promise<ApiResponse<AuthenticatedSession>> {
-    return this.saveGrant(await this.call("/v1/auth/register", { method: "POST", body: JSON.stringify(input) }));
+  register(input: RegisterRequest): Promise<ApiResponse<RegistrationChallenge>> {
+    return this.call("/v1/auth/register", { method: "POST", body: JSON.stringify(input) });
+  }
+  async verifyEmail(input: EmailVerificationRequest): Promise<ApiResponse<AuthenticatedSession>> {
+    return this.saveGrant(await this.call("/v1/auth/verify-email", { method: "POST", body: JSON.stringify(input), headers: { "x-device-id": globalThis.crypto.randomUUID() } }));
   }
   async login(input: LoginRequest): Promise<ApiResponse<AuthenticatedSession>> {
     return this.saveGrant(await this.call("/v1/auth/login", { method: "POST", body: JSON.stringify(input) }));
