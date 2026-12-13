@@ -98,6 +98,7 @@ export class IdentityApplicationService {
     private readonly limiter: IdentityRateLimiter,
     private readonly organizations: OrganizationProvisioner,
     private readonly challengeTtlMs = 10 * 60 * 1000
+    private readonly challengePepper = randomBytes(32).toString("hex")
   ) {}
 
   async register(input: RegisterRequest): Promise<RegistrationChallenge> {
@@ -163,7 +164,7 @@ export class IdentityApplicationService {
     if (user && user.emailVerifiedAt) {
       const code = randomCode();
       const expiresAt = new Date(Date.now() + this.challengeTtlMs).toISOString();
-      await this.challenges.create({ challengeId, userId: user.userId, purpose: "account_recovery", codeHash: digest(challengeId, code), expiresAt });
+      await this.challenges.create({ challengeId, userId: user.userId, purpose: "account_recovery", codeHash: digest(challengeId, code, this.challengePepper), expiresAt });
       await this.delivery.sendRecovery(email, code, expiresAt);
     }
     return { accepted: true, challengeId };
@@ -175,7 +176,7 @@ export class IdentityApplicationService {
     const challenge = await this.challenges.find(input.challengeId);
     if (!challenge || challenge.purpose !== "account_recovery" || challenge.consumedAt ||
         Date.parse(challenge.expiresAt) <= Date.now() || challenge.attempts >= 5 ||
-        !sameHash(challenge.codeHash, digest(challenge.challengeId, input.oneTimeCode.trim()))) {
+        !sameHash(challenge.codeHash, digest(challenge.challengeId, input.oneTimeCode.trim(), this.challengePepper))) {
       if (challenge && !challenge.consumedAt) await this.challenges.recordFailedAttempt(challenge.challengeId);
       throw new Error("Recovery challenge is invalid or expired.");
     }
