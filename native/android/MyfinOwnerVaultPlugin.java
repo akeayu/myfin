@@ -187,7 +187,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             beginSession(p);
             call.resolve(session(p));
         } catch(Exception e) { lockForLifecycle(); call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e); }
-        finally { if(secret!=null) Arrays.fill(secret,'\\0'); }
+        finally { if(secret!=null) Arrays.fill(secret,Character.MIN_VALUE); }
     }
 
     @PluginMethod
