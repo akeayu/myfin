@@ -564,8 +564,9 @@ function showLocalOwnerGate(hasOwner:boolean) {
   $("localOwnerPanel").hidden=false;
   document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
   $("ownerEnrollForm").hidden=hasOwner;$("ownerUnlockForm").hidden=!hasOwner;
-  $("authTitle").textContent=hasOwner?"Unlock MYFIN":"Create your local MYFIN vault";
-  $("authIntro").textContent=hasOwner?"Your finance data stays on this device. Enter your local passphrase to continue.":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.";
+  const am=document.documentElement.lang==="am";
+  $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የአካባቢ MYFIN ማከማቻ ይፍጠሩ":"Create your local MYFIN vault");
+  $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ሐረግዎን ያስገቡ።":"Your finance data stays on this device. Enter your local passphrase to continue."):(am?"የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ለመጠበቅ የባለቤት ማከማቻን ይፍጠሩ።":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.");
   clearAuthError();
 }
 async function openLocalWorkspace(session:import("../src/platform/local-runtime-contracts.js").LocalOwnerSession) {
@@ -573,6 +574,8 @@ async function openLocalWorkspace(session:import("../src/platform/local-runtime-
   $("authGate").hidden=true;$("application").hidden=false;$("ownerLockButton").hidden=false;
   $("profileName").value=session.owner.displayName;
   $("profileLocale").value=session.owner.locale==="am"?"am-ET":"en-ET";
+  $<HTMLSelectElement>("language").value=session.owner.locale;
+  applyLanguage(session.owner.locale);
   state.entity="personal";$("entityBtn").textContent="👤 ግል ▾";$("settingsEntity").textContent="ግል";
   if(!applicationBooted){applicationBooted=true;await boot();}
 }
@@ -629,6 +632,11 @@ wireEvents();
 if(localFirstBuild){
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void lockLocalWorkspace();});
   window.addEventListener("pagehide",()=>{void lockLocalWorkspace();});
+  window.setInterval(()=>{
+    if(document.visibilityState==="visible" && !$("application").hidden) {
+      void localOwnerVault.isUnlocked().then(unlocked=>{if(!unlocked)void lockLocalWorkspace();}).catch(()=>void lockLocalWorkspace());
+    }
+  },60000);
 }
 applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 window.setTimeout(()=>{const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),450);},950);
