@@ -132,6 +132,8 @@ jobs:
           path: artifacts
       - name: Run clean-install, wrong-credential, lock and process-restart acceptance
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
