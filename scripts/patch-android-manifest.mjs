@@ -77,9 +77,11 @@ const lifecycle = [
 for (const [name, marker] of lifecycle) {
   const signature = new RegExp("public\\s+void\\s+" + name + "\\s*\\(");
   if (!signature.test(activity)) {
+    const lockCall = name === "onPause" || name === "onStop" || name === "onDestroy"
+      ? "        MyfinOwnerVaultPlugin.lockForLifecycle();\n" : "";
     const callback = name === "onStart" || name === "onResume"
       ? "        super." + name + "();\n        " + marker
-      : "        " + marker + "\n        super." + name + "();";
+      : lockCall + "        " + marker + "\n        super." + name + "();";
     const method = "    @Override\n    public void " + name + "() {\n" + callback + "\n    }";
     const classClose = activity.lastIndexOf("}");
     if (classClose < 0) throw new Error("MainActivity closing brace not found.");
@@ -87,7 +89,9 @@ for (const [name, marker] of lifecycle) {
   } else if (!activity.includes("NATIVE_ACTIVITY_" + name.toUpperCase())) {
     const methodStart = signature.exec(activity);
     const openBrace = activity.indexOf("{", methodStart.index) + 1;
-    activity = activity.slice(0, openBrace) + "\n        " + marker + activity.slice(openBrace);
+    const lockCall = name === "onPause" || name === "onStop" || name === "onDestroy"
+      ? "\n        MyfinOwnerVaultPlugin.lockForLifecycle();" : "";
+    activity = activity.slice(0, openBrace) + "\n        " + marker + lockCall + activity.slice(openBrace);
   }
 }
 await writeFile(activityPath, activity);
@@ -98,10 +102,10 @@ console.log("PASS: onCreate marker insertion is unconditional and plugin-registr
 const appGradlePath = "android/app/build.gradle";
 let appGradle = await readFile(appGradlePath, "utf8");
 if (!appGradle.includes('MYFIN_LOCAL_FIRST')) {
-  if (!/android\\s*\\{/.test(appGradle)) throw new Error("Android Gradle block not found.");
-  appGradle = appGradle.replace(/android\\s*\\{/, match => match + "\\n    buildFeatures { buildConfig true }");
-  if (!/defaultConfig\\s*\\{/.test(appGradle)) throw new Error("Android defaultConfig block not found.");
-  appGradle = appGradle.replace(/defaultConfig\\s*\\{/, match => match + '\\n        buildConfigField "boolean", "MYFIN_LOCAL_FIRST", (project.hasProperty("myfinLocalFirst") && project.property("myfinLocalFirst").toString().toBoolean()).toString()');
+  if (!/android\s*\{/.test(appGradle)) throw new Error("Android Gradle block not found.");
+  appGradle = appGradle.replace(/android\\s*\\{/, match => match + "\n    buildFeatures { buildConfig true }");
+  if (!/defaultConfig\s*\{/.test(appGradle)) throw new Error("Android defaultConfig block not found.");
+  appGradle = appGradle.replace(/defaultConfig\\s*\\{/, match => match + '\n        buildConfigField "boolean", "MYFIN_LOCAL_FIRST", (project.hasProperty("myfinLocalFirst") && project.property("myfinLocalFirst").toString().toBoolean()).toString()');
 }
 const nativeDependencies = [
   "    implementation 'net.zetetic:sqlcipher-android:4.17.0@aar'",
