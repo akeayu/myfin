@@ -138,5 +138,8 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          disable-animations: true
+          # Avoid the action's post-boot settings service calls: TCG emulator
+          # intermittently drops the settings binder after its long cold boot.
+          # The acceptance script does not depend on UI animation timing.
+          disable-animations: false
           script: bash scripts/android-owner-vault-acceptance.sh
