@@ -31,6 +31,7 @@ const sessionVault = new AndroidSecureSessionVault();
 const localOwnerVault = new AndroidLocalOwnerVault();
 const localFirstBuild = import.meta.env.VITE_MYFIN_LOCAL_FIRST === "1";
 let applicationBooted = false;
+let localLockInProgress = false;
 
 function toast(message: string) {
   const node = $("toast"); node.textContent = message; node.classList.add("show");
@@ -527,6 +528,9 @@ async function openLocalWorkspace(session:import("../src/platform/local-runtime-
   if(!applicationBooted){applicationBooted=true;await boot();}
 }
 async function lockLocalWorkspace() {
+  if(localLockInProgress)return;
+  localLockInProgress=true;
+  try {
   await localOwnerVault.lock();
   const db=state.settingsDb;
   state.ready=false;state.service=null;state.budgetService=null;state.settingsDb=null;
@@ -535,6 +539,7 @@ async function lockLocalWorkspace() {
   $("application").hidden=true;applicationBooted=false;
   showLocalOwnerGate(true);
   $("dataStatus").textContent="Locked · Encrypted local vault";
+  } finally { localLockInProgress=false; }
 }
 async function startAuthentication() {
   if(localFirstBuild){
