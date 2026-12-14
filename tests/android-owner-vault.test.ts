@@ -14,7 +14,8 @@ function fake(): NativeOwnerVaultPort {
     unlock: vi.fn(async () => active),
     currentSession: vi.fn(async () => ({ session: active })),
     isUnlocked: vi.fn(async () => ({ unlocked: true })),
-    lock: vi.fn(async () => ({ locked: true }))
+    lock: vi.fn(async () => ({ locked: true })),
+    recordAcceptanceMarker: vi.fn(async () => undefined)
   };
 }
 describe("Android local owner bridge", () => {
