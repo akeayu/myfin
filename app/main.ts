@@ -3,7 +3,7 @@ import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/ca
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
-import { HttpMyfinApiClient } from "../src/platform/http-client.js";
+import type { HttpMyfinApiClient } from "../src/platform/http-client.js";
 import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction, type FinanceAccountBalance, type FinancialSummary } from "../src/finance/finance-service.js";
 import { BudgetService } from "../src/finance/budget-service.js";
@@ -510,6 +510,44 @@ async function runFullAppAcceptance(): Promise<void> {
   console.log("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS",JSON.stringify({entries:entries.length,personalAccounts:(await service.listAccounts("personal")).length,businessAccounts:(await service.listAccounts("business")).length}));
 }
 
+
+async function runLocalOwnerAcceptance() {
+  const keyProvider=new AndroidKeystoreSecretProvider();
+  try {
+    const hasOwner=await localOwnerVault.hasOwner();
+    if(!hasOwner) {
+      const credential="MYFIN-CI-owner-passphrase-2026";
+      const enrolled=await localOwnerVault.enroll({displayName:"MYFIN CI Owner",locale:"en",unlockCredential:credential});
+      await localOwnerVault.lock();
+      let wrongRejected=false;
+      try { await localOwnerVault.unlock({ownerId:enrolled.owner.ownerId,unlockCredential:"wrong-passphrase-0000"}); }
+      catch { wrongRejected=true; }
+      if(!wrongRejected || await localOwnerVault.isUnlocked()) throw new Error("Wrong credentials unlocked the native owner vault.");
+      let lockedKeyDenied=false;
+      try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { lockedKeyDenied=true; }
+      if(!lockedKeyDenied) throw new Error("SQLCipher key access was allowed while the owner vault was locked.");
+      const unlocked=await localOwnerVault.unlock({ownerId:enrolled.owner.ownerId,unlockCredential:credential});
+      if(unlocked.owner.ownerId!==enrolled.owner.ownerId || !(await localOwnerVault.isUnlocked())) throw new Error("Correct credentials did not establish the owner session.");
+      const secret=await keyProvider.getOrCreateSecret("myfin_owner_acceptance");
+      if(!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(secret)) throw new Error("Native key-vault did not provide a valid key after unlock.");
+      await localOwnerVault.lock();
+      let relockDenied=false;
+      try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { relockDenied=true; }
+      if(!relockDenied) throw new Error("SQLCipher key access remained available after explicit lock.");
+      await localOwnerVault.recordAcceptanceMarker("FIRST_INSTALL_WRONG_CREDENTIAL_AND_LOCK_PASS");
+    } else {
+      if(await localOwnerVault.currentSession()!==null || await localOwnerVault.isUnlocked()) throw new Error("A previous process session survived the app restart.");
+      let restartKeyDenied=false;
+      try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { restartKeyDenied=true; }
+      if(!restartKeyDenied) throw new Error("SQLCipher key access was available after process restart without unlock.");
+      await localOwnerVault.recordAcceptanceMarker("PROCESS_RESTART_LOCKED_PASS");
+    }
+  } catch(error) {
+    await localOwnerVault.lock().catch(()=>undefined);
+    await localOwnerVault.recordAcceptanceMarker("FAIL");
+    console.error("MYFIN_OWNER_ACCEPTANCE:FAIL",error);
+  }
+}
 function showLocalOwnerGate(hasOwner:boolean) {
   $("authGate").hidden=false;$("application").hidden=true;
   $("localOwnerPanel").hidden=false;
@@ -542,6 +580,11 @@ async function lockLocalWorkspace() {
   } finally { localLockInProgress=false; }
 }
 async function startAuthentication() {
+  if(localFirstBuild && import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"){
+    if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"){console.error("MYFIN_OWNER_ACCEPTANCE:FAIL native Android required");return;}
+    await runLocalOwnerAcceptance();
+    return;
+  }
   if(localFirstBuild){
     try{
       if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("The local-first Android build requires the native Android platform.");
@@ -563,6 +606,7 @@ async function startAuthentication() {
   const baseUrl=(import.meta.env.VITE_MYFIN_API_BASE_URL as string|undefined)?.trim();
   if(!baseUrl){authView("login");authError("MYFIN secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.");return;}
   try{
+    const { HttpMyfinApiClient } = await import("../src/platform/http-client.js");
     apiClient=new HttpMyfinApiClient(baseUrl,sessionVault);
     const saved=await sessionVault.read();if(!saved){authView("login");return;}
     let profile=await apiClient.getProfile();
