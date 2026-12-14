@@ -86,12 +86,16 @@ for (const [name, marker] of lifecycle) {
     const classClose = activity.lastIndexOf("}");
     if (classClose < 0) throw new Error("MainActivity closing brace not found.");
     activity = activity.slice(0, classClose) + "\n" + method + "\n" + activity.slice(classClose);
-  } else if (!activity.includes("NATIVE_ACTIVITY_" + name.toUpperCase())) {
+  } else {
     const methodStart = signature.exec(activity);
     const openBrace = activity.indexOf("{", methodStart.index) + 1;
-    const lockCall = name === "onPause" || name === "onStop" || name === "onDestroy"
-      ? "\n        MyfinOwnerVaultPlugin.lockForLifecycle();" : "";
-    activity = activity.slice(0, openBrace) + "\n        " + marker + lockCall + activity.slice(openBrace);
+    const insertions = [];
+    if (!activity.includes("NATIVE_ACTIVITY_" + name.toUpperCase())) insertions.push(marker);
+    if ((name === "onPause" || name === "onStop" || name === "onDestroy") &&
+        !activity.includes("MyfinOwnerVaultPlugin.lockForLifecycle();")) {
+      insertions.push("MyfinOwnerVaultPlugin.lockForLifecycle();");
+    }
+    if (insertions.length) activity = activity.slice(0, openBrace) + "\n        " + insertions.join("\n        ") + activity.slice(openBrace);
   }
 }
 await writeFile(activityPath, activity);
