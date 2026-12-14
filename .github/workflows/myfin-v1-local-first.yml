@@ -79,9 +79,10 @@ jobs:
           java-version: "21"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Build local-first web bundle
+      - name: Build local-first owner-vault acceptance bundle
         env:
           VITE_MYFIN_LOCAL_FIRST: "1"
+          VITE_MYFIN_OWNER_ACCEPTANCE: "1"
         run: npm run build:android-app
       - name: Sync Capacitor Android project
         run: |
@@ -103,6 +104,60 @@ jobs:
       - name: Upload exact-SHA Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: myfin-local-first-android-${{ github.sha }}
+          name: myfin-owner-vault-acceptance-debug-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  android-owner-emulator-acceptance:
+    needs: android-native-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Assert checked-out SHA
+        shell: bash
+        run: |
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
+      - name: Download native acceptance APK
+        uses: actions/download-artifact@v4
+        with:
+          name: myfin-owner-vault-acceptance-debug-${{ github.sha }}
+          path: artifacts
+      - name: Run clean-install, wrong-credential, lock and process-restart acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install artifacts/app-debug.apk
+            adb shell pm clear com.myfin.app
+            adb logcat -c
+            adb shell monkey -p com.myfin.app 1
+            first_pass=0
+            for attempt in $(seq 1 90); do
+              if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FIRST_INSTALL_WRONG_CREDENTIAL_AND_LOCK_PASS; then first_pass=1; break; fi
+              if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FAIL; then adb logcat -d; exit 1; fi
+              sleep 2
+            done
+            if [ "$first_pass" -ne 1 ]; then adb logcat -d; echo "First-install owner acceptance marker was not observed."; exit 1; fi
+            adb shell am force-stop com.myfin.app
+            adb logcat -c
+            adb shell monkey -p com.myfin.app 1
+            restart_pass=0
+            for attempt in $(seq 1 60); do
+              if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q PROCESS_RESTART_LOCKED_PASS; then restart_pass=1; break; fi
+              if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FAIL; then adb logcat -d; exit 1; fi
+              sleep 2
+            done
+            if [ "$restart_pass" -ne 1 ]; then adb logcat -d; echo "Process-restart lock marker was not observed."; exit 1; fi
+            adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S'
