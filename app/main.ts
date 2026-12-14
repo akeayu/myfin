@@ -511,46 +511,67 @@ async function runFullAppAcceptance(): Promise<void> {
 }
 
 
+async function waitForLocalOwner(predicate:()=>boolean|Promise<boolean>,description:string) {
+  for(let attempt=0;attempt<150;attempt++) {
+    if(await predicate())return;
+    await new Promise<void>(resolve=>window.setTimeout(resolve,100));
+  }
+  throw new Error("Timed out waiting for "+description+".");
+}
+function submitLocalOwnerForm(id:string) {
+  $(id).dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
+}
 async function runLocalOwnerAcceptance() {
   const keyProvider=new AndroidKeystoreSecretProvider();
+  const credential="MYFIN-CI-owner-passphrase-2026";
   try {
     const hasOwner=await localOwnerVault.hasOwner();
     if(!hasOwner) {
-      const credential="MYFIN-CI-owner-passphrase-2026";
-      const enrolled=await localOwnerVault.enroll({displayName:"MYFIN CI Owner",locale:"en",unlockCredential:credential});
-      await localOwnerVault.lock();
-      let wrongRejected=false;
-      try { await localOwnerVault.unlock({ownerId:enrolled.owner.ownerId,unlockCredential:"wrong-passphrase-0000"}); }
-      catch { wrongRejected=true; }
-      if(!wrongRejected || await localOwnerVault.isUnlocked()) throw new Error("Wrong credentials unlocked the native owner vault.");
+      showLocalOwnerGate(false);
+      $<HTMLInputElement>("ownerDisplayName").value="MYFIN CI Owner";
+      $<HTMLSelectElement>("ownerLocale").value="en";
+      $<HTMLInputElement>("ownerEnrollCredential").value=credential;
+      $<HTMLInputElement>("ownerEnrollConfirm").value=credential;
+      submitLocalOwnerForm("ownerEnrollForm");
+      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"owner enrollment screen to open the local workspace");
+      const enrolled=await localOwnerVault.currentSession();
+      if(!enrolled)throw new Error("Enrollment screen did not establish a native owner session.");
+      await lockLocalWorkspace();
+      $<HTMLInputElement>("ownerUnlockCredential").value="wrong-passphrase-0000";
+      submitLocalOwnerForm("ownerUnlockForm");
+      await waitForLocalOwner(()=>$("authError").hidden===false,"wrong-credential screen rejection");
+      if(await localOwnerVault.isUnlocked())throw new Error("Wrong credentials unlocked the native owner vault.");
       let lockedKeyDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { lockedKeyDenied=true; }
-      if(!lockedKeyDenied) throw new Error("SQLCipher key access was allowed while the owner vault was locked.");
-      const unlocked=await localOwnerVault.unlock({ownerId:enrolled.owner.ownerId,unlockCredential:credential});
-      if(unlocked.owner.ownerId!==enrolled.owner.ownerId || !(await localOwnerVault.isUnlocked())) throw new Error("Correct credentials did not establish the owner session.");
+      if(!lockedKeyDenied)throw new Error("SQLCipher key access was allowed while the owner vault was locked.");
+      $<HTMLInputElement>("ownerUnlockCredential").value=credential;
+      submitLocalOwnerForm("ownerUnlockForm");
+      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-credential screen unlock");
       const secret=await keyProvider.getOrCreateSecret("myfin_owner_acceptance");
-      if(!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(secret)) throw new Error("Native key-vault did not provide a valid key after unlock.");
+      if(!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(secret))throw new Error("Native key-vault did not provide a valid key after unlock.");
       const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
       await db.execute("CREATE TABLE IF NOT EXISTS owner_acceptance_probe (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
       await db.run("INSERT OR REPLACE INTO owner_acceptance_probe(id,value) VALUES(1,?)",["persisted-after-process-restart"]);
       await db.close();
-      await localOwnerVault.lock();
+      await lockLocalWorkspace();
       let relockDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { relockDenied=true; }
-      if(!relockDenied) throw new Error("SQLCipher key access remained available after explicit lock.");
+      if(!relockDenied)throw new Error("SQLCipher key access remained available after explicit lock.");
       await localOwnerVault.recordAcceptanceMarker("FIRST_INSTALL_WRONG_CREDENTIAL_AND_LOCK_PASS");
     } else {
-      if(await localOwnerVault.currentSession()!==null || await localOwnerVault.isUnlocked()) throw new Error("A previous process session survived the app restart.");
+      if(await localOwnerVault.currentSession()!==null||await localOwnerVault.isUnlocked())throw new Error("A previous process session survived the app restart.");
       let restartKeyDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { restartKeyDenied=true; }
-      if(!restartKeyDenied) throw new Error("SQLCipher key access was available after process restart without unlock.");
-      const credential="MYFIN-CI-owner-passphrase-2026";
-      await localOwnerVault.unlock({ownerId:"",unlockCredential:credential});
+      if(!restartKeyDenied)throw new Error("SQLCipher key access was available after process restart without unlock.");
+      showLocalOwnerGate(true);
+      $<HTMLInputElement>("ownerUnlockCredential").value=credential;
+      submitLocalOwnerForm("ownerUnlockForm");
+      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"owner unlock screen after process restart");
       const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
       const rows=await db.query<{value:string}>("SELECT value FROM owner_acceptance_probe WHERE id=1");
-      if(rows[0]?.value!=="persisted-after-process-restart") throw new Error("SQLCipher data did not survive the owner-vault process restart.");
+      if(rows[0]?.value!=="persisted-after-process-restart")throw new Error("SQLCipher data did not survive the owner-vault process restart.");
       await db.close();
-      await localOwnerVault.lock();
+      await lockLocalWorkspace();
       await localOwnerVault.recordAcceptanceMarker("PROCESS_RESTART_LOCKED_AND_SQLCIPHER_REOPEN_PASS");
     }
   } catch(error) {
