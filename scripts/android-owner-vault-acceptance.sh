@@ -1,7 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-adb install artifacts/app-debug.apk
+# TCG emulators can report boot-complete before PackageManager is ready.
+adb wait-for-device
+boot_ready=0
+for attempt in $(seq 1 90); do
+  if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] &&
+     adb shell cmd package list packages >/dev/null 2>&1; then
+    boot_ready=1
+    break
+  fi
+  sleep 2
+done
+if [ "$boot_ready" -ne 1 ]; then
+  adb logcat -d
+  echo "Android package service did not become ready after emulator boot."
+  exit 1
+fi
+
+install_ok=0
+for attempt in $(seq 1 5); do
+  if adb install artifacts/app-debug.apk; then
+    install_ok=1
+    break
+  fi
+  echo "APK install attempt $attempt failed; waiting for PackageManager recovery."
+  sleep 5
+  adb wait-for-device
+done
+if [ "$install_ok" -ne 1 ]; then
+  adb shell getprop
+  adb logcat -d
+  echo "APK installation failed after five attempts."
+  exit 1
+fi
+
 adb shell pm clear com.myfin.app
 adb logcat -c
 adb shell monkey -p com.myfin.app 1
