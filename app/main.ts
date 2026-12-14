@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
+import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
 import { HttpMyfinApiClient } from "../src/platform/http-client.js";
 import type { PublicProfile } from "../src/platform/backend-contracts.js";
@@ -27,6 +28,8 @@ let pendingTransactionKey: string | null = null;
 let pendingCategoryType: "income" | "expense" = "income";
 let apiClient: HttpMyfinApiClient | null = null;
 const sessionVault = new AndroidSecureSessionVault();
+const localOwnerVault = new AndroidLocalOwnerVault();
+const localFirstBuild = import.meta.env.VITE_MYFIN_LOCAL_FIRST === "1";
 let applicationBooted = false;
 
 function toast(message: string) {
@@ -212,6 +215,7 @@ function openEntry(type: EntryType) {
 }
 async function boot() {
   try {
+    if (localFirstBuild && !(await localOwnerVault.isUnlocked())) throw new Error("Unlock MYFIN before opening the encrypted finance database.");
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : import.meta.env.VITE_MYFIN_PREVIEW === "1" ? "myfin_finance_preview" : "myfin_finance_v2", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
     state.settingsDb=db;
@@ -394,9 +398,39 @@ function wireEvents() {
   $("subscriptionPlans").addEventListener("click", async event => { const target=event.target; if(!(target instanceof Element)) return; const button=target.closest<HTMLButtonElement>("[data-subscribe]"); if(!button||!apiClient)return; button.disabled=true; try { const result=apiMessage(await apiClient.createSubscriptionCheckout(button.dataset.subscribe as "personal_pro"|"business_pro"|"enterprise"|"iroka")); const url=new URL(result.checkoutUrl); if(url.protocol!=="https:")throw new Error("Unsafe checkout URL."); window.location.assign(url.toString()); } catch(error) { toast(error instanceof Error?error.message:"Checkout could not be started."); button.disabled=false; } });
   $("currentSubscription").addEventListener("click", async event => { const target=event.target; if(!(target instanceof Element))return; const button=target.closest<HTMLButtonElement>("[data-cancel-subscription]"); if(!button||!apiClient)return; button.disabled=true; try { apiMessage(await apiClient.cancelSubscription()); await loadSubscriptions(); toast("Subscription cancellation scheduled."); } catch(error) { toast(error instanceof Error?error.message:"Cancellation failed."); button.disabled=false; } });
   $("logoutButton").addEventListener("click",async()=>{
+    if(localFirstBuild){await lockLocalWorkspace();return;}
     try{const saved=await sessionVault.read();if(apiClient&&saved)await apiClient.logout(saved.sessionId);else await sessionVault.clear();}
     catch(error){toast(error instanceof Error?error.message:"Sign-out failed.");return;}
     $("application").hidden=true;$("authGate").hidden=false;applicationBooted=false;authView("login");
+  });
+  $("ownerLockButton").addEventListener("click",()=>void lockLocalWorkspace());
+  $("ownerEnrollForm").addEventListener("submit",async event=>{
+    event.preventDefault();clearAuthError();
+    const button=$<HTMLButtonElement>("ownerEnrollSubmit");button.disabled=true;
+    const credential=$<HTMLInputElement>("ownerEnrollCredential").value;
+    const confirmation=$<HTMLInputElement>("ownerEnrollConfirm").value;
+    try{
+      if(credential!==confirmation)throw new Error("The passphrases do not match.");
+      const session=await localOwnerVault.enroll({
+        displayName:$<HTMLInputElement>("ownerDisplayName").value.trim(),
+        locale:$<HTMLSelectElement>("ownerLocale").value as "am"|"en",
+        unlockCredential:credential
+      });
+      $("ownerEnrollForm").reset();
+      await openLocalWorkspace(session);
+    }catch(error){authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
+    finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";}
+  });
+  $("ownerUnlockForm").addEventListener("submit",async event=>{
+    event.preventDefault();clearAuthError();
+    const button=$<HTMLButtonElement>("ownerUnlockSubmit");button.disabled=true;
+    const credential=$<HTMLInputElement>("ownerUnlockCredential").value;
+    try{
+      const session=await localOwnerVault.unlock({ownerId:"",unlockCredential:credential});
+      $("ownerUnlockForm").reset();
+      await openLocalWorkspace(session);
+    }catch(error){authError(error instanceof Error?error.message:"Unable to unlock MYFIN.");}
+    finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockCredential").value="";}
   });
   $("registerKind").addEventListener("change",()=>{
     const organization=$<HTMLSelectElement>("registerKind").value==="organization";
@@ -475,7 +509,45 @@ async function runFullAppAcceptance(): Promise<void> {
   console.log("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS",JSON.stringify({entries:entries.length,personalAccounts:(await service.listAccounts("personal")).length,businessAccounts:(await service.listAccounts("business")).length}));
 }
 
+function showLocalOwnerGate(hasOwner:boolean) {
+  $("authGate").hidden=false;$("application").hidden=true;
+  $("localOwnerPanel").hidden=false;
+  document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
+  $("ownerEnrollForm").hidden=hasOwner;$("ownerUnlockForm").hidden=!hasOwner;
+  $("authTitle").textContent=hasOwner?"Unlock MYFIN":"Create your local MYFIN vault";
+  $("authIntro").textContent=hasOwner?"Your finance data stays on this device. Enter your local passphrase to continue.":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.";
+  clearAuthError();
+}
+async function openLocalWorkspace(session:import("../src/platform/local-runtime-contracts.js").LocalOwnerSession) {
+  if(!(await localOwnerVault.isUnlocked()))throw new Error("The native owner vault did not confirm an unlocked session.");
+  $("authGate").hidden=true;$("application").hidden=false;
+  $("profileName").value=session.owner.displayName;
+  $("profileLocale").value=session.owner.locale==="am"?"am-ET":"en-ET";
+  state.entity="personal";$("entityBtn").textContent="👤 ግል ▾";$("settingsEntity").textContent="ግል";
+  if(!applicationBooted){applicationBooted=true;await boot();}
+}
+async function lockLocalWorkspace() {
+  await localOwnerVault.lock();
+  const db=state.settingsDb;
+  state.ready=false;state.service=null;state.budgetService=null;state.settingsDb=null;
+  state.accounts=[];state.accountBalances=[];state.financialSummary=[];state.entries=[];
+  if(db)await db.close().catch(()=>undefined);
+  $("application").hidden=true;applicationBooted=false;
+  showLocalOwnerGate(true);
+  $("dataStatus").textContent="Locked · Encrypted local vault";
+}
 async function startAuthentication() {
+  if(localFirstBuild){
+    try{
+      if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("The local-first Android build requires the native Android platform.");
+      if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1")throw new Error("Acceptance and preview modes are prohibited in a local-first release build.");
+      const hasOwner=await localOwnerVault.hasOwner();
+      const session=await localOwnerVault.currentSession();
+      if(session && await localOwnerVault.isUnlocked())await openLocalWorkspace(session);
+      else showLocalOwnerGate(hasOwner);
+    }catch(error){showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Local owner vault is unavailable.");}
+    return;
+  }
   if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1"){
     if(import.meta.env.VITE_MYFIN_PREVIEW==="1")$("previewNotice").hidden=false;
     $("authGate").hidden=true;$("application").hidden=false;
@@ -494,6 +566,10 @@ async function startAuthentication() {
   }catch(error){authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved MYFIN session.");}
 }
 wireEvents();
+if(localFirstBuild){
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void localOwnerVault.lock();});
+  window.addEventListener("pagehide",()=>{void localOwnerVault.lock();});
+}
 applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 window.setTimeout(()=>{const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),450);},950);
 startAuthentication();
