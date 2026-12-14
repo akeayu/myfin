@@ -8,6 +8,7 @@ export interface NativeOwnerVaultPort {
   currentSession(): Promise<{ session: LocalOwnerSession | null }>;
   isUnlocked(): Promise<{ unlocked: boolean }>;
   lock(): Promise<{ locked: boolean }>;
+  recordAcceptanceMarker(options: { marker: string }): Promise<void>;
 }
 const nativeOwnerVault = registerPlugin<NativeOwnerVaultPort>("MyfinOwnerVault");
 
@@ -48,6 +49,10 @@ export class AndroidLocalOwnerVault implements LocalOwnerVault {
   async lock(): Promise<void> {
     const result = await this.native.lock();
     if (result.locked !== true) throw new Error("MYFIN did not confirm the local owner lock.");
+  }
+
+  async recordAcceptanceMarker(marker: string): Promise<void> {
+    await this.native.recordAcceptanceMarker({ marker });
   }
 
   async isUnlocked(): Promise<boolean> {
