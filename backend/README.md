@@ -5,10 +5,16 @@ This is the MYFIN identity, organization and subscription-state API runtime. It 
 ## Run locally
 1. Provision a PostgreSQL database and apply no manual SQL; the service applies the checked-in migrations on startup.
 2. Copy `.env.example` to a private environment file or configure the variables in the hosting platform.
-3. Set `DATABASE_URL`, distinct random `AUTH_TOKEN_SECRET` and `CHALLENGE_CODE_PEPPER` values of at least 32 bytes, SMTP host/port/user/password/from, and exact allowed browser origins.
+3. Set `DATABASE_URL`, distinct random `AUTH_TOKEN_SECRET` and `CHALLENGE_CODE_PEPPER` values of at least 32 bytes, EMAIL_PROVIDER=brevo, BREVO_API_KEY, BREVO_FROM_EMAIL and optional BREVO_SENDER_NAME (or SMTP host/port/user/password/from for compatible hosts), and exact allowed browser origins.
 4. Install dependencies with `npm install`.
 5. Start with `npm run start:api`.
 6. Check `GET /health`.
+
+## Email delivery
+- Set `EMAIL_PROVIDER=brevo` on Render. Configure `BREVO_API_KEY` as a secret and `BREVO_FROM_EMAIL` to an address verified in the Brevo account; `BREVO_SENDER_NAME` is optional.
+- The Brevo adapter uses the HTTPS v3 API, validates credentials with `GET /v3/account` before the production listener opens, and sends verification/recovery messages through `POST /v3/smtp/email`. Requests have a 10-second timeout and provider response bodies are not logged or exposed.
+- SMTP remains supported with `EMAIL_PROVIDER=smtp` for hosts that permit outbound SMTP. Render's outbound SMTP restrictions make Brevo HTTPS the recommended hosted configuration.
+- A successful provider account check proves API authentication, not inbox placement. Send controlled verification and recovery messages and complete both one-time-code flows before accepting the deployment.
 
 ## Production startup gate
 - Production requires a remote PostgreSQL URL with `sslmode=require` or stricter; certificate validation is enabled.
