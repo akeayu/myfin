@@ -419,6 +419,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void commitDatabaseKeyRotation(PluginCall call) {
         try {
+            requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
             String pendingId = prefs().getString(PENDING_ID, null);
             String pending = prefs().getString(PENDING, null);
@@ -433,6 +434,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void abortDatabaseKeyRotation(PluginCall call) {
         try {
+            requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
             String pendingId = prefs().getString(PENDING_ID, null);
             if (pendingId == null || !pendingId.equals(rotationId))
