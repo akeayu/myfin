@@ -129,6 +129,40 @@ export class SmtpIdentityDelivery {
     await this.transport.sendMail({from:this.from,to:email,subject:"MYFIN account recovery",text:"Your MYFIN account recovery code is "+code+". It expires at "+expiresAt+". If you did not request this, secure your account."});
   }
 }
+
+export class BrevoIdentityDelivery {
+  private readonly apiKey:string;
+  private readonly from:string;
+  private readonly senderName:string;
+  private readonly endpoint="https://api.brevo.com/v3";
+  constructor(options:{apiKey:string;from:string;senderName?:string}){
+    this.apiKey=options.apiKey.trim();
+    this.from=options.from.trim();
+    this.senderName=options.senderName?.trim()||"MYFIN";
+    if(!this.apiKey)throw new Error("BREVO_API_KEY is required.");
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(this.from))throw new Error("BREVO_FROM_EMAIL must be a valid verified sender address.");
+  }
+  private async request(path:string,body?:Record<string,unknown>):Promise<void>{
+    const response=await fetch(this.endpoint+path,{
+      method:body?"POST":"GET",
+      headers:{"api-key":this.apiKey,"accept":"application/json",...(body?{"content-type":"application/json"}:{})},
+      ...(body?{body:JSON.stringify(body)}:{}),
+      signal:AbortSignal.timeout(10000)
+    });
+    if(!response.ok)throw new Error("Brevo email provider request failed with HTTP "+response.status+".");
+  }
+  async verify():Promise<void>{await this.request("/account");}
+  close():void{}
+  private async send(email:string,subject:string,textContent:string):Promise<void>{
+    await this.request("/smtp/email",{sender:{name:this.senderName,email:this.from},to:[{email}],subject,textContent});
+  }
+  async sendVerification(email:string,code:string,expiresAt:string):Promise<void>{
+    await this.send(email,"Verify your MYFIN account","Your MYFIN verification code is "+code+". It expires at "+expiresAt+". If you did not request this, ignore this message.");
+  }
+  async sendRecovery(email:string,code:string,expiresAt:string):Promise<void>{
+    await this.send(email,"MYFIN account recovery","Your MYFIN account recovery code is "+code+". It expires at "+expiresAt+". If you did not request this, secure your account.");
+  }
+}
 export class PostgresRateLimiter {
   constructor(private readonly pool:Pool,private readonly limits:Readonly<Record<string,number>>={register:5,login:10,verify:10,recovery:5}){}
   async assertAllowed(key:string,operation:"register"|"login"|"verify"|"recovery"):Promise<void>{
