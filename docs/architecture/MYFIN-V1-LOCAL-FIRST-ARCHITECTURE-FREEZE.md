@@ -88,13 +88,17 @@ No UI module may directly access SQLite, native key APIs, Node APIs or network s
 - Encrypted export/import, backup verification, recovery and safe restore.
 - Local data integrity diagnostics and migration status.
 
-### Advanced v1.0 scope — include where it can be validated end-to-end
-- Recurring transaction templates and due reminders (local scheduling only).
-- Debt/loan and receivable/payable tracking.
-- CSV import/export and PDF/CSV financial reports.
-- Custom account/category management.
-- Multi-currency account balances without exchange-rate assumptions.
-- Local audit log and configurable data export.
+### Complete financial workflows — required before final v1.0
+- Recurring transaction templates, local schedules, due reminders and safe posting confirmation.
+- Debt/loan, receivable and payable tracking with repayment/settlement history.
+- CSV transaction import/export and PDF/CSV financial statements and reports.
+- Custom account/category management, account activity and transaction search/filter.
+- Multi-currency account balances with explicit currency labels; any exchange rate must be user-entered and auditable. No implicit or network-fetched conversion.
+- Local audit history, linked corrections/reversals and configurable data export.
+- Budget utilization, threshold alerts and savings-goal history.
+- Complete first-run, lock/unlock, backup/restore, migration and restart workflows on both platforms.
+
+Every item above is a v1.0 acceptance requirement, not a placeholder or a post-release promise. If an item cannot be completed and validated, v1.0 must not be declared feature-complete.
 
 ### Explicitly excluded from v1.0 core
 - Hosted API, PostgreSQL, cloud account registration, email verification and remote password recovery.
