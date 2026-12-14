@@ -29,14 +29,14 @@ function validateProductionConfiguration(connectionString:string,origins:string[
   const provider=process.env.EMAIL_PROVIDER??"smtp";
   if(provider==="brevo"){
     required("BREVO_API_KEY");
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(required("BREVO_FROM_EMAIL")))throw new Error("BREVO_FROM_EMAIL must be a valid verified sender address.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(required("BREVO_FROM_EMAIL")))throw new Error("BREVO_FROM_EMAIL must be a valid verified sender address.");
   } else if(provider==="smtp"){
     const smtpPort=Number(required("SMTP_PORT"));
     const smtpSecure=process.env.SMTP_SECURE==="true";
     if(!Number.isInteger(smtpPort)||![465,587].includes(smtpPort))throw new Error("Production SMTP_PORT must be 465 or 587.");
     if(smtpSecure!==(smtpPort===465))throw new Error("Use implicit TLS on port 465 or STARTTLS on port 587 (SMTP_SECURE=false).");
     if(process.env.SMTP_REQUIRE_TLS==="false")throw new Error("SMTP_REQUIRE_TLS cannot be disabled in production.");
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(required("SMTP_FROM")))throw new Error("SMTP_FROM must be a valid sender email address on the verified provider domain.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(required("SMTP_FROM")))throw new Error("SMTP_FROM must be a valid sender email address on the verified provider domain.");
   } else throw new Error("EMAIL_PROVIDER must be brevo or smtp.");
 }
 async function migrate(pool:Pool) {
