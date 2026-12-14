@@ -123,6 +123,7 @@ if (missingNativeDependencies.length > 0) {
   appGradle = appGradle.replace(/dependencies\s*\{/, match => match + "\n" + missingNativeDependencies.join("\n"));
   await writeFile(appGradlePath, appGradle);
 }
+await writeFile(appGradlePath, appGradle);
 
 const manifestPath = "android/app/src/main/AndroidManifest.xml";
 let manifest = await readFile(manifestPath, "utf8");
