@@ -12,6 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.text.SimpleDateFormat;
 import java.util.UUID;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
@@ -86,17 +90,23 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         finally { spec.clearPassword(); }
     }
 
+    private static String isoTimestamp(long timeMillis) {
+        SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format.format(new Date(timeMillis));
+    }
+
     private static JSObject session(SharedPreferences p) {
         JSObject owner=new JSObject();
         owner.put("ownerId",p.getString(OWNER_ID,""));
         owner.put("displayName",p.getString(DISPLAY_NAME,""));
         owner.put("locale",p.getString(LOCALE,"am"));
         owner.put("createdAt",p.getString(CREATED_AT,""));
-        String now=java.time.Instant.now().toString();
+        long now=System.currentTimeMillis();
         JSObject result=new JSObject();
         result.put("owner",owner);
-        result.put("issuedAt",now);
-        result.put("expiresAt",java.time.Instant.now().plusSeconds(12*60*60).toString());
+        result.put("issuedAt",isoTimestamp(now));
+        result.put("expiresAt",isoTimestamp(now+12L*60L*60L*1000L));
         return result;
     }
 
@@ -133,7 +143,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             byte[] salt=new byte[SALT_BYTES]; new SecureRandom().nextBytes(salt);
             byte[] verifier=derive(secret,salt);
             String id=UUID.randomUUID().toString();
-            String created=java.time.Instant.now().toString();
+            String created=isoTimestamp(System.currentTimeMillis());
             boolean saved=p.edit().putString(OWNER_ID,id).putString(DISPLAY_NAME,name.trim())
                 .putString(LOCALE,locale).putString(CREATED_AT,created)
                 .putString(SALT,Base64.encodeToString(salt,Base64.NO_WRAP))
