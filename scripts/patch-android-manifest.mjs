@@ -7,10 +7,13 @@ const smokePluginSource = "native/android/MyfinSmokeMarkerPlugin.java";
 const smokePluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSmokeMarkerPlugin.java";
 const sessionPluginSource = "native/android/MyfinSessionVaultPlugin.java";
 const sessionPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSessionVaultPlugin.java";
+const ownerPluginSource = "native/android/MyfinOwnerVaultPlugin.java";
+const ownerPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinOwnerVaultPlugin.java";
 await mkdir(dirname(pluginTarget), { recursive: true });
 await copyFile(pluginSource, pluginTarget);
 await copyFile(smokePluginSource, smokePluginTarget);
 await copyFile(sessionPluginSource, sessionPluginTarget);
+await copyFile(ownerPluginSource, ownerPluginTarget);
 
 // Keep Android/Gradle dependency resolution resilient to a transient Maven Central
 // endpoint issue while retaining Google Maven for Android-specific artifacts.
@@ -25,7 +28,8 @@ let activity = await readFile(activityPath, "utf8");
 const requiredRegistrations = [
   ["MyfinKeyVaultPlugin.class", "registerPlugin(MyfinKeyVaultPlugin.class);"],
   ["MyfinSmokeMarkerPlugin.class", "registerPlugin(MyfinSmokeMarkerPlugin.class);"],
-  ["MyfinSessionVaultPlugin.class", "registerPlugin(MyfinSessionVaultPlugin.class);"]
+  ["MyfinSessionVaultPlugin.class", "registerPlugin(MyfinSessionVaultPlugin.class);"],
+  ["MyfinOwnerVaultPlugin.class", "registerPlugin(MyfinOwnerVaultPlugin.class);"]
 ];
 const classPattern = /public class MainActivity extends BridgeActivity\s*\{/;
 if (!classPattern.test(activity)) throw new Error("Capacitor MainActivity class declaration not found.");
@@ -93,6 +97,12 @@ console.log("PASS: onCreate marker insertion is unconditional and plugin-registr
 
 const appGradlePath = "android/app/build.gradle";
 let appGradle = await readFile(appGradlePath, "utf8");
+if (!appGradle.includes('MYFIN_LOCAL_FIRST')) {
+  if (!/android\\s*\\{/.test(appGradle)) throw new Error("Android Gradle block not found.");
+  appGradle = appGradle.replace(/android\\s*\\{/, match => match + "\\n    buildFeatures { buildConfig true }");
+  if (!/defaultConfig\\s*\\{/.test(appGradle)) throw new Error("Android defaultConfig block not found.");
+  appGradle = appGradle.replace(/defaultConfig\\s*\\{/, match => match + '\\n        buildConfigField "boolean", "MYFIN_LOCAL_FIRST", (project.hasProperty("myfinLocalFirst") && project.property("myfinLocalFirst").toString().toBoolean()).toString()');
+}
 const nativeDependencies = [
   "    implementation 'net.zetetic:sqlcipher-android:4.17.0@aar'",
   '    implementation "androidx.sqlite:sqlite:2.4.0"'
