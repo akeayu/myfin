@@ -104,10 +104,10 @@ Do not substitute browser localStorage, plaintext SQLite or an unencrypted JSON 
 | Reports | Basic totals and income/expense summaries | Date-range reports, cash flow, net worth, category/account reports, PDF/CSV export |
 | Calendar | Ethiopian/Gregorian conversion and date provenance | Broader boundary/leap/Pagume regression and UI validation |
 | Multi-currency | Currency code and per-account currency fields | Explicit currency support; no implied FX conversion |
-| Recurring items | Not found in current product UI/domain inventory | Add local recurring templates/reminders or explicitly defer from v1.0 |
-| Debt/loans | Basic liability/receivable account types only | Add loan/debt tracking and repayment schedules or explicitly defer |
-| Import/export | Encrypted backup service primitives | User-facing encrypted file picker, export, import, validation and restore |
-| Search/audit | Journal history and command receipts foundations | Search, filter, audit history and visible correction lineage |
+| Recurring items | Not found in current product UI/domain inventory | P0: implement local recurring templates/reminders and safe posting confirmation |
+| Debt/loans | Basic liability/receivable account types only | P0: implement debt/loan, receivable/payable and repayment/settlement history |
+| Import/export | Encrypted backup service primitives | P0: user-facing encrypted backup file workflow plus CSV transaction import/export and PDF/CSV reports |
+| Search/audit | Journal history and command receipts foundations | P0: search/filter, audit history and visible correction lineage |
 | Business workflows | Local business workspace | No remote invitations/collaboration in local-only v1.0 |
 
 A visible page or database table is not sufficient evidence that a complete user workflow exists. Each release feature must be verified from UI action through service, database transaction and restart persistence.
@@ -184,12 +184,11 @@ The test inventory is a good foundation, but current coverage is platform-asymme
 8. Complete advanced responsive UI and Amharic/English accessibility audit.
 9. Build exact-SHA Android and Windows CI acceptance workflows.
 
-### P1 — Include if end-to-end validated before freeze
-- Recurring transactions/reminders.
-- Debt/loan tracking and repayments.
-- CSV import/export and PDF/CSV reports.
-- Advanced report filters, search and local audit history.
-- Enhanced budget alerts and goal history.
+### P1 — Quality and depth improvements within the v1.0 build
+- Enhanced report visualizations and comparison periods.
+- Advanced budget alerts and forecasting.
+- Expanded account reconciliation and bulk categorization.
+- Additional accessibility, localization and performance hardening.
 
 ### P2 — Post-v1.0 or optional modules
 - Cloud sync, online identity, hosted subscriptions/payments, remote teams and IROKA cloud intelligence.
