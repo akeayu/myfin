@@ -14,7 +14,7 @@
     "build:android-finance-smoke": "vite build --config vite.android-finance-smoke.config.ts",
     "start:api": "tsx src/server.ts",
     "dev:api": "tsx watch src/server.ts",
-    "test:backend-integration": "vitest run tests/postgres-runtime.integration.test.ts tests/smtp-delivery.integration.test.ts"
+    "test:backend-integration": "vitest run tests/postgres-runtime.integration.test.ts tests/smtp-delivery.integration.test.ts tests/brevo-delivery.integration.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
