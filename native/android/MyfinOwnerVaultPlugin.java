@@ -114,7 +114,10 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         activeSession=session(p);
         sessionExpiresAt=System.currentTimeMillis()+12L*60L*60L*1000L;
         unlocked=true;
-        p.edit().putInt(FAILURES,0).putLong(LOCKED_UNTIL,0L).commit();
+        if (!p.edit().putInt(FAILURES,0).putLong(LOCKED_UNTIL,0L).commit()) {
+            lockForLifecycle();
+            throw new IllegalStateException("Unable to persist MYFIN owner unlock state.");
+        }
     }
 
     @PluginMethod
@@ -174,7 +177,10 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             if(!matches) {
                 int failures=p.getInt(FAILURES,0)+1;
                 long delay=failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
-                p.edit().putInt(FAILURES,failures).putLong(LOCKED_UNTIL,delay==0?0L:now+delay).commit();
+                if (!p.edit().putInt(FAILURES,failures).putLong(LOCKED_UNTIL,delay==0?0L:now+delay).commit()) {
+                    lockForLifecycle();
+                    throw new IllegalStateException("Unable to persist the MYFIN unlock throttle state.");
+                }
                 lockForLifecycle();
                 throw new SecurityException("Unable to unlock MYFIN. Check your passphrase and try again.");
             }
