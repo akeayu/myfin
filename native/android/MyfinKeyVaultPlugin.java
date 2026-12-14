@@ -155,7 +155,14 @@ public class MyfinKeyVaultPlugin extends Plugin {
         }
     }
 
+    private void requireOwnerUnlocked() {
+        if (BuildConfig.MYFIN_LOCAL_FIRST && !MyfinOwnerVaultPlugin.isUnlocked()) {
+            throw new SecurityException("Unlock MYFIN before accessing the encrypted finance database.");
+        }
+    }
+
     private byte[] activeKey(String database) throws Exception {
+        requireOwnerUnlocked();
         trace("ACTIVE_KEY_PREF_READ_BEGIN");
         String stored = prefs().getString(ACTIVE, null);
         trace("ACTIVE_KEY_PREF_READ_COMPLETE stored=" + (stored != null));
@@ -306,6 +313,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void verifyDatabaseKey(PluginCall call) {
         SQLiteDatabase database = null;
+        requireOwnerUnlocked();
         trace("VERIFY_DATABASE_KEY_CALL_BEGIN");
         try {
             String name = call.getString("database", "");
