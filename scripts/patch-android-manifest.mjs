@@ -5,15 +5,27 @@ const pluginSource = "native/android/MyfinKeyVaultPlugin.java";
 const pluginTarget = "android/app/src/main/java/com/myfin/app/MyfinKeyVaultPlugin.java";
 const smokePluginSource = "native/android/MyfinSmokeMarkerPlugin.java";
 const smokePluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSmokeMarkerPlugin.java";
+const sessionPluginSource = "native/android/MyfinSessionVaultPlugin.java";
+const sessionPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSessionVaultPlugin.java";
 await mkdir(dirname(pluginTarget), { recursive: true });
 await copyFile(pluginSource, pluginTarget);
 await copyFile(smokePluginSource, smokePluginTarget);
+await copyFile(sessionPluginSource, sessionPluginTarget);
+
+// Keep Android/Gradle dependency resolution resilient to a transient Maven Central
+// endpoint issue while retaining Google Maven for Android-specific artifacts.
+for (const gradleFile of ["android/build.gradle","android/settings.gradle"]) {
+  let gradle = await readFile(gradleFile, "utf8");
+  gradle = gradle.replace(/repositories\s*\{/g, match => match + "\n        maven { url 'https://repo1.maven.org/maven2' }\n        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }");
+  await writeFile(gradleFile, gradle);
+}
 
 const activityPath = "android/app/src/main/java/com/myfin/app/MainActivity.java";
 let activity = await readFile(activityPath, "utf8");
 const requiredRegistrations = [
   ["MyfinKeyVaultPlugin.class", "registerPlugin(MyfinKeyVaultPlugin.class);"],
-  ["MyfinSmokeMarkerPlugin.class", "registerPlugin(MyfinSmokeMarkerPlugin.class);"]
+  ["MyfinSmokeMarkerPlugin.class", "registerPlugin(MyfinSmokeMarkerPlugin.class);"],
+  ["MyfinSessionVaultPlugin.class", "registerPlugin(MyfinSessionVaultPlugin.class);"]
 ];
 const classPattern = /public class MainActivity extends BridgeActivity\s*\{/;
 if (!classPattern.test(activity)) throw new Error("Capacitor MainActivity class declaration not found.");
@@ -106,6 +118,44 @@ setAttribute("android:fullBackupContent", "false");
 setAttribute("android:dataExtractionRules", "@xml/data_extraction_rules");
 manifest = manifest.replace(application[0], tag);
 await writeFile(manifestPath, manifest);
+
+// Replace the generated Capacitor launcher artwork with the MYFIN shield mark.
+const resRoot = "android/app/src/main/res";
+const iconVector = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="256" android:viewportHeight="256">
+  <path android:fillColor="#082B34" android:strokeColor="#18C8B0" android:strokeWidth="10" android:pathData="M128,12 L222,54 L222,128 C222,183 187,222 128,244 C69,222 34,183 34,128 L34,54 Z"/>
+  <path android:fillColor="#16BDA8" android:pathData="M65,105 h21 v54 h-21 z M96,82 h21 v77 h-21 z M127,59 h21 v100 h-21 z"/>
+  <path android:fillColor="#00000000" android:strokeColor="#F4C34E" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M58,123 L112,88 L145,98 L194,48"/>
+  <path android:fillColor="#00000000" android:strokeColor="#F4C34E" android:strokeWidth="12" android:strokeLineCap="round" android:pathData="M174,47 L201,40 L197,68"/>
+  <path android:fillColor="#0C9F91" android:strokeColor="#8DF7E2" android:strokeWidth="3" android:pathData="M34,163 Q79,132 128,167 Q177,132 222,163 L222,181 Q174,157 128,195 Q82,157 34,181 Z"/>
+  <path android:fillColor="#00000000" android:strokeColor="#F4C34E" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M97,188 V180 A31,31 0 0,1 159,180 V188"/>
+  <path android:fillColor="#0A4C4D" android:strokeColor="#F4C34E" android:strokeWidth="6" android:pathData="M104,183 H152 A13,13 0 0,1 165,196 V218 A13,13 0 0,1 152,231 H104 A13,13 0 0,1 91,218 V196 A13,13 0 0,1 104,183 Z"/>
+  <path android:fillColor="#F4C34E" android:pathData="M120,202 A8,8 0 1,0 136,202 A8,8 0 1,0 120,202 M125,208 H131 V218 H125 Z"/>
+</vector>`;
+const adaptiveIcon = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@color/myfin_launcher_background"/>
+  <foreground android:drawable="@drawable/myfin_launcher_foreground"/>
+</adaptive-icon>`;
+const iconDirs = [
+  [`${resRoot}/drawable/myfin_launcher_foreground.xml`, iconVector],
+  [`${resRoot}/mipmap-anydpi/ic_launcher.xml`, iconVector],
+  [`${resRoot}/mipmap-anydpi/ic_launcher_round.xml`, iconVector],
+  [`${resRoot}/mipmap-anydpi-v26/ic_launcher.xml`, adaptiveIcon],
+  [`${resRoot}/mipmap-anydpi-v26/ic_launcher_round.xml`, adaptiveIcon],
+  [`${resRoot}/values/myfin_launcher_colors.xml`, `<?xml version="1.0" encoding="utf-8"?>
+<resources><color name="myfin_launcher_background">#082B34</color></resources>`]
+];
+for (const [path, content] of iconDirs) { await mkdir(dirname(path), { recursive: true }); await writeFile(path, content); }
+manifest = manifest.replace(/<application\b[^>]*>/s, tag => {
+  const set = (source, name, value) => {
+    const pattern = new RegExp(name + '="[^"]*"');
+    return pattern.test(source) ? source.replace(pattern, name + '="' + value + '"') : source.replace(/>$/, " " + name + '="' + value + '">');
+  };
+  return set(set(tag, "android:icon", "@mipmap/ic_launcher"), "android:roundIcon", "@mipmap/ic_launcher_round");
+});
+await writeFile(manifestPath, manifest);
+console.log("MYFIN branded adaptive and legacy launcher icons installed.");
 const rulesPath = "android/app/src/main/res/xml/data_extraction_rules.xml";
 await mkdir(dirname(rulesPath), { recursive: true });
 const rules = [

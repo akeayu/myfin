@@ -4,6 +4,7 @@ on:
     branches:
       - feat/a3-financial-calendar-offline-iroka-foundation
       - fix/a3-keystore-fail-closed-sidecar
+      - feat/a3-complete-product-foundation
   pull_request:
     branches:
       - main
@@ -23,5 +24,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Execute required check
+      - name: Execute required type and unit checks
         run: npm run check
+      - name: Compile the complete Android application web bundle
+        run: npm run build:android-app
