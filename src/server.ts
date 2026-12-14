@@ -69,7 +69,7 @@ async function main() {
   const organizationRepository=new PostgresOrganizationRepository(pool);
   const emailProvider=process.env.EMAIL_PROVIDER??"smtp";
   const delivery=emailProvider==="brevo"
-    ?new BrevoIdentityDelivery({apiKey:required("BREVO_API_KEY"),from:required("BREVO_FROM_EMAIL"),senderName:process.env.BREVO_SENDER_NAME})
+    ?new BrevoIdentityDelivery({apiKey:required("BREVO_API_KEY"),from:required("BREVO_FROM_EMAIL"),...(process.env.BREVO_SENDER_NAME?{senderName:process.env.BREVO_SENDER_NAME}:{})})
     :new SmtpIdentityDelivery({
       host:required("SMTP_HOST"),port:Number(required("SMTP_PORT")),secure:process.env.SMTP_SECURE==="true",
       user:required("SMTP_USER"),password:required("SMTP_PASSWORD"),from:required("SMTP_FROM"),
