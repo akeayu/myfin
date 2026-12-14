@@ -567,8 +567,8 @@ async function startAuthentication() {
 }
 wireEvents();
 if(localFirstBuild){
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void localOwnerVault.lock();});
-  window.addEventListener("pagehide",()=>{void localOwnerVault.lock();});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void lockLocalWorkspace();});
+  window.addEventListener("pagehide",()=>{void lockLocalWorkspace();});
 }
 applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 window.setTimeout(()=>{const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),450);},950);
