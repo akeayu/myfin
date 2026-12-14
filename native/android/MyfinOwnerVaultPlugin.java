@@ -208,4 +208,20 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         lockForLifecycle();
         JSObject result=new JSObject(); result.put("locked",true); call.resolve(result);
     }
+
+    /** Test-build-only log marker for emulator acceptance; never accepts secrets or arbitrary log text. */
+    @PluginMethod
+    public void recordAcceptanceMarker(PluginCall call) {
+        if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            call.reject("Owner-vault acceptance markers are debug-build only.");
+            return;
+        }
+        String marker=call.getString("marker","");
+        if (!marker.matches("[A-Z0-9_]{1,80}")) {
+            call.reject("Invalid owner-vault acceptance marker.");
+            return;
+        }
+        android.util.Log.i("MYFIN_OWNER_ACCEPTANCE", marker);
+        call.resolve();
+    }
 }
