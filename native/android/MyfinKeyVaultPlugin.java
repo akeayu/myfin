@@ -313,9 +313,9 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void verifyDatabaseKey(PluginCall call) {
         SQLiteDatabase database = null;
-        requireOwnerUnlocked();
         trace("VERIFY_DATABASE_KEY_CALL_BEGIN");
         try {
+            requireOwnerUnlocked();
             String name = call.getString("database", "");
             String secret = call.getString("secret", "");
             if (!name.matches("[a-zA-Z0-9_-]{1,64}") || secret.isEmpty())
