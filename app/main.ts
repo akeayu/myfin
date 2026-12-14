@@ -570,7 +570,7 @@ function showLocalOwnerGate(hasOwner:boolean) {
 }
 async function openLocalWorkspace(session:import("../src/platform/local-runtime-contracts.js").LocalOwnerSession) {
   if(!(await localOwnerVault.isUnlocked()))throw new Error("The native owner vault did not confirm an unlocked session.");
-  $("authGate").hidden=true;$("application").hidden=false;
+  $("authGate").hidden=true;$("application").hidden=false;$("ownerLockButton").hidden=false;
   $("profileName").value=session.owner.displayName;
   $("profileLocale").value=session.owner.locale==="am"?"am-ET":"en-ET";
   state.entity="personal";$("entityBtn").textContent="👤 ግል ▾";$("settingsEntity").textContent="ግል";
@@ -585,7 +585,7 @@ async function lockLocalWorkspace() {
   state.ready=false;state.service=null;state.budgetService=null;state.settingsDb=null;
   state.accounts=[];state.accountBalances=[];state.financialSummary=[];state.entries=[];
   if(db)await db.close().catch(()=>undefined);
-  $("application").hidden=true;applicationBooted=false;
+  $("application").hidden=true;applicationBooted=false;$("ownerLockButton").hidden=true;
   showLocalOwnerGate(true);
   $("dataStatus").textContent="Locked · Encrypted local vault";
   } finally { localLockInProgress=false; }
