@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
-import { Argon2idPasswordHasher, DisabledBillingGateway, PostgresChallengeRepository, PostgresIdentityRepository, PostgresOrganizationRepository, PostgresRateLimiter, PostgresSessionService, PostgresSubscriptionRepository, SmtpIdentityDelivery } from "./platform/postgres-runtime.js";
+import { Argon2idPasswordHasher, DisabledBillingGateway, PostgresChallengeRepository, PostgresIdentityRepository, PostgresOrganizationRepository, PostgresRateLimiter, PostgresSessionService, PostgresSubscriptionRepository, SmtpIdentityDelivery, BrevoIdentityDelivery } from "./platform/postgres-runtime.js";
 import { IdentityApplicationService } from "./platform/identity-service.js";
 import { OrganizationApplicationService } from "./platform/organization-service.js";
 import { SubscriptionApplicationService } from "./platform/subscription-service.js";
@@ -26,12 +26,18 @@ function validateProductionConfiguration(connectionString:string,origins:string[
     try{origin=new URL(value);}catch{throw new Error("CORS_ALLOWED_ORIGINS contains an invalid origin.");}
     if(origin.protocol!=="https:"||origin.origin!==value||origin.pathname!=="/"||origin.search||origin.hash)throw new Error("Every production CORS origin must be an exact HTTPS origin without a path.");
   }
-  const smtpPort=Number(required("SMTP_PORT"));
-  const smtpSecure=process.env.SMTP_SECURE==="true";
-  if(!Number.isInteger(smtpPort)||![465,587].includes(smtpPort))throw new Error("Production SMTP_PORT must be 465 or 587.");
-  if(smtpSecure!==(smtpPort===465))throw new Error("Use implicit TLS on port 465 or STARTTLS on port 587 (SMTP_SECURE=false).");
-  if(process.env.SMTP_REQUIRE_TLS==="false")throw new Error("SMTP_REQUIRE_TLS cannot be disabled in production.");
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(required("SMTP_FROM")))throw new Error("SMTP_FROM must be a valid sender email address on the verified provider domain.");
+  const provider=process.env.EMAIL_PROVIDER??"smtp";
+  if(provider==="brevo"){
+    required("BREVO_API_KEY");
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(required("BREVO_FROM_EMAIL")))throw new Error("BREVO_FROM_EMAIL must be a valid verified sender address.");
+  } else if(provider==="smtp"){
+    const smtpPort=Number(required("SMTP_PORT"));
+    const smtpSecure=process.env.SMTP_SECURE==="true";
+    if(!Number.isInteger(smtpPort)||![465,587].includes(smtpPort))throw new Error("Production SMTP_PORT must be 465 or 587.");
+    if(smtpSecure!==(smtpPort===465))throw new Error("Use implicit TLS on port 465 or STARTTLS on port 587 (SMTP_SECURE=false).");
+    if(process.env.SMTP_REQUIRE_TLS==="false")throw new Error("SMTP_REQUIRE_TLS cannot be disabled in production.");
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(required("SMTP_FROM")))throw new Error("SMTP_FROM must be a valid sender email address on the verified provider domain.");
+  } else throw new Error("EMAIL_PROVIDER must be brevo or smtp.");
 }
 async function migrate(pool:Pool) {
   await pool.query("CREATE TABLE IF NOT EXISTS myfin_schema_migrations(version TEXT PRIMARY KEY,applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
@@ -61,11 +67,14 @@ async function main() {
   await migrate(pool);
   const identityRepository=new PostgresIdentityRepository(pool);
   const organizationRepository=new PostgresOrganizationRepository(pool);
-  const delivery=new SmtpIdentityDelivery({
-    host:required("SMTP_HOST"),port:Number(required("SMTP_PORT")),secure:process.env.SMTP_SECURE==="true",
-    user:required("SMTP_USER"),password:required("SMTP_PASSWORD"),from:required("SMTP_FROM"),
-    requireTLS:production||process.env.SMTP_REQUIRE_TLS==="true"
-  });
+  const emailProvider=process.env.EMAIL_PROVIDER??"smtp";
+  const delivery=emailProvider==="brevo"
+    ?new BrevoIdentityDelivery({apiKey:required("BREVO_API_KEY"),from:required("BREVO_FROM_EMAIL"),senderName:process.env.BREVO_SENDER_NAME})
+    :new SmtpIdentityDelivery({
+      host:required("SMTP_HOST"),port:Number(required("SMTP_PORT")),secure:process.env.SMTP_SECURE==="true",
+      user:required("SMTP_USER"),password:required("SMTP_PASSWORD"),from:required("SMTP_FROM"),
+      requireTLS:production||process.env.SMTP_REQUIRE_TLS==="true"
+    });
   if(production)await delivery.verify();
   const identity=new IdentityApplicationService(
     identityRepository,new PostgresChallengeRepository(pool),new Argon2idPasswordHasher(),
@@ -110,7 +119,7 @@ async function main() {
       process.stderr.write("MYFIN_API_REQUEST_FAILURE "+(error instanceof Error?error.message:"unknown")+"\\n");
     }
   });
-  const host=process.env.API_HOST??"0.0.0.0",port=Number(process.env.API_PORT??8080);
+  const host=process.env.API_HOST??"0.0.0.0",port=Number(process.env.PORT??process.env.API_PORT??8080);
   server.listen(port,host,()=>process.stdout.write("MYFIN API listening on "+host+":"+port+"\\n"));
   const shutdown=()=>server.close(()=>{delivery.close();void pool.end().finally(()=>process.exit(0));});
   process.on("SIGTERM",shutdown);process.on("SIGINT",shutdown);
