@@ -530,6 +530,10 @@ async function runLocalOwnerAcceptance() {
       if(unlocked.owner.ownerId!==enrolled.owner.ownerId || !(await localOwnerVault.isUnlocked())) throw new Error("Correct credentials did not establish the owner session.");
       const secret=await keyProvider.getOrCreateSecret("myfin_owner_acceptance");
       if(!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(secret)) throw new Error("Native key-vault did not provide a valid key after unlock.");
+      const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
+      await db.execute("CREATE TABLE IF NOT EXISTS owner_acceptance_probe (id INTEGER PRIMARY KEY, value TEXT NOT NULL)");
+      await db.run("INSERT OR REPLACE INTO owner_acceptance_probe(id,value) VALUES(1,?)",["persisted-after-process-restart"]);
+      await db.close();
       await localOwnerVault.lock();
       let relockDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { relockDenied=true; }
@@ -540,7 +544,14 @@ async function runLocalOwnerAcceptance() {
       let restartKeyDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { restartKeyDenied=true; }
       if(!restartKeyDenied) throw new Error("SQLCipher key access was available after process restart without unlock.");
-      await localOwnerVault.recordAcceptanceMarker("PROCESS_RESTART_LOCKED_PASS");
+      const credential="MYFIN-CI-owner-passphrase-2026";
+      await localOwnerVault.unlock({ownerId:"",unlockCredential:credential});
+      const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
+      const rows=await db.query<{value:string}>("SELECT value FROM owner_acceptance_probe WHERE id=1");
+      if(rows[0]?.value!=="persisted-after-process-restart") throw new Error("SQLCipher data did not survive the owner-vault process restart.");
+      await db.close();
+      await localOwnerVault.lock();
+      await localOwnerVault.recordAcceptanceMarker("PROCESS_RESTART_LOCKED_AND_SQLCIPHER_REOPEN_PASS");
     }
   } catch(error) {
     await localOwnerVault.lock().catch(()=>undefined);
