@@ -91,8 +91,10 @@ for (const [name, marker] of lifecycle) {
     const openBrace = activity.indexOf("{", methodStart.index) + 1;
     const insertions = [];
     if (!activity.includes("NATIVE_ACTIVITY_" + name.toUpperCase())) insertions.push(marker);
+    const methodEnd = activity.indexOf("}", openBrace);
+    const methodBody = activity.slice(openBrace, methodEnd < 0 ? activity.length : methodEnd);
     if ((name === "onPause" || name === "onStop" || name === "onDestroy") &&
-        !activity.includes("MyfinOwnerVaultPlugin.lockForLifecycle();")) {
+        !methodBody.includes("MyfinOwnerVaultPlugin.lockForLifecycle();")) {
       insertions.push("MyfinOwnerVaultPlugin.lockForLifecycle();");
     }
     if (insertions.length) activity = activity.slice(0, openBrace) + "\n        " + insertions.join("\n        ") + activity.slice(openBrace);
