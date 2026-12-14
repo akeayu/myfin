@@ -33,7 +33,7 @@ export class AndroidLocalOwnerVault implements LocalOwnerVault {
   async unlock(input: LocalOwnerUnlock): Promise<LocalOwnerSession> {
     const session = await this.native.unlock({ credential: input.unlockCredential });
     const validated = this.validateSession(session);
-    if (validated.owner.ownerId !== input.ownerId) {
+    if (input.ownerId && validated.owner.ownerId !== input.ownerId) {
       await this.lock();
       throw new Error("The MYFIN owner profile does not match this unlock request.");
     }
