@@ -1,0 +1,48 @@
+name: MYFIN v1 local-first foundation
+on:
+  push:
+    branches:
+      - feat/v1-local-first-android-windows
+  pull_request:
+    branches:
+      - feat/a3-integrated-full-app-account-transactions
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "migrations/**"
+      - "app/**"
+      - "package.json"
+      - "tsconfig.json"
+      - ".github/workflows/myfin-v1-local-first.yml"
+permissions:
+  contents: read
+concurrency:
+  group: myfin-v1-local-first-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-first-foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Assert checked-out SHA
+        shell: bash
+        run: |
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and unit tests
+        run: npm run check
+      - name: Build Android application web bundle
+        run: npm run build:android-app
