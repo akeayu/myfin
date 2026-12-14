@@ -33,12 +33,23 @@ describe("Android local owner bridge", () => {
     await expect(new AndroidLocalOwnerVault(native).unlock({ ownerId: "different-owner", unlockCredential: "strong-passphrase" })).rejects.toThrow(/does not match/);
     expect(native.lock).toHaveBeenCalledOnce();
   });
-  it("returns no session after native process state is locked", async () => {
+  it("rejects an incorrect credential without creating a session", async () => {
+    const native = fake();
+    native.unlock = vi.fn(async () => { throw new Error("Unable to unlock MYFIN."); });
+    native.currentSession = vi.fn(async () => ({ session: null }));
+    native.isUnlocked = vi.fn(async () => ({ unlocked: false }));
+    const vault = new AndroidLocalOwnerVault(native);
+    await expect(vault.unlock({ ownerId: "", unlockCredential: "wrong-passphrase" })).rejects.toThrow(/Unable to unlock/);
+    expect(await vault.currentSession()).toBeNull();
+    expect(await vault.isUnlocked()).toBe(false);
+  });
+  it("requires unlock again after process restart and clears session on explicit lock", async () => {
     const native = fake();
     native.currentSession = vi.fn(async () => ({ session: null }));
+    native.isUnlocked = vi.fn(async () => ({ unlocked: false }));
     const vault = new AndroidLocalOwnerVault(native);
     expect(await vault.currentSession()).toBeNull();
-    expect(await vault.isUnlocked()).toBe(true);
+    expect(await vault.isUnlocked()).toBe(false);
     await vault.lock();
     expect(native.lock).toHaveBeenCalledOnce();
   });
