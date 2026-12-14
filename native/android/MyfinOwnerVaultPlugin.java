@@ -35,17 +35,23 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     private static final long BASE_LOCK_MS = 30000L;
     private static volatile boolean unlocked = false;
     private static volatile JSObject activeSession = null;
+    private static volatile long sessionExpiresAt = 0L;
 
     private SharedPreferences prefs() {
         return getContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    public static boolean isUnlocked() { return unlocked && activeSession != null; }
+    public static boolean isUnlocked() {
+        if (unlocked && activeSession != null && System.currentTimeMillis() < sessionExpiresAt) return true;
+        lockForLifecycle();
+        return false;
+    }
 
     /** Called from MainActivity.onStop/onDestroy. Process death also clears these static fields. */
     public static synchronized void lockForLifecycle() {
         unlocked = false;
         activeSession = null;
+        sessionExpiresAt = 0L;
     }
 
     private static void requireCompleteOwner(SharedPreferences p) {
@@ -96,6 +102,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
 
     private static void beginSession(SharedPreferences p) {
         activeSession=session(p);
+        sessionExpiresAt=System.currentTimeMillis()+12L*60L*60L*1000L;
         unlocked=true;
         p.edit().putInt(FAILURES,0).putLong(LOCKED_UNTIL,0L).commit();
     }
