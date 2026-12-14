@@ -137,9 +137,12 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          target: google_apis
-          # Avoid the action's post-boot settings service calls: TCG emulator
-          # intermittently drops the settings binder after its long cold boot.
-          # The acceptance script does not depend on UI animation timing.
+          # Use the lean AOSP image: Google background services repeatedly ANR'd
+          # under TCG and caused WebView renderer crashes during acceptance.
+          target: default
+          cores: 4
+          ram-size: 4096M
+          # Avoid the action's post-boot settings service calls; the test does
+          # not depend on UI animation timing.
           disable-animations: false
           script: bash scripts/android-owner-vault-acceptance.sh
