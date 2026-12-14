@@ -88,7 +88,7 @@ jobs:
         run: |
           rm -rf www
           cp -R www-app www
-          npx cap sync android
+          if [ ! -d android ]; then npx cap add android; else npx cap sync android; fi
       - name: Register native plugins and enforce build mode
         run: node scripts/patch-android-manifest.mjs
       - name: Assemble local-first Android debug APK
