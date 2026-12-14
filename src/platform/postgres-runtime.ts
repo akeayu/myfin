@@ -140,7 +140,7 @@ export class BrevoIdentityDelivery {
     this.from=options.from.trim();
     this.senderName=options.senderName?.trim()||"MYFIN";
     if(!this.apiKey)throw new Error("BREVO_API_KEY is required.");
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(this.from))throw new Error("BREVO_FROM_EMAIL must be a valid verified sender address.");
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.from))throw new Error("BREVO_FROM_EMAIL must be a valid verified sender address.");
   }
   private async request(path:string,body?:Record<string,unknown>):Promise<void>{
     const response=await fetch(this.endpoint+path,{
