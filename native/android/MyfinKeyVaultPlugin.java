@@ -156,6 +156,20 @@ public class MyfinKeyVaultPlugin extends Plugin {
         return getContext().getDatabasePath(database + "SQLite.db");
     }
 
+    private boolean hasProtectedDatabaseArtifacts() {
+        java.io.File root = databaseFile("myfin_finance_v2").getParentFile();
+        if (root == null) return false;
+        java.io.File[] files = root.listFiles((directory, name) -> name.startsWith("myfin_") && name.endsWith("SQLite.db"));
+        return files != null && files.length > 0;
+    }
+
+    private boolean hasBusinessDatabaseArtifacts() {
+        java.io.File root = databaseFile("myfin_finance_v2").getParentFile();
+        if (root == null) return false;
+        java.io.File[] files = root.listFiles((directory, name) -> name.startsWith("myfin_business_") && name.endsWith("SQLite.db"));
+        return files != null && files.length > 0;
+    }
+
     private void refuseProvisioningIfDatabaseArtifactsExist(String database) {
         java.io.File file = databaseFile(database);
         String path = file.getAbsolutePath();
@@ -164,6 +178,9 @@ public class MyfinKeyVaultPlugin extends Plugin {
             if (new java.io.File(artifact).isFile()) {
                 throw new IllegalStateException("MYFIN encrypted database artifacts exist but the active Keystore key is missing. Refusing to generate a replacement key; restore the original key and database together.");
             }
+        }
+        if (hasProtectedDatabaseArtifacts()) {
+            throw new IllegalStateException("Other protected MYFIN database files exist but the shared Android Keystore key is missing. Refusing to generate a replacement key.");
         }
     }
 
@@ -186,13 +203,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private String activePreference(String database) {
-        return database != null && database.startsWith("myfin_business_") ? ACTIVE + "_" + database : ACTIVE;
+        return ACTIVE;
     }
     private String pendingPreference(String database) {
-        return database != null && database.startsWith("myfin_business_") ? PENDING + "_" + database : PENDING;
+        return PENDING;
     }
     private String pendingIdPreference(String database) {
-        return database != null && database.startsWith("myfin_business_") ? PENDING_ID + "_" + database : PENDING_ID;
+        return PENDING_ID;
     }
     private String businessPreference(String field, String database) {
         validateBusinessDatabase(database);
@@ -241,9 +258,11 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String mode = call.getString("mode", "");
             if (!"personal".equals(mode) && !"business".equals(mode))
                 throw new IllegalArgumentException("Choose personal-password or business-specific-password access.");
-            String active = activePreference(database);
-            if (prefs().contains(active) || databaseFile(database).exists())
+            String modePreference = businessPreference("password_mode", database);
+            if (prefs().contains(modePreference) || databaseFile(database).exists())
                 throw new IllegalStateException("An existing business vault cannot have its password mode replaced without a verified migration.");
+            if (prefs().getString(PENDING, null) != null)
+                throw new IllegalStateException("Finish the pending owner database-key rotation before registering a business.");
             SharedPreferences.Editor editor = prefs().edit()
                 .putString(businessPreference("password_mode", database), mode);
             if ("business".equals(mode)) {
@@ -564,6 +583,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
     public void prepareDatabaseKeyRotation(PluginCall call) {
         try {
             String database = call.getString("database", "");
+            if (database.startsWith("myfin_business_") || hasBusinessDatabaseArtifacts())
+                throw new IllegalStateException("Owner database-key rotation is paused while business vault databases exist. A coordinated all-database rotation is required.");
             String pendingPref = pendingPreference(database);
             String pendingIdPref = pendingIdPreference(database);
             if (prefs().getString(pendingPref, null) != null || (!database.startsWith("myfin_business_") && prefs().getString(PENDING, null) != null)) throw new IllegalStateException("A database-key rotation is already pending.");
