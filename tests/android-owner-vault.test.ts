@@ -91,6 +91,32 @@ describe("Android local owner bridge", () => {
       vi.useRealTimers();
     }
   });
+  it("keeps a correct PIN unlock pending through a slow native KDF and validates its eventual session", async () => {
+    vi.useFakeTimers();
+    try {
+      const native = fake();
+      native.unlockWithPin = vi.fn(() => new Promise<LocalOwnerSession>(resolve => {
+        setTimeout(() => resolve(active), 20_000);
+      }));
+      const vault = new AndroidLocalOwnerVault(native);
+      let settled = false;
+      const pending = vault.unlockWithPin("482913").then(session => {
+        settled = true;
+        return session;
+      });
+
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toEqual(active);
+      expect(settled).toBe(true);
+      expect(native.unlockWithPin).toHaveBeenCalledWith({ pin: "482913" });
+      expect(native.lock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("requires unlock again after process restart and clears session on explicit lock", async () => {
     const native = fake();
     native.currentSession = vi.fn(async () => ({ session: null }));
