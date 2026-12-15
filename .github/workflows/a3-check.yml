@@ -6,6 +6,7 @@ on:
       - fix/a3-keystore-fail-closed-sidecar
       - feat/a3-complete-product-foundation
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
   pull_request:
     branches:
       - main
