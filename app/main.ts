@@ -8,6 +8,7 @@ import type { HttpMyfinApiClient } from "../src/platform/http-client.js";
 import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction, type FinanceAccountBalance, type FinancialSummary } from "../src/finance/finance-service.js";
 import { BudgetService } from "../src/finance/budget-service.js";
+import { BusinessVaultService, type LocalBusinessProfile, type OpenBusinessVault } from "../src/finance/business-vault.js";
 import { ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
 import { SUBSCRIPTION_CATALOG } from "../src/subscriptions/catalog.js";
 import type { CalendarSystem } from "../src/ledger/ledger.js";
@@ -35,6 +36,11 @@ const localOwnerVault = new AndroidLocalOwnerVault();
 const localFirstBuild = resolveMyfinStartupMode(import.meta.env.VITE_MYFIN_LOCAL_FIRST) === "local-first";
 let applicationBooted = false;
 let localLockInProgress = false;
+let localOwnerId = "";
+let localBusinessVaultService: BusinessVaultService | null = null;
+let activeBusinessVault: OpenBusinessVault | null = null;
+let localBusinessProfiles: LocalBusinessProfile[] = [];
+let pendingBusinessId: string | null = null;
 let activeTranslationPairs: readonly (readonly [string,string])[] = [];
 
 function localize(value: string): string {
@@ -326,6 +332,11 @@ async function boot() {
     ]);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
     await loadSettings();
+    if(localFirstBuild && localOwnerId){
+      localBusinessVaultService=new BusinessVaultService(db,new AndroidKeystoreSecretProvider(),localOwnerId);
+      localBusinessProfiles=[...(await localBusinessVaultService.listBusinesses())];
+      renderRegisteredBusinessList();
+    }
     state.service = new FinanceService(db);
     state.budgetService = new BudgetService(db);
     const initializeStarted=performance.now();
@@ -375,7 +386,32 @@ async function boot() {
   }
 }
 
-function openEntity() { $("entityModal").classList.add("open"); }
+async function refreshLocalBusinesses(){
+  if(!localBusinessVaultService)return;
+  localBusinessProfiles=[...(await localBusinessVaultService.listBusinesses())];
+  renderRegisteredBusinessList();
+  renderBusinessWorkspaceChoices();
+}
+function renderRegisteredBusinessList(){
+  const host=$("registeredBusinessList");if(!host)return;
+  host.innerHTML=localBusinessProfiles.length?localBusinessProfiles.map(item=>
+    "<article class='settingsrow'><span><b>"+escapeHtml(item.displayName)+"</b><small>"+escapeHtml(item.legalName)+" · "+escapeHtml(item.passwordMode==="personal"?"Personal password":"Business password")+"</small></span><b>"+escapeHtml(item.status==="active"?"Active":"Setup pending")+"</b></article>"
+  ).join(""):"<p class='muted'>"+localize("No business is registered on this device yet.")+"</p>";
+}
+function renderBusinessWorkspaceChoices(){
+  const host=$("businessWorkspaceChoices");if(!host)return;
+  host.innerHTML=localBusinessProfiles.filter(item=>item.status==="active").map(item=>
+    "<button type='button' class='chip "+(pendingBusinessId===item.businessId?"selected":"")+"' data-business-id='"+escapeHtml(item.businessId)+"'>🏢 "+escapeHtml(item.displayName)+"</button>"
+  ).join("")||"<p class='muted'>"+localize("Register a business to add a business workspace.")+"</p>";
+}
+function openEntity(){
+  pendingEntity=state.entity==="personal"?"personal":state.entity;
+  pendingBusinessId=localBusinessProfiles.find(item=>item.entityId===state.entity)?.businessId??null;
+  $("businessUnlockField").hidden=true;
+  $<HTMLInputElement>("businessUnlockPassword").value="";
+  void refreshLocalBusinesses();
+  $("entityModal").classList.add("open");
+}
 let pendingEntity: FinanceEntity = "personal";
 function authError(message: string) { const node=$("authError"); node.textContent=localize(message); node.hidden=false; }
 function clearAuthError() { $("authError").hidden=true; $("authError").textContent=""; }
@@ -556,8 +592,70 @@ function wireEvents() {
     finally{button.disabled=false;}
   });
   $("entityBtn").addEventListener("click",openEntity);$("settingsEntity").addEventListener("click",openEntity);$("closeEntity").addEventListener("click",()=>close("entityModal"));
-  document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as FinanceEntity;document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));}));
-  $("confirmEntity").addEventListener("click",async()=>{state.entity=pendingEntity;$("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";$("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";close("entityModal");if(state.service)await state.service.initialize([state.entity]);await refresh();});
+  document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as FinanceEntity;pendingBusinessId=null;$("businessUnlockField").hidden=true;$<HTMLInputElement>("businessUnlockPassword").value="";document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));renderBusinessWorkspaceChoices();}));
+  $("businessWorkspaceChoices").addEventListener("click",event=>{
+    const target=event.target;if(!(target instanceof Element))return;
+    const button=target.closest<HTMLButtonElement>("[data-business-id]");if(!button)return;
+    const selected=localBusinessProfiles.find(item=>item.businessId===button.dataset.businessId);if(!selected)return;
+    pendingBusinessId=selected.businessId;pendingEntity=selected.entityId;
+    $("businessUnlockField").hidden=selected.passwordMode!=="business";
+    $<HTMLInputElement>("businessUnlockPassword").value="";
+    renderBusinessWorkspaceChoices();
+  });
+  $("confirmEntity").addEventListener("click",async()=>{
+    const button=$<HTMLButtonElement>("confirmEntity");button.disabled=true;
+    try{
+      if(localFirstBuild){
+        if(!localBusinessVaultService||!state.settingsDb)throw new Error("Business registration is not ready.");
+        if(activeBusinessVault){await localBusinessVaultService.closeBusiness(activeBusinessVault);activeBusinessVault=null;}
+        if(pendingEntity==="personal"){
+          state.entity="personal";state.service=new FinanceService(state.settingsDb);state.budgetService=new BudgetService(state.settingsDb);
+          $("entityBtn").textContent="👤 ግል ▾";$("settingsEntity").textContent="ግል";
+        }else{
+          if(!pendingBusinessId)throw new Error("Select a registered business workspace first.");
+          const selected=localBusinessProfiles.find(item=>item.businessId===pendingBusinessId);
+          if(!selected)throw new Error("The selected business workspace is no longer available.");
+          const password=selected.passwordMode==="business"?$<HTMLInputElement>("businessUnlockPassword").value:undefined;
+          const opened=await localBusinessVaultService.openBusiness(selected.businessId,password);
+          activeBusinessVault=opened;state.entity=opened.profile.entityId;state.service=opened.finance;state.budgetService=opened.budgets;
+          $("entityBtn").textContent="🏢 "+opened.profile.displayName+" ▾";$("settingsEntity").textContent=opened.profile.displayName;
+        }
+      }else{
+        state.entity=pendingEntity;
+        if(state.service)await state.service.initialize([state.entity]);
+      }
+      close("entityModal");await refresh();
+    }catch(error){toast(error instanceof Error?error.message:"Workspace could not be opened.");}
+    finally{button.disabled=false;}
+  });
+  $("businessPasswordMode").addEventListener("change",()=>{
+    $("businessPasswordFields").hidden=$<HTMLSelectElement>("businessPasswordMode").value!=="business";
+  });
+  $("businessRegistrationForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!localBusinessVaultService){toast("Business registration is available after local owner setup.");return;}
+    const button=$<HTMLButtonElement>("registerBusinessSubmit");button.disabled=true;
+    const passwordMode=$<HTMLSelectElement>("businessPasswordMode").value as "personal"|"business";
+    const password=$<HTMLInputElement>("businessPassword").value;
+    try{
+      if(passwordMode==="business"&&password!==$<HTMLInputElement>("businessPasswordConfirm").value)throw new Error("The business passwords do not match.");
+      const created=await localBusinessVaultService.registerBusiness({
+        legalName:$<HTMLInputElement>("businessLegalName").value,
+        displayName:$<HTMLInputElement>("businessDisplayName").value,
+        registrationNumber:$<HTMLInputElement>("businessRegistrationNumber").value||null,
+        countryCode:"ET",baseCurrency:$<HTMLSelectElement>("businessCurrency").value,
+        passwordMode,...(passwordMode==="business"?{businessPassword:password}:{})
+      });
+      await refreshLocalBusinesses();
+      $("businessRegistrationForm").reset();$("businessPasswordFields").hidden=true;
+      const opened=await localBusinessVaultService.openBusiness(created.businessId,passwordMode==="business"?password:undefined);
+      if(activeBusinessVault)await localBusinessVaultService.closeBusiness(activeBusinessVault);
+      activeBusinessVault=opened;state.entity=opened.profile.entityId;state.service=opened.finance;state.budgetService=opened.budgets;
+      $("entityBtn").textContent="🏢 "+opened.profile.displayName+" ▾";$("settingsEntity").textContent=opened.profile.displayName;
+      await refresh();toast("Business workspace registered and encrypted.");
+    }catch(error){toast(error instanceof Error?error.message:"Business registration failed.");}
+    finally{button.disabled=false;$<HTMLInputElement>("businessPassword").value="";$<HTMLInputElement>("businessPasswordConfirm").value="";}
+  });
   $("closeAccountModal").addEventListener("click",()=>close("accountModal"));
   $("addAccount").addEventListener("click",()=>{if(state.ready)$("accountModal").classList.add("open");else toast("Encrypted storage is not ready.");});
   $("accountForm").addEventListener("submit",async e=>{
@@ -947,6 +1045,7 @@ async function refreshLocalSecuritySettings() {
 }
 async function openLocalWorkspace(session:import("../src/platform/local-runtime-contracts.js").LocalOwnerSession) {
   if(!(await localOwnerVault.isUnlocked()))throw new Error("The native owner vault did not confirm an unlocked session.");
+  localOwnerId=session.owner.ownerId;
   $("ownerLockButton").hidden=true;
   $("profileName").value=session.owner.displayName;
   $("profileLocale").value=session.owner.locale==="am"?"am-ET":"en-ET";
@@ -962,9 +1061,14 @@ async function lockLocalWorkspace() {
   if(localLockInProgress)return;
   localLockInProgress=true;
   try {
+  if(activeBusinessVault){
+    const active=activeBusinessVault;activeBusinessVault=null;
+    if(localBusinessVaultService)await localBusinessVaultService.closeBusiness(active).catch(()=>active.database.close().catch(()=>undefined));
+  }
   await localOwnerVault.lock();
   const db=state.settingsDb;
   state.ready=false;state.service=null;state.budgetService=null;state.settingsDb=null;
+  localBusinessVaultService=null;localBusinessProfiles=[];localOwnerId="";
   state.accounts=[];state.accountBalances=[];state.financialSummary=[];state.entries=[];
   if(db)await db.close().catch(()=>undefined);
   $("application").hidden=true;applicationBooted=false;$("ownerLockButton").hidden=true;
