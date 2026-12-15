@@ -555,6 +555,8 @@ function openEntity(){
   pendingEntity=state.entity==="personal"?"personal":state.entity;
   pendingBusinessId=localBusinessProfiles.find(item=>item.entityId===state.entity)?.businessId??null;
   $("businessUnlockField").hidden=true;
+  $("localBusinessPickerSection").hidden=!localFirstBuild;
+  $("businessWorkspaceChoices").hidden=!localFirstBuild;
   $<HTMLInputElement>("businessUnlockPassword").value="";
   void refreshLocalBusinesses();
   $("entityModal").classList.add("open");
@@ -1316,6 +1318,8 @@ async function startAuthentication() {
 wireEvents();
 $("localBusinessPanel").hidden=!localFirstBuild;
 $("legacyBusinessEntity").hidden=localFirstBuild;
+$("localBusinessPickerSection").hidden=!localFirstBuild;
+$("businessWorkspaceChoices").hidden=!localFirstBuild;
 const LOCAL_IDLE_LOCK_MS=5*60*1000;
 let localIdleLockTimer:number|undefined;
 let localLastActivityAt=Date.now();
