@@ -1116,6 +1116,7 @@ async function openLocalWorkspace(session:import("../src/platform/local-runtime-
   await refreshLocalSecuritySettings();
   $("authGate").hidden=true;$("application").hidden=false;$("ownerLockButton").hidden=false;
   scheduleLocalIdleLock();
+  scheduleLocalIdleLock();
 }
 async function lockLocalWorkspace() {
   if(localLockInProgress)return;
@@ -1193,8 +1194,10 @@ if(localFirstBuild){
     window.addEventListener(eventName,activity,{passive:true});
   }
   document.addEventListener("visibilitychange",()=>{
-    if(document.visibilityState==="visible")scheduleLocalIdleLock();
-    else if(localIdleLockTimer!==undefined){window.clearTimeout(localIdleLockTimer);localIdleLockTimer=undefined;}
+    if(document.visibilityState==="visible"){
+      scheduleLocalIdleLock();
+      if(!$("application").hidden)void localOwnerVault.isUnlocked().then(unlocked=>{if(!unlocked)void lockLocalWorkspace();}).catch(()=>void lockLocalWorkspace());
+    }else if(localIdleLockTimer!==undefined){window.clearTimeout(localIdleLockTimer);localIdleLockTimer=undefined;}
   });
   scheduleLocalIdleLock();
   // This is a health check only; it never imposes a one-minute timeout.
