@@ -424,7 +424,15 @@ function wireEvents() {
       if(!accountId)throw new Error("Choose an active asset account.");
       if(!pendingTransactionKey)pendingTransactionKey=globalThis.crypto.randomUUID();
       await state.service.recordTransaction({entityId:state.entity,type,amount:$<HTMLInputElement>("entryAmount").value,accountId,...(type==="transfer"?{targetAccountId:$<HTMLSelectElement>("entryTargetAccount").value}:{}),category:$<HTMLSelectElement>("entryCategory").value,note:$<HTMLInputElement>("entryNote").value,effectiveDate:parseEntryDate(),calendarSystem:state.calendarSystem,idempotencyKey:pendingTransactionKey});
-      await refresh();close("entryModal");$("entryForm").reset();pendingTransactionKey=null;toast("Transaction saved securely.");
+      // The durable write has succeeded. Clear the draft immediately so a later
+      // screen-refresh error cannot leave a stale form that can be resubmitted.
+      pendingTransactionKey=null;
+      $("entryForm").reset();
+      $("entryType").value="income";$("transferAccountField").hidden=true;
+      renderCategoryOptions("income");setEntryDateToday();
+      close("entryModal");
+      try{await refresh();toast("Transaction saved securely.");}
+      catch(refreshError){toast("Transaction was saved. The screen could not refresh; reopen it to verify.");console.error("MYFIN_POST_SAVE_REFRESH:FAIL",refreshError);}
     } catch(error) { toast(error instanceof Error?error.message:"Transaction could not be saved."); }
     finally { button.disabled=false; }
   });
@@ -465,14 +473,78 @@ function wireEvents() {
     catch(error){toast(error instanceof Error?error.message:"Contribution could not be recorded.");}
   });
   $("saveProfile").addEventListener("click",async()=>{
-    if(!apiClient)return;
-    try{const profile=apiMessage(await apiClient.updateProfile({displayName:$<HTMLInputElement>("profileName").value.trim(),phoneE164:$<HTMLInputElement>("profilePhone").value.trim()||null,locale:$<HTMLSelectElement>("profileLocale").value as "am-ET"|"en-ET"}));profileToForm(profile);toast("Profile saved.");}
-    catch(error){toast(error instanceof Error?error.message:"Profile update failed.");}
+    const displayName=$<HTMLInputElement>("profileName").value.trim();
+    const phone=$<HTMLInputElement>("profilePhone").value.trim();
+    const locale=$<HTMLSelectElement>("profileLocale").value as "am-ET"|"en-ET";
+    if(displayName.length<2){toast("Enter a display name with at least two characters.");return;}
+    if(localFirstBuild){
+      try{
+        await saveSetting("profile.displayName",displayName);
+        await saveSetting("profile.phone",phone);
+        await saveSetting("profile.locale",locale==="am-ET"?"am":"en");
+        $<HTMLSelectElement>("language").value=locale==="am-ET"?"am":"en";
+        applyLanguage(locale==="am-ET"?"am":"en");
+        toast("Local profile saved on this device.");
+      }catch(error){toast(error instanceof Error?error.message:"Profile could not be saved.");}
+      return;
+    }
+    await withRemoteAuthentication(async()=>{
+      const profile=apiMessage(await (await ensureRemoteApiClient()).updateProfile({displayName,phoneE164:phone||null,locale}));
+      profileToForm(profile);toast("Profile saved.");
+    });
+  });
+  $("remoteSignIn").addEventListener("click",()=>void showRemoteLogin());
+  $("profileAvatarInput").addEventListener("change",async()=>{
+    const input=$<HTMLInputElement>("profileAvatarInput"),file=input.files?.[0];if(!file)return;
+    if(file.size>2*1024*1024){toast("Choose a profile image no larger than 2 MB.");input.value="";return;}
+    if(!["image/png","image/jpeg","image/webp"].includes(file.type)){toast("Only PNG, JPG and WebP images are supported.");input.value="";return;}
+    const reader=new FileReader();
+    reader.onerror=()=>toast("The selected profile image could not be read.");
+    reader.onload=async()=>{
+      try{const dataUrl=String(reader.result??"");if(!dataUrl.startsWith("data:image/"))throw new Error("Invalid image data.");await saveSetting("profile.avatar.dataUrl",dataUrl);renderProfileAvatar(dataUrl);toast("Your local profile photo was saved securely.");}
+      catch(error){toast(error instanceof Error?error.message:"Profile photo could not be saved.");}
+      finally{input.value="";}
+    };
+    reader.readAsDataURL(file);
+  });
+  $("removeProfileAvatar").addEventListener("click",async()=>{
+    try{await saveSetting("profile.avatar.dataUrl","");renderProfileAvatar();toast("Profile photo removed.");}
+    catch(error){toast(error instanceof Error?error.message:"Profile photo could not be removed.");}
   });
   $("loadOrganization").addEventListener("click",async()=>{
-    if(!apiClient)return;const orgId=$<HTMLInputElement>("organizationId").value.trim();if(!orgId){toast("Enter an organization ID.");return;}
-    try{const org=apiMessage(await apiClient.getOrganization(orgId));const members=apiMessage(await apiClient.listOrganizationMembers(orgId));$("organizationDetails").innerHTML="<h3>"+escapeHtml(org.displayName)+"</h3><p>"+escapeHtml(org.legalName)+" · "+escapeHtml(org.countryCode)+" · "+escapeHtml(org.baseCurrency)+"</p>";$("organizationMembers").innerHTML="<h3>Members</h3>"+(members.map(m=>"<div class='settingsrow'><span>"+escapeHtml(m.displayName)+" · "+escapeHtml(m.email)+"</span><b>"+escapeHtml(m.role)+" · "+escapeHtml(m.status)+"</b></div>").join("")||"<p class='muted'>No members are listed.</p>");}
-    catch(error){toast(error instanceof Error?error.message:"Organization access failed.");}
+    const orgId=$<HTMLInputElement>("organizationId").value.trim();if(!orgId){toast("Enter an organization ID.");return;}
+    await withRemoteAuthentication(async()=>{
+      const client=await ensureRemoteApiClient();
+      const org=apiMessage(await client.getOrganization(orgId));
+      const members=apiMessage(await client.listOrganizationMembers(orgId));
+      renderOrganization(org,members);applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
+    });
+  });
+  $("organizationForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const orgId=$<HTMLInputElement>("organizationId").value.trim();
+    const input={legalName:$<HTMLInputElement>("organizationLegalName").value.trim(),displayName:$<HTMLInputElement>("organizationDisplayName").value.trim(),registrationNumber:$<HTMLInputElement>("organizationRegistrationNumber").value.trim()||null};
+    if(!orgId){toast("Load the organization before saving its profile.");return;}
+    await withRemoteAuthentication(async()=>{
+      const client=await ensureRemoteApiClient();
+      const org=apiMessage(await client.updateOrganization(orgId,input));
+      const members=apiMessage(await client.listOrganizationMembers(orgId));
+      renderOrganization(org,members);toast("Organization profile saved.");
+    });
+  });
+  $("inviteMemberForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const orgId=$<HTMLInputElement>("organizationId").value.trim();
+    const email=$<HTMLInputElement>("inviteMemberEmail").value.trim();
+    const role=$<HTMLSelectElement>("inviteMemberRole").value as "finance_manager"|"member"|"viewer"|"admin";
+    if(!orgId){toast("Load the organization before inviting members.");return;}
+    await withRemoteAuthentication(async()=>{
+      const client=await ensureRemoteApiClient();
+      apiMessage(await client.inviteOrganizationMember(orgId,email,role));
+      const org=apiMessage(await client.getOrganization(orgId));
+      const members=apiMessage(await client.listOrganizationMembers(orgId));
+      renderOrganization(org,members);$("inviteMemberForm").reset();toast("Invitation sent.");
+    });
   });
 
   $("subscriptionPlans").addEventListener("click", async event => { const target=event.target; if(!(target instanceof Element)) return; const button=target.closest<HTMLButtonElement>("[data-subscribe]"); if(!button||!apiClient)return; button.disabled=true; try { const result=apiMessage(await apiClient.createSubscriptionCheckout(button.dataset.subscribe as "personal_pro"|"business_pro"|"enterprise"|"iroka")); const url=new URL(result.checkoutUrl); if(url.protocol!=="https:")throw new Error("Unsafe checkout URL."); window.location.assign(url.toString()); } catch(error) { toast(error instanceof Error?error.message:"Checkout could not be started."); button.disabled=false; } });
@@ -519,10 +591,16 @@ function wireEvents() {
   });
   document.querySelectorAll<HTMLElement>("[data-auth-view]").forEach(button=>button.addEventListener("click",()=>authView(button.dataset.authView as "login"|"register"|"recovery")));
   $("loginForm").addEventListener("submit",async e=>{
-    e.preventDefault();clearAuthError();if(!apiClient){authError("MYFIN secure API is not configured.");return;}
+    e.preventDefault();clearAuthError();
     const button=$<HTMLButtonElement>("loginSubmit");button.disabled=true;
-    try{const result=apiMessage(await apiClient.login({email:$<HTMLInputElement>("loginEmail").value.trim(),password:$<HTMLInputElement>("loginPassword").value,deviceId:globalThis.crypto.randomUUID()}));await openApplication(result.profile);}
-    catch(error){authError(error instanceof Error?error.message:"Sign-in failed.");}finally{button.disabled=false;}
+    try{
+      const client=await ensureRemoteApiClient();
+      const result=apiMessage(await client.login({email:$<HTMLInputElement>("loginEmail").value.trim(),password:$<HTMLInputElement>("loginPassword").value,deviceId:globalThis.crypto.randomUUID()}));
+      await openApplication(result.profile);
+      const pending=pendingRemoteAction;pendingRemoteAction=null;
+      if(pending)await pending();
+    }catch(error){authError(error instanceof Error?error.message:"Sign-in failed.");}
+    finally{button.disabled=false;}
   });
   $("registerForm").addEventListener("submit",async e=>{
     e.preventDefault();clearAuthError();if(!apiClient){authError("MYFIN secure API is not configured.");return;}
