@@ -648,6 +648,19 @@ function wireEvents() {
     }catch(error){authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
     finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";}
   });
+  $("ownerPinUnlockForm").addEventListener("submit",async event=>{
+    event.preventDefault();clearAuthError();const button=$<HTMLButtonElement>("ownerPinUnlockSubmit");button.disabled=true;
+    try{const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);$("ownerPinUnlockForm").reset();await openLocalWorkspace(session);}
+    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock MYFIN with PIN.");}
+    finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockPin").value="";}
+  });
+  $("useOwnerPassphrase").addEventListener("click",()=>{$("ownerPinUnlockForm").hidden=true;$("ownerUnlockForm").hidden=false;$<HTMLInputElement>("ownerUnlockCredential").focus();});
+  $("setPinForm").addEventListener("submit",async event=>{
+    event.preventDefault();const pin=$<HTMLInputElement>("newOwnerPin").value,confirm=$<HTMLInputElement>("confirmOwnerPin").value;
+    if(pin!==confirm){toast("The PIN entries do not match.");return;}
+    try{await localOwnerVault.setPin(pin);$("setPinForm").reset();$("pinStatus").textContent="PIN enabled. Your passphrase remains available.";toast("Local PIN saved securely.");}
+    catch(error){toast(error instanceof Error?error.message:"PIN could not be saved.");}
+  });
   $("ownerUnlockForm").addEventListener("submit",async event=>{
     event.preventDefault();clearAuthError();
     const button=$<HTMLButtonElement>("ownerUnlockSubmit");button.disabled=true;
@@ -664,7 +677,7 @@ function wireEvents() {
       await openLocalWorkspace(session);
       console.info("MYFIN_STARTUP_TIMING:unlock_to_workspace_ms",Math.round(performance.now()-started));
     }catch(error){
-      showLocalOwnerGate(true);
+      await showLocalOwnerGate(true);
       authError(error instanceof Error?error.message:"Unable to unlock MYFIN.");
       console.error("MYFIN_OWNER_UNLOCK:FAIL",error);
     }
@@ -823,11 +836,13 @@ async function runLocalOwnerAcceptance() {
     console.error("MYFIN_OWNER_ACCEPTANCE:FAIL",error);
   }
 }
-function showLocalOwnerGate(hasOwner:boolean) {
+async function showLocalOwnerGate(hasOwner:boolean) {
   $("authGate").hidden=false;$("application").hidden=true;
   $("localOwnerPanel").hidden=false;
   document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
-  $("ownerEnrollForm").hidden=hasOwner;$("ownerUnlockForm").hidden=!hasOwner;
+  const hasPin=hasOwner?await localOwnerVault.hasPin().catch(()=>false):false;
+  $("ownerEnrollForm").hidden=hasOwner;$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
+  $("pinStatus").textContent=hasPin?"PIN unlock is enabled. Your passphrase remains available.":"No local PIN is configured.";
   const am=document.documentElement.lang==="am";
   $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የአካባቢ MYFIN ማከማቻ ይፍጠሩ":"Create your local MYFIN vault");
   $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ሐረግዎን ያስገቡ።":"Your finance data stays on this device. Enter your local passphrase to continue."):(am?"የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ለመጠበቅ የባለቤት ማከማቻን ይፍጠሩ።":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.");
@@ -855,7 +870,7 @@ async function lockLocalWorkspace() {
   state.accounts=[];state.accountBalances=[];state.financialSummary=[];state.entries=[];
   if(db)await db.close().catch(()=>undefined);
   $("application").hidden=true;applicationBooted=false;$("ownerLockButton").hidden=true;
-  showLocalOwnerGate(true);
+  await showLocalOwnerGate(true);
   $("dataStatus").textContent="Locked · Encrypted local vault";
   } finally { localLockInProgress=false; }
 }
@@ -871,8 +886,8 @@ async function startAuthentication() {
       if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1")throw new Error("Acceptance and preview modes are prohibited in a local-first release build.");
       const [hasOwner,session]=await Promise.all([localOwnerVault.hasOwner(),localOwnerVault.currentSession()]);
       if(session && await localOwnerVault.isUnlocked())await openLocalWorkspace(session);
-      else showLocalOwnerGate(hasOwner);
-    }catch(error){showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Local owner vault is unavailable.");}
+      else await showLocalOwnerGate(hasOwner);
+    }catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Local owner vault is unavailable.");}
     return;
   }
   if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1"){
