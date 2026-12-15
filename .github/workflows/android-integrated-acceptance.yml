@@ -4,21 +4,31 @@ on:
     branches:
       - feat/a3-integrated-full-app-account-transactions
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to build and validate
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
   full-app-acceptance:
     runs-on: ubuntu-latest
+    env:
+      MYFIN_TARGET_SHA: ${{ inputs.target_sha || github.sha }}
     timeout-minutes: 75
     steps:
       - name: Checkout exact pushed commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.target_sha || github.sha }}
       - name: Assert exact source SHA
         run: |
-          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
-          echo "MYFIN_SOURCE_SHA=${{ github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "MYFIN_SOURCE_SHA=$actual"
+          test "$actual" = "$MYFIN_TARGET_SHA"
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -93,6 +103,17 @@ jobs:
             echo "Maven Central HTTP 429; retrying after ${delay}s."
             sleep "$delay"
           done
+      - name: Prepare exact-SHA APK evidence for emulator acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          mkdir -p evidence
+          cp "$apk" evidence/myfin-candidate.apk
+          sha256sum "$apk" | tee evidence/apk-sha256.txt
+          printf 'MYFIN_SOURCE_SHA=%s\\n' "$MYFIN_TARGET_SHA" | tee evidence/source-sha.txt
+          cmp --silent "$apk" evidence/myfin-candidate.apk
       - name: Verify KVM access and Android emulator tooling
         shell: bash
         run: |
@@ -139,10 +160,13 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-android-full-app-acceptance.sh
-      - name: Upload accepted integrated full-app APK
+      - name: Upload full-app APK and exact-SHA emulator evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: myfin-integrated-full-app-acceptance-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: myfin-integrated-full-app-acceptance-${{ env.MYFIN_TARGET_SHA }}
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            evidence/
           if-no-files-found: error
           retention-days: 14
