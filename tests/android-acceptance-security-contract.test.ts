@@ -10,6 +10,14 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(main).not.toMatch(/account\.code==="4000"&&account\.currency==="USD"/);
   });
 
+  it("waits for slow native owner KDF and workspace initialization before accepting correct-passphrase unlock", async () => {
+    const app = await readRepoFile("app/main.ts");
+    expect(app).toContain('await waitForLocalOwner(async()=>!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked(),"correct-credential screen unlock",90000);');
+    expect(app).toContain('if(!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked())return true;');
+    const lifecycle = await readRepoFile("scripts/android-owner-vault-acceptance.sh");
+    expect(lifecycle).toContain('for attempt in $(seq 1 90); do');
+  });
+
   it("keeps owner-vault Logcat capture strictly allowlisted and redacted", async () => {
     const script = await readRepoFile("scripts/android-owner-vault-acceptance.sh");
     expect(script.match(/adb logcat -d/g)).toHaveLength(1);
