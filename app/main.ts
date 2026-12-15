@@ -184,6 +184,14 @@ function applyLanguage(language: "am"|"en") {
   Object.assign(translations,{
     "Every new user starts with a personal account. Register a business separately after signing in.":"እያንዳንዱ አዲስ ተጠቃሚ በግል ሂሳብ ይጀምራል። ከገቡ በኋላ ንግድዎን በተለየ ሂደት ያስመዝግቡ።"
   });
+  Object.assign(translations,{
+    "Create your MYFIN account":"የMYFIN መለያዎን ይፍጠሩ","Recover your account":"መለያዎን መልሰው ያግኙ",
+    "Verify your email":"ኢሜይልዎን ያረጋግጡ","Enter the one-time code sent to your email.":"ወደ ኢሜይልዎ የተላከውን የአንድ ጊዜ ኮድ ያስገቡ።",
+    "Complete secure account recovery.":"የመለያዎን ደህንነቱ የተጠበቀ መልሶ ማግኛ ያጠናቅቁ።",
+    "Access your MYFIN financial workspace.":"የMYFIN የፋይናንስ የሥራ ቦታዎን ይክፈቱ።",
+    "Members":"አባላት","No members are listed.":"ምንም አባላት አልተዘረዘሩም።",
+    "owner":"ባለቤት","admin":"አስተዳዳሪ","finance_manager":"የፋይናንስ አስተዳዳሪ","viewer":"ተመልካች"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
@@ -376,8 +384,8 @@ function authView(view: "login"|"register"|"recovery"|"verify"|"recoveryComplete
   for (const id of Object.values(forms)) $(id).hidden=true;
   $(forms[view]!).hidden=false;
   document.querySelectorAll<HTMLElement>("[data-auth-view]").forEach(x=>x.classList.toggle("selected",x.dataset.authView===view));
-  $("authTitle").textContent = view==="register"?"Create your MYFIN account":view==="recovery"||view==="recoveryComplete"?"Recover your account":view==="verify"?"Verify your email":"Sign in to MYFIN";
-  $("authIntro").textContent = view==="verify"?"Enter the one-time code sent to your email.":view.startsWith("recovery")?"Complete secure account recovery.":"Access your MYFIN financial workspace.";
+  $("authTitle").textContent = localize(view==="register"?"Create your MYFIN account":view==="recovery"||view==="recoveryComplete"?"Recover your account":view==="verify"?"Verify your email":"Sign in to MYFIN");
+  $("authIntro").textContent = localize(view==="verify"?"Enter the one-time code sent to your email.":view.startsWith("recovery")?"Complete secure account recovery.":"Access your MYFIN financial workspace.");
 }
 function apiMessage<T>(result: {ok:true;data:T}|{ok:false;error:{code?:string;message:string}}): T {
   if(!result.ok){const error=new Error(result.error.message) as Error & {code?:string};error.code=result.error.code;throw error;}
@@ -438,7 +446,7 @@ function renderOrganization(org: {organizationId:string;legalName:string;display
   $("organizationDisplayName").value=org.displayName;
   $("organizationRegistrationNumber").value=org.registrationNumber??"";
   $("organizationDetails").innerHTML="<h3>"+escapeHtml(org.displayName)+"</h3><p>"+escapeHtml(org.legalName)+" · "+escapeHtml(org.countryCode)+" · "+escapeHtml(org.baseCurrency)+"</p>";
-  $("organizationMembers").innerHTML="<h3>Members</h3>"+members.map(member=>"<div class='settingsrow'><span>"+escapeHtml(member.displayName)+" · "+escapeHtml(member.email)+"</span><b>"+escapeHtml(member.role)+" · "+escapeHtml(member.status)+"</b></div>").join("")||"<p class='muted'>No members are listed.</p>";
+  $("organizationMembers").innerHTML="<h3>"+escapeHtml(localize("Members"))+"</h3>"+members.map(member=>"<div class='settingsrow'><span>"+escapeHtml(member.displayName)+" · "+escapeHtml(member.email)+"</span><b>"+escapeHtml(localize(member.role))+" · "+escapeHtml(localize(member.status))+"</b></div>").join("")||"<p class='muted'>"+escapeHtml(localize("No members are listed."))+"</p>";
 }
 async function openApplication(profile: PublicProfile) {
   profileToForm(profile);
