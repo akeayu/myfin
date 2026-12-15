@@ -82,7 +82,7 @@ for (const [name, marker] of lifecycle) {
     const lifecycleCall = name === "onStop" || name === "onDestroy"
       ? "        MyfinOwnerVaultPlugin.scheduleLifecycleLock();\n"
       : name === "onStart" || name === "onResume"
-        ? "        MyfinOwnerVaultPlugin.cancelLifecycleLock();\\n" : "";
+        ? "        MyfinOwnerVaultPlugin.cancelLifecycleLock();\n" : "";
     const callback = "        super." + name + "();\n" + lifecycleCall + "        " + marker;
     const method = "    @Override\n    public void " + name + "() {\n" + callback + "\n    }";
     const classClose = activity.lastIndexOf("}");
