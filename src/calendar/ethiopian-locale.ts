@@ -32,7 +32,7 @@ export function formatCalendarDate(date: GregorianDate, kind: CalendarKind, loca
   if (kind === "ETHIOPIAN") return formatEthiopianDate(gregorianToEthiopian(date), locale);
   const month = calendarMonthNames("GREGORIAN", locale)[date.month - 1];
   if (!month || !Number.isInteger(date.day) || !Number.isInteger(date.year)) throw new Error("Invalid Gregorian date.");
-  return locale === "am" ? `${date.day} ${month} ${date.year} ዓ.ም.` : `${month} ${date.day}, ${date.year} G.C.`;
+  return locale === "am" ? `${date.day} ${month} ${date.year} ግ.አ.` : `${month} ${date.day}, ${date.year} G.C.`;
 }
 
 export function calendarDateToGregorian(input: { year: number; month: number; day: number; calendar: CalendarKind }): GregorianDate {
