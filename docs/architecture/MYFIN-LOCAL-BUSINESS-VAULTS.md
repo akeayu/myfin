@@ -42,7 +42,7 @@ Earlier local-first builds could create a shared `business` entity inside `myfin
 
 - Local business registration and separate encrypted databases are implemented in this branch; emulator acceptance must pass before this is considered verified.
 - Local membership is owner-only. Invitations, roles, multi-user access, cloud registration and synchronization require the governed API organization workflow and are not implied by local registration.
-- Business database recovery/export is not yet integrated with the personal database recovery flow. Production readiness requires a per-business encrypted backup and restore path, including registry reconciliation and fail-closed key-loss behavior.
+- Business database recovery/export is not yet integrated with the personal database recovery flow. Production readiness requires encrypted backup and restore for every database file, registry reconciliation, and fail-closed key-loss behavior. Global SQLCipher key rotation is blocked while business database files exist until a coordinated rotation can re-encrypt all files safely.
 - Business password mode changes and legacy business-ledger migration require dedicated, audited workflows.
 - Biometric unlock remains device-dependent and requires physical Android validation.
 - The Amharic translation audit must cover every business, security, form, chart and error state before release.
@@ -50,7 +50,7 @@ Earlier local-first builds could create a shared `business` entity inside `myfin
 ## Security invariants
 
 - Never create a business account automatically.
-- Never share a SQLCipher key between two registered businesses or between a registered business and the legacy personal database.
+- Never claim per-business cryptographic key separation while the Capacitor SQLite integration uses one app-wide SQLCipher secret.
 - Never store a business password in the registry, preferences, logs or plaintext database.
 - Never replace a missing key when database artifacts exist.
 - Never reset, delete or silently migrate existing finance data.
