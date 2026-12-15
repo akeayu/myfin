@@ -2,11 +2,11 @@
 
 ## Recommended build
 
-Use the **empty-data UI preview APK** from the latest exact-SHA workflow artifact for physical UI and local finance testing. Its application ID is `com.myfin.app.preview` and its encrypted database is `myfin_finance_preview`. It bypasses the login gate only for preview testing and does not insert synthetic transactions.
+Use the **empty-data UI preview APK** for layout review only. For v1.0 behavior verification, use a normal local-first APK built with the default startup mode (unset `VITE_MYFIN_LOCAL_FIRST` or set it to `1`) and native `MYFIN_LOCAL_FIRST=true`. Its application ID is `com.myfin.app.preview` and its encrypted database is `myfin_finance_preview`. It bypasses the login gate only for preview testing and does not insert synthetic transactions.
 
 The preview creates the standard zero-balance chart of accounts (Assets, Liabilities, Equity, Income and Expenses) so the finance UI can be tested. These system accounts are expected and are not sample transactions. Do not enter real financial records into a debug preview build.
 
-Use the separate **normal-auth APK** (`com.myfin.app`) to inspect Login, Registration and Account Recovery screens. The current CI build has an empty `VITE_MYFIN_API_BASE_URL`, so it cannot complete live authentication until the actual API endpoint is configured.
+Use a separately built **remote-auth compatibility APK** only when inspecting the legacy Login, Registration and Account Recovery screens. That build must explicitly set `VITE_MYFIN_LOCAL_FIRST=0` and Gradle `-PmyfinLocalFirst=false`; live authentication additionally requires a configured API endpoint.
 
 Do not install the **CI acceptance APK** (`com.myfin.app.acceptance`) for normal use. It intentionally contains synthetic acceptance transactions in its separate database.
 
@@ -33,4 +33,4 @@ Record handset model, Android version, build SHA, APK SHA-256, date and test out
 
 ## Current status
 
-CI emulator acceptance does not replace this handset test. Physical-device validation remains **pending** until the handset model, Android version and actual results are supplied. Live authentication, email recovery and subscription checkout also remain blocked until the API/email/billing configuration is verified.
+CI emulator acceptance does not replace this handset test. Physical-device validation remains **pending** until the handset model, Android version and actual results are recorded. Remote login, email recovery and subscription checkout are optional compatibility/online features and are not prerequisites for the local-first ledger.
