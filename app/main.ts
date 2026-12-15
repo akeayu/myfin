@@ -28,6 +28,7 @@ const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብ
 let pendingTransactionKey: string | null = null;
 let pendingCategoryType: "income" | "expense" = "income";
 let apiClient: HttpMyfinApiClient | null = null;
+let pendingRemoteAction: (() => Promise<void>) | null = null;
 const sessionVault = new AndroidSecureSessionVault();
 const localOwnerVault = new AndroidLocalOwnerVault();
 const localFirstBuild = resolveMyfinStartupMode(import.meta.env.VITE_MYFIN_LOCAL_FIRST) === "local-first";
@@ -49,10 +50,22 @@ async function saveSetting(key: string, value: string) {
   if (!state.settingsDb) throw new Error("Encrypted settings storage is not ready.");
   await state.settingsDb.run("INSERT INTO app_settings(setting_key,setting_value,updated_at) VALUES(?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at", [key,value,new Date().toISOString()]);
 }
+function renderProfileAvatar(dataUrl?: string) {
+  const image=$<HTMLImageElement>("profileAvatar"), initials=$("profileAvatarInitials");
+  if(dataUrl && /^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl)) {
+    image.src=dataUrl;image.hidden=false;initials.hidden=true;
+  } else {
+    image.removeAttribute("src");image.hidden=true;initials.hidden=false;
+  }
+}
 async function loadSettings() {
   if (!state.settingsDb) return;
   const rows = await state.settingsDb.query<{setting_key:string;setting_value:string}>("SELECT setting_key,setting_value FROM app_settings");
   const values = new Map(rows.map(row=>[row.setting_key,row.setting_value]));
+  const savedName=values.get("profile.displayName");if(savedName)$<HTMLInputElement>("profileName").value=savedName;
+  const savedPhone=values.get("profile.phone");if(savedPhone!==undefined)$<HTMLInputElement>("profilePhone").value=savedPhone;
+  const savedLocale=values.get("profile.locale");if(savedLocale==="am"||savedLocale==="en")$<HTMLSelectElement>("profileLocale").value=savedLocale==="am"?"am-ET":"en-ET";
+  renderProfileAvatar(values.get("profile.avatar.dataUrl"));
   for (const type of ["income","expense"] as const) {
     try { const parsed=JSON.parse(values.get("ui.categories."+type)??"null"); if(Array.isArray(parsed)&&parsed.every(x=>typeof x==="string")) state.categories[type]=[...new Set(parsed.map(x=>x.trim()).filter(Boolean))]; } catch { /* keep safe built-in categories */ }
   }
@@ -128,6 +141,11 @@ function applyLanguage(language: "am"|"en") {
     "Ethiopian":"ኢትዮጵያ","Gregorian":"ግሪጎሪያን","Add new":"አዲስ ያክሉ","Category name":"የምድብ ስም",
     "workspaces":"የሥራ ቦታዎች","accounts":"ሂሳቦች","monthly transactions":"ወርሃዊ ግብይቶች","report history months":"የሪፖርት ታሪክ ወራት","iroka requests":"የIROKA ጥያቄዎች","organization members":"የድርጅት አባላት","Unlimited":"ያልተገደበ",
     "UI preview build":"የቅድመ እይታ ግንባታ","Empty encrypted workspace":"ባዶ የተመሰጠረ የሥራ ቦታ","system setup, not sample transactions":"የስርዓት መነሻ ቅንብር እንጂ የሙከራ ግብይቶች አይደሉም","Do not enter real financial records.":"እውነተኛ የፋይናንስ መዝገቦችን አያስገቡ።"
+  });
+  Object.assign(translations,{
+    "Owner display name":"የባለቤት ሙሉ ስም","Local unlock passphrase":"የአካባቢ መክፈቻ የይለፍ ሐረግ","Confirm passphrase":"የይለፍ ሐረጉን ያረጋግጡ","Create encrypted local vault":"የተመሰጠረ የአካባቢ ማከማቻ ይፍጠሩ","Unlock MYFIN":"MYFIN ይክፈቱ","Incorrect passphrases do not open the database. Repeated failures are temporarily throttled.":"የተሳሳተ የይለፍ ሐረግ ዳታቤዙን አይከፍትም። ተደጋጋሚ ስህተቶች ለጊዜው ይገደባሉ።",
+    "Add or change photo":"ፎቶ ያክሉ ወይም ይቀይሩ","Remove photo":"ፎቶ ያስወግዱ","PNG, JPG or WebP · maximum 2 MB · stored encrypted on this device":"PNG፣ JPG ወይም WebP · ከ2 MB በታች · በዚህ መሣሪያ ተመስጥሮ ይቀመጣል","Sign in for online services":"ለመስመር ላይ አገልግሎቶች ይግቡ","Local profile saved on this device.":"የአካባቢ መገለጫው በዚህ መሣሪያ ተቀምጧል።","Choose a profile image no larger than 2 MB.":"ከ2 MB ያልበለጠ የመገለጫ ፎቶ ይምረጡ።","Only PNG, JPG and WebP images are supported.":"PNG፣ JPG እና WebP ምስሎች ብቻ ይደገፋሉ።","Your local profile photo was saved securely.":"የአካባቢ መገለጫ ፎቶዎ በደህንነት ተቀምጧል።","Profile photo removed.":"የመገለጫ ፎቶው ተወግዷል。",
+    "Member invitations require an online sign-in.":"የአባል ግብዣ የመስመር ላይ መግቢያ ይፈልጋል።","Organization profile saved.":"የድርጅት መገለጫው ተቀምጧል።","Invitation sent.":"ግብዣው ተልኳል።","Unlocking encrypted finance data…":"የተመሰጠረው የፋይናንስ ውሂብ እየተከፈተ ነው…","Opening encrypted workspace…":"የተመሰጠረው የሥራ ቦታ እየተከፈተ ነው…"
   });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
@@ -282,7 +300,48 @@ function authView(view: "login"|"register"|"recovery"|"verify"|"recoveryComplete
   $("authTitle").textContent = view==="register"?"Create your MYFIN account":view==="recovery"||view==="recoveryComplete"?"Recover your account":view==="verify"?"Verify your email":"Sign in to MYFIN";
   $("authIntro").textContent = view==="verify"?"Enter the one-time code sent to your email.":view.startsWith("recovery")?"Complete secure account recovery.":"Access your MYFIN financial workspace.";
 }
-function apiMessage<T>(result: {ok:true;data:T}|{ok:false;error:{message:string}}): T { if(!result.ok)throw new Error(result.error.message); return result.data; }
+function apiMessage<T>(result: {ok:true;data:T}|{ok:false;error:{code?:string;message:string}}): T {
+  if(!result.ok){const error=new Error(result.error.message) as Error & {code?:string};error.code=result.error.code;throw error;}
+  return result.data;
+}
+async function ensureRemoteApiClient() {
+  if(apiClient)return apiClient;
+  const baseUrl=(import.meta.env.VITE_MYFIN_API_BASE_URL as string|undefined)?.trim();
+  if(!baseUrl)throw new Error("Online services are not configured in this build.");
+  const {HttpMyfinApiClient}=await import("../src/platform/http-client.js");
+  apiClient=new HttpMyfinApiClient(baseUrl,sessionVault);
+  return apiClient;
+}
+function isAuthenticationRequired(error:unknown):boolean {
+  const candidate=error as {code?:string;message?:string};
+  return /AUTH|UNAUTH|SESSION_EXPIRED|TOKEN_EXPIRED/i.test(candidate?.code??"") ||
+    /HTTP 401|unauthorized|authentication required|session is unavailable|sign in again/i.test(candidate?.message??"");
+}
+async function showRemoteLogin(action?:()=>Promise<void>) {
+  pendingRemoteAction=action??null;
+  try{await ensureRemoteApiClient();}
+  catch(error){toast(error instanceof Error?error.message:"Online sign-in is unavailable.");return;}
+  $("application").hidden=true;$("authGate").hidden=false;$("localOwnerPanel").hidden=true;
+  document.querySelectorAll<HTMLElement>(".auth-tabs").forEach(node=>node.hidden=false);
+  authView("login");
+  $("authTitle").textContent="Sign in for online services";
+  $("authIntro").textContent="Your encrypted local finance records remain on this device. Sign in only to continue this online action.";
+}
+async function withRemoteAuthentication(action:()=>Promise<void>) {
+  try{
+    await ensureRemoteApiClient();
+    const session=await sessionVault.read();
+    if(!session){await showRemoteLogin(action);return;}
+    await action();
+  }catch(error){
+    if(isAuthenticationRequired(error)){
+      await sessionVault.clear().catch(()=>undefined);
+      await showRemoteLogin(action);
+      return;
+    }
+    toast(error instanceof Error?error.message:"The online request could not be completed.");
+  }
+}
 function profileToForm(profile: PublicProfile) {
   $("profileName").value=profile.displayName; $("profileEmail").value=profile.email;
   $("profilePhone").value=profile.phoneE164??""; $("profileLocale").value=profile.locale;
