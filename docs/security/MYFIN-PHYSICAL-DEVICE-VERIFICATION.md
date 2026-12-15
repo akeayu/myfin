@@ -1,92 +1,36 @@
-# MYFIN Android physical-device verification protocol
+# MYFIN physical-device verification
 
-Status: TEST PACKAGE PREPARATION — not evidence of a completed handset test.
+## Recommended build
 
-## Scope and safety
+Use the **empty-data UI preview APK** from the latest exact-SHA workflow artifact for physical UI and local finance testing. Its application ID is `com.myfin.app.preview` and its encrypted database is `myfin_finance_preview`. It bypasses the login gate only for preview testing and does not insert synthetic transactions.
 
-- Use synthetic records only. Do not import real financial data, connect bank accounts, or use production credentials.
-- This is a debug smoke APK. It is not a production release or a signed distribution build.
-- The test creates a synthetic SQLCipher database, rotates its key, exports a passphrase-protected backup, and exercises fresh-install recovery.
-- The debug-only missing-key probe temporarily removes the active wrapped-key preference, verifies that an existing database causes provisioning to fail closed, and restores the original wrapped-key preference in a `finally` path.
-- Do not clear app data or uninstall before extracting the encrypted backup.
-- Keep the APK SHA-256, device model, Android version/build, date, and complete logcat output with the test record.
+The preview creates the standard zero-balance chart of accounts (Assets, Liabilities, Equity, Income and Expenses) so the finance UI can be tested. These system accounts are expected and are not sample transactions. Do not enter real financial records into a debug preview build.
 
-## Required device evidence
+Use the separate **normal-auth APK** (`com.myfin.app`) to inspect Login, Registration and Account Recovery screens. The current CI build has an empty `VITE_MYFIN_API_BASE_URL`, so it cannot complete live authentication until the actual API endpoint is configured.
 
-1. Exact APK SHA-256 and source commit SHA.
-2. Device manufacturer/model, Android API level/build fingerprint, and security patch level.
-3. `KEYSTORE_DIAGNOSTICS` JSON: `insideSecureHardware`, `securityLevel`, and `strongBoxBacked`. Do not infer hardware backing from the Android brand/model.
-4. `KEY_LOSS_FAIL_CLOSED` probe success (represented by the smoke test proceeding beyond the probe).
-5. First-launch `ROTATION_PENDING`, followed after force-stop/restart by `BACKUP_READY`.
-6. Fresh-install `RESTORE_PASS` and `SIDECAR_PASS`.
-7. A record of old-key rejection and new-key SQLCipher integrity acceptance from the smoke log.
-8. A scan of app-private database, WAL, SHM, rollback-journal, TEMP, cache, files, and preferences for the synthetic plaintext sentinels.
+Do not install the **CI acceptance APK** (`com.myfin.app.acceptance`) for normal use. It intentionally contains synthetic acceptance transactions in its separate database.
 
-## ADB procedure
+## Data preservation
 
-Replace `<apk>` with the APK downloaded from the exact-head GitHub Actions artifact.
+The old `myfin_finance` database from earlier candidate builds is not opened by the current normal app; the current normal app uses `myfin_finance_v2`. The old database is not deleted. Do not clear app storage or uninstall the old package until any data in that database has been reviewed and a migration/backup decision is made.
 
-```bash
-sha256sum <apk>
-adb devices
-adb install -r <apk>
-adb logcat -c
-adb shell am start -n com.myfin.app/.MainActivity
-adb logcat -d | grep 'MYFIN_ANDROID_SMOKE'
-```
+## Physical acceptance checklist
 
-Wait for `MYFIN_ANDROID_SMOKE:ROTATION_PENDING`. Then force-stop and relaunch to exercise startup reconciliation:
+Record handset model, Android version, build SHA, APK SHA-256, date and test outcome.
 
-```bash
-adb shell am force-stop com.myfin.app
-adb logcat -c
-adb shell am start -n com.myfin.app/.MainActivity
-adb logcat -d | grep 'MYFIN_ANDROID_SMOKE'
-```
+- [ ] Install the UI preview APK and confirm the new MYFIN launcher icon.
+- [ ] Confirm the branded splash screen and responsive layout.
+- [ ] Open Dashboard, Transactions, Accounts, Budgets, Savings Goals, Reports, Profile, Settings, Subscriptions and About.
+- [ ] Switch Amharic/English and confirm the selection persists after restart.
+- [ ] Switch Ethiopian/G.C. calendar and verify transaction date entry and display.
+- [ ] Switch Light/Dark appearance and confirm persistence.
+- [ ] Record an income transaction; confirm only income categories appear and Add New opens the in-app modal.
+- [ ] Record an expense transaction; confirm only expense categories appear and Add New opens the in-app modal.
+- [ ] Confirm custom categories persist after process restart and map to income/expense CoA accounts after posting.
+- [ ] Confirm the Accounts page groups Assets, Liabilities, Equity, Income and Expenses.
+- [ ] Force-stop and reopen; confirm encrypted local data is reopened.
+- [ ] Capture screenshots and any errors.
 
-Wait for `MYFIN_ANDROID_SMOKE:BACKUP_READY`, then extract the encrypted backup before uninstalling:
+## Current status
 
-```bash
-adb exec-out run-as com.myfin.app cat files/myfin-smoke-backup.json > myfin-smoke-backup.json
-```
-
-Confirm the file contains the encrypted backup envelope header and does not contain `MYFIN_ANDROID_SMOKE_SENTINEL`. Then test a genuinely fresh app/Keystore installation:
-
-```bash
-adb uninstall com.myfin.app
-adb install <apk>
-adb shell run-as com.myfin.app sh -c 'cat > files/myfin-smoke-backup.json' < myfin-smoke-backup.json
-adb logcat -c
-adb shell am start -n com.myfin.app/.MainActivity
-adb logcat -d | grep 'MYFIN_ANDROID_SMOKE'
-```
-
-Wait for both `MYFIN_ANDROID_SMOKE:SIDECAR_PASS` and `MYFIN_ANDROID_SMOKE:RESTORE_PASS`. The sidecar probe holds WAL, rollback-journal and TEMP activity open for a bounded inspection window.
-
-For an app-private snapshot while the smoke app is reporting `SIDECAR_READY`:
-
-```bash
-adb exec-out run-as com.myfin.app sh -c 'cd /data/user/0/com.myfin.app && toybox tar -cf - .' > myfin-app-private.tar
-```
-
-Scan the archive for these exact byte strings; none may appear in any file:
-
-- `MYFIN_WAL_SENTINEL`
-- `MYFIN_JOURNAL_SENTINEL`
-- `MYFIN_TEMP_SENTINEL_`
-- `MYFIN_ANDROID_SMOKE_SENTINEL`
-
-The archive should include the live database `-wal` and `-shm` files, the second database's `-journal` file, and a SQLite `etilqs_` TEMP file. Record filenames and hashes, not the database key or recovery passphrase.
-
-## Restart and device-specific checks
-
-- Repeat a normal force-stop/relaunch and confirm the active key persists.
-- Reboot the handset and repeat startup reconciliation checks.
-- Confirm the reported Keystore security level. TEE/StrongBox is a device capability result, not an assumption.
-- Test lock/unlock and the device's configured biometric/PIN state; record any Keystore invalidation or authentication-bound behavior.
-- Do not test app-data clearing or uninstall until the encrypted backup has been safely copied.
-- Verify backup restoration on the same handset after uninstall/reinstall. Cross-device restore is a separate test and must not be inferred from same-device recovery.
-
-## Acceptance
-
-Physical-device verification is PASS only when the complete evidence set is captured on the actual handset, no plaintext sentinel is found in any inspected app-private file, the old key is rejected, the new key passes SQLCipher integrity verification, and fresh-install recovery succeeds. Any missing evidence is PARTIAL/NOT RUN. This protocol does not replace an independent security review.
+CI emulator acceptance does not replace this handset test. Physical-device validation remains **pending** until the handset model, Android version and actual results are supplied. Live authentication, email recovery and subscription checkout also remain blocked until the API/email/billing configuration is verified.

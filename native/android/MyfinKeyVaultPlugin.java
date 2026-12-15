@@ -37,8 +37,20 @@ public class MyfinKeyVaultPlugin extends Plugin {
         // requested. Import only this fixed, adb-staged test file in debuggable
         // builds, before the WebView can ask the smoke flow to read it.
         if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
-        java.io.File external = getContext().getExternalFilesDir(null);
-        if (external == null) throw new IllegalStateException("App-specific external files directory is unavailable for staged recovery.");
+        // External app storage is optional for this debug-only recovery handoff.
+        // Emulators can report boot-complete while emulated storage is still unavailable;
+        // absence of this optional staged file must never prevent native plugin startup.
+        java.io.File external;
+        try {
+            external = getContext().getExternalFilesDir(null);
+        } catch (RuntimeException unavailable) {
+            trace("RECOVERY_BACKUP_IMPORT_SKIPPED externalDirUnavailable=" + unavailable.getClass().getSimpleName());
+            return;
+        }
+        if (external == null) {
+            trace("RECOVERY_BACKUP_IMPORT_SKIPPED externalDirUnavailable=true");
+            return;
+        }
         java.io.File staged = new java.io.File(external, "myfin-smoke-backup.json");
         trace("RECOVERY_BACKUP_IMPORT_CHECK externalDir=" + external.getAbsolutePath() +
             " stagedPath=" + staged.getAbsolutePath() + " stagedExists=" + staged.isFile() +
@@ -155,7 +167,14 @@ public class MyfinKeyVaultPlugin extends Plugin {
         }
     }
 
+    private void requireOwnerUnlocked() {
+        if (BuildConfig.MYFIN_LOCAL_FIRST && !MyfinOwnerVaultPlugin.isUnlocked()) {
+            throw new SecurityException("Unlock MYFIN before accessing the encrypted finance database.");
+        }
+    }
+
     private byte[] activeKey(String database) throws Exception {
+        requireOwnerUnlocked();
         trace("ACTIVE_KEY_PREF_READ_BEGIN");
         String stored = prefs().getString(ACTIVE, null);
         trace("ACTIVE_KEY_PREF_READ_COMPLETE stored=" + (stored != null));
@@ -308,6 +327,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
         SQLiteDatabase database = null;
         trace("VERIFY_DATABASE_KEY_CALL_BEGIN");
         try {
+            requireOwnerUnlocked();
             String name = call.getString("database", "");
             String secret = call.getString("secret", "");
             if (!name.matches("[a-zA-Z0-9_-]{1,64}") || secret.isEmpty())
@@ -411,6 +431,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void commitDatabaseKeyRotation(PluginCall call) {
         try {
+            requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
             String pendingId = prefs().getString(PENDING_ID, null);
             String pending = prefs().getString(PENDING, null);
@@ -425,6 +446,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void abortDatabaseKeyRotation(PluginCall call) {
         try {
+            requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
             String pendingId = prefs().getString(PENDING_ID, null);
             if (pendingId == null || !pendingId.equals(rotationId))

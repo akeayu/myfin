@@ -1,0 +1,160 @@
+name: MYFIN v1 local-first foundation
+on:
+  push:
+    branches:
+      - feat/v1-local-first-android-windows
+  pull_request:
+    branches:
+      - feat/a3-integrated-full-app-account-transactions
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "migrations/**"
+      - "app/**"
+      - "native/**"
+      - "scripts/**"
+      - "capacitor.config.ts"
+      - "package.json"
+      - "tsconfig.json"
+      - ".github/workflows/myfin-v1-local-first.yml"
+permissions:
+  contents: read
+concurrency:
+  group: myfin-v1-local-first-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  local-first-foundation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Assert checked-out SHA
+        shell: bash
+        run: |
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and unit tests
+        run: npm run check
+      - name: Build Android application web bundle
+        env:
+          VITE_MYFIN_LOCAL_FIRST: "1"
+        run: npm run build:android-app
+
+  android-native-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Assert checked-out SHA
+        shell: bash
+        run: |
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build local-first owner-vault acceptance bundle
+        env:
+          VITE_MYFIN_LOCAL_FIRST: "1"
+          VITE_MYFIN_OWNER_ACCEPTANCE: "1"
+        run: npm run build:android-app
+      - name: Sync Capacitor Android project
+        run: |
+          rm -rf www
+          cp -R www-app www
+          if [ ! -d android ]; then npx cap add android; else npx cap sync android; fi
+      - name: Register native plugins and enforce build mode
+        run: node scripts/patch-android-manifest.mjs
+      - name: Assemble local-first Android debug APK
+        run: |
+          cd android
+          ./gradlew --no-daemon assembleDebug -PmyfinLocalFirst=true
+      - name: Assert local-first native build flag and plugin registration
+        shell: bash
+        run: |
+          grep -R 'MYFIN_LOCAL_FIRST = true' android/app/build/generated/source/buildConfig || grep -R 'MYFIN_LOCAL_FIRST, true' android/app/build/generated/source/buildConfig
+          grep -R 'registerPlugin(MyfinOwnerVaultPlugin.class)' android/app/src/main/java/com/myfin/app/MainActivity.java
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload exact-SHA Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-owner-vault-acceptance-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  android-owner-emulator-acceptance:
+    needs: android-native-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Assert checked-out SHA
+        shell: bash
+        run: |
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
+      - name: Download native acceptance APK
+        uses: actions/download-artifact@v4
+        with:
+          name: myfin-owner-vault-acceptance-debug-${{ github.sha }}
+          path: artifacts
+      - name: Require hardware virtualization for WebView acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -c /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is unavailable; refusing TCG because the WebView acceptance is not reliable without hardware acceleration."
+            exit 1
+          fi
+          sudo apt-get update
+          sudo apt-get install --yes acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+          echo "PASS: KVM is available for Android WebView acceptance."
+      - name: Run clean-install, wrong-credential, lock and process-restart acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          cores: 2
+          ram-size: 2048M
+          heap-size: 256M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          script: bash scripts/android-owner-vault-acceptance.sh
