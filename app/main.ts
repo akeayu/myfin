@@ -1,4 +1,4 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
@@ -18,6 +18,12 @@ import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
 import migration004 from "../migrations/004_account_lifecycle.sql?raw";
 import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
 import migration006 from "../migrations/006_business_vault_registry.sql?raw";
+
+type MyfinSmokeMarker = { emit(options: { message: string }): Promise<void> };
+const myfinSmokeMarker = registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker");
+async function emitAcceptanceMarker(message: "MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:FAIL"): Promise<void> {
+  try { await myfinSmokeMarker.emit({ message }); } catch { /* CI marker failure is reported by the bounded acceptance timeout. */ }
+}
 
 const FINANCE_MIGRATIONS: readonly AsyncSqlMigration[] = [
   {id:"001_finance_and_outbox.sql",sql:migration001},
@@ -526,7 +532,7 @@ async function boot() {
       console.error("MYFIN_LOCAL_FIRST_STARTUP:FAIL_CLOSED", error);
       return;
     }
-    if (import.meta.env.VITE_MYFIN_ACCEPTANCE === "1") console.error("MYFIN_FULL_APP_ACCEPTANCE:FAIL",error);
+    if (import.meta.env.VITE_MYFIN_ACCEPTANCE === "1") await emitAcceptanceMarker("MYFIN_FULL_APP_ACCEPTANCE:FAIL");
     $("dataStatus").textContent = "የተመሰጠረ ማከማቻ አልተከፈተም";
     $("dataStatus").classList.remove("green");
     $("recent").innerHTML = '<div class="empty">'+escapeHtml(message)+'<br>ውሂብ ያለ ምስጠራ አይቀመጥም።</div>';
@@ -1084,7 +1090,7 @@ async function runFullAppAcceptance(): Promise<void> {
     if(businessAccounts.some(account=>account.id===savings.id))throw new Error("Cross-workspace account isolation failed after process restart.");
     if(personalAccounts.some(account=>account.name==="CI Acceptance Deactivation"))throw new Error("Deactivated account became active after process restart.");
     for(const category of categories){if(priorEntries.filter(entry=>entry.category===category).length!==1)throw new Error("Persisted transaction missing or duplicated after process restart: "+category);}
-    console.log("MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS",JSON.stringify({verifiedTransactions:3,personalAccounts:personalAccounts.length,businessAccounts:businessAccounts.length,encryptedDatabaseReopened:true}));
+    await emitAcceptanceMarker("MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS");
     return;
   }
   if(businessAccounts.some(account=>account.id===savings?.id))throw new Error("Cross-workspace account isolation failed.");
@@ -1098,7 +1104,7 @@ async function runFullAppAcceptance(): Promise<void> {
   await service.recordTransaction({...common,type:"transfer",category:"CI Acceptance Transfer",targetAccountId:(savings??await service.createAccount({entityId:"personal",name:"CI Acceptance Savings",accountType:"asset",currency:"ETB"})).id,idempotencyKey:"ci-full-app-transfer-001"});
   const entries=await service.listTransactions("personal");
   for(const category of categories){if(entries.filter(entry=>entry.category===category).length!==1)throw new Error("Acceptance transaction was missing or duplicated: "+category);}
-  console.log("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS",JSON.stringify({entries:entries.length,personalAccounts:(await service.listAccounts("personal")).length,businessAccounts:(await service.listAccounts("business")).length}));
+  await emitAcceptanceMarker("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS");
 }
 
 
