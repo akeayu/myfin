@@ -312,6 +312,21 @@ public class MyfinKeyVaultPlugin extends Plugin {
         }
     }
 
+    public static void lockAllBusinessDatabases() { UNLOCKED_BUSINESS_DATABASES.clear(); }
+
+    @PluginMethod
+    public synchronized void businessVaultStatus(PluginCall call) {
+        try {
+            String database = call.getString("database", "");
+            validateBusinessDatabase(database);
+            String mode = prefs().getString(businessPreference("password_mode", database), null);
+            JSObject result = new JSObject();
+            result.put("mode", mode == null ? "unconfigured" : mode);
+            result.put("unlocked", UNLOCKED_BUSINESS_DATABASES.contains(database));
+            call.resolve(result);
+        } catch (Exception e) { call.reject("Unable to inspect business vault status.", e); }
+    }
+
     @PluginMethod
     public synchronized void lockBusinessDatabase(PluginCall call) {
         try {
@@ -545,15 +560,18 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void prepareDatabaseKeyRotation(PluginCall call) {
         try {
-            if (prefs().getString(PENDING, null) != null) throw new IllegalStateException("A database-key rotation is already pending.");
             String database = call.getString("database", "");
+            String pendingPref = pendingPreference(database);
+            String pendingIdPref = pendingIdPreference(database);
+            if (prefs().getString(pendingPref, null) != null) throw new IllegalStateException("A database-key rotation is already pending.");
             byte[] oldKey = activeKey(database);
             byte[] newKey = new byte[KEY_BYTES];
             new SecureRandom().nextBytes(newKey);
             String rotationId = java.util.UUID.randomUUID().toString();
             boolean saved = prefs().edit()
-                .putString(PENDING, Base64.encodeToString(wrap(newKey), Base64.NO_WRAP))
-                .putString(PENDING_ID, rotationId).commit();
+                .putString(pendingPref, Base64.encodeToString(wrap(newKey), Base64.NO_WRAP))
+                .putString(pendingIdPref, rotationId)
+                .putString("pending_rotation_database", database).commit();
             if (!saved) throw new IllegalStateException("Unable to persist staged database-key rotation.");
             JSObject ret = new JSObject();
             ret.put("rotationId", rotationId);
@@ -567,7 +585,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
     public void getPendingDatabaseKeyRotation(PluginCall call) {
         try {
             String database = call.getString("database", "");
-            String pending = prefs().getString(PENDING, null);
+            String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            String pending = database.equals(pendingDatabase) ? prefs().getString(pendingPreference(database), null) : null;
             JSObject ret = new JSObject();
             ret.put("pending", pending != null);
             if (pending != null) {
@@ -584,11 +603,15 @@ public class MyfinKeyVaultPlugin extends Plugin {
         try {
             requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
-            String pendingId = prefs().getString(PENDING_ID, null);
-            String pending = prefs().getString(PENDING, null);
+            String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            if (pendingDatabase == null) throw new IllegalStateException("No pending database was recorded.");
+            String pendingId = prefs().getString(pendingIdPreference(pendingDatabase), null);
+            String pending = prefs().getString(pendingPreference(pendingDatabase), null);
             if (pending == null || pendingId == null || !pendingId.equals(rotationId))
                 throw new IllegalStateException("MYFIN key-rotation receipt does not match the pending operation.");
-            if (!prefs().edit().putString(activePreference(pendingDatabase), pending).remove(pendingPreference(pendingDatabase)).remove(pendingIdPreference(pendingDatabase)).remove("pending_rotation_database").commit())
+            if (!prefs().edit().putString(activePreference(pendingDatabase), pending)
+                .remove(pendingPreference(pendingDatabase)).remove(pendingIdPreference(pendingDatabase))
+                .remove("pending_rotation_database").commit())
                 throw new IllegalStateException("Unable to commit MYFIN database-key rotation.");
             call.resolve();
         } catch (Exception e) { call.reject("Unable to commit MYFIN database-key rotation.", e); }
@@ -599,10 +622,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
         try {
             requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
-            String pendingId = prefs().getString(PENDING_ID, null);
+            String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            if (pendingDatabase == null) throw new IllegalStateException("No pending database was recorded.");
+            String pendingId = prefs().getString(pendingIdPreference(pendingDatabase), null);
             if (pendingId == null || !pendingId.equals(rotationId))
                 throw new IllegalStateException("MYFIN key-rotation receipt does not match the pending operation.");
-            if (!prefs().edit().remove(pendingPreference(pendingDatabase)).remove(pendingIdPreference(pendingDatabase)).remove("pending_rotation_database").commit())
+            if (!prefs().edit().remove(pendingPreference(pendingDatabase)).remove(pendingIdPreference(pendingDatabase))
+                .remove("pending_rotation_database").commit())
                 throw new IllegalStateException("Unable to clear staged MYFIN key rotation.");
             call.resolve();
         } catch (Exception e) { call.reject("Unable to abort MYFIN database-key rotation.", e); }
