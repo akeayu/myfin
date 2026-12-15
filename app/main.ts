@@ -704,18 +704,14 @@ function wireEvents() {
       const status=await localOwnerVault.biometricStatus();
       if(status.enabled){await localOwnerVault.disableBiometric();toast(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ ቦዝኗል።":"Biometric unlock disabled.");}
       else{if(!status.available)throw new Error("Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.");await localOwnerVault.enableBiometric();toast(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ በደህንነት ነቅቷል።":"Biometric unlock enabled securely.");}
-      const next=await localOwnerVault.biometricStatus();
-      button.textContent=next.enabled?(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock"):(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
-      $("biometricStatus").textContent=next.enabled
-        ?(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።":"Biometric unlock is enabled on this device.")
-        :(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ አልነቃም።":"Biometric unlock is not enabled.");
+      await refreshLocalSecuritySettings();
     }catch(error){toast(error instanceof Error?error.message:"Biometric settings could not be changed.");}
     finally{button.disabled=false;}
   });
   $("setPinForm").addEventListener("submit",async event=>{
     event.preventDefault();const pin=$<HTMLInputElement>("newOwnerPin").value,confirm=$<HTMLInputElement>("confirmOwnerPin").value;
     if(pin!==confirm){toast("The PIN entries do not match.");return;}
-    try{await localOwnerVault.setPin(pin);$("setPinForm").reset();$("pinStatus").textContent=document.documentElement.lang==="am"?"ፒን ነቅቷል። የይለፍ ሐረጉም ይቆያል።":"PIN enabled. Your passphrase remains available.";toast(document.documentElement.lang==="am"?"የአካባቢ ፒን በደህንነት ተቀምጧል።":"Local PIN saved securely.");}
+    try{await localOwnerVault.setPin(pin);$("setPinForm").reset();await refreshLocalSecuritySettings();toast(document.documentElement.lang==="am"?"የአካባቢ ፒን በደህንነት ተቀምጧል።":"Local PIN saved securely.");}
     catch(error){toast(error instanceof Error?error.message:"PIN could not be saved.");}
   });
   $("ownerUnlockForm").addEventListener("submit",async event=>{
@@ -918,6 +914,25 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ሐረግዎን ያስገቡ።":"Your finance data stays on this device. Enter your local passphrase to continue."):(am?"የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ለመጠበቅ የባለቤት ማከማቻን ይፍጠሩ።":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.");
   clearAuthError();
 }
+async function refreshLocalSecuritySettings() {
+  if(!localFirstBuild)return;
+  const [hasPin,biometric]=await Promise.all([
+    localOwnerVault.hasPin().catch(()=>false),
+    localOwnerVault.biometricStatus().catch(()=>({enabled:false,available:false}))
+  ]);
+  const am=document.documentElement.lang==="am";
+  $("pinStatus").textContent=hasPin
+    ?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ሐረጉም አሁንም ይገኛል።":"PIN unlock is enabled. Your passphrase remains available.")
+    :(am?"የአካባቢ ፒን አልተዘጋጀም።":"No local PIN is configured.");
+  $("biometricSettingsButton").textContent=biometric.enabled
+    ?(am?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock")
+    :(am?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
+  $("biometricStatus").textContent=biometric.enabled
+    ?(am?"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።":"Biometric unlock is enabled on this device.")
+    :(biometric.available
+      ?(am?"ጠንካራ ባዮሜትሪክ ማረጋገጫ ዝግጁ ነው።":"Strong biometrics are available on this device.")
+      :(am?"ጠንካራ ባዮሜትሪክ አልተመዘገበም ወይም አይገኝም።":"Strong biometrics are not available or not enrolled."));
+}
 async function openLocalWorkspace(session:import("../src/platform/local-runtime-contracts.js").LocalOwnerSession) {
   if(!(await localOwnerVault.isUnlocked()))throw new Error("The native owner vault did not confirm an unlocked session.");
   $("ownerLockButton").hidden=true;
@@ -928,6 +943,7 @@ async function openLocalWorkspace(session:import("../src/platform/local-runtime-
   state.entity="personal";$("entityBtn").textContent="👤 ግል ▾";$("settingsEntity").textContent="ግል";
   if(!applicationBooted){applicationBooted=true;await boot();}
   if(!state.ready)throw new Error("The encrypted local finance workspace did not reach the ready state.");
+  await refreshLocalSecuritySettings();
   $("authGate").hidden=true;$("application").hidden=false;$("ownerLockButton").hidden=false;
 }
 async function lockLocalWorkspace() {
