@@ -40,7 +40,7 @@ for attempt in 1 2 3 4; do
     status=$?
   fi
 
-  if ! grep -Eqi 'status code 429|Too Many Requests' "$log"; then
+  if ! grep -Eqi 'HTTP[ /]429|status code[: ]+429|Too Many Requests' "$log"; then
     echo "Non-throttling Gradle failure; refusing blind retry."
     exit "$status"
   fi
