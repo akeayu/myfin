@@ -172,11 +172,11 @@ function parseEntryDate(): string {
   const date=new Date(value+"T00:00:00Z");if(Number.isNaN(date.getTime())||date.toISOString().slice(0,10)!==value)throw new Error("Enter a valid Gregorian date.");
   return value;
 }
-function displayDate(iso: string) {
+function displayDate(iso:string,calendar:CalendarSystem=state.calendarSystem) {
   const parts=iso.split("-").map(Number);
   if(parts.length!==3)return iso;
-  const date={year:parts[0]!,month:parts[1]!,day:parts[2]!};
-  return state.calendarSystem==="ETHIOPIAN"?formatEthiopianDate(gregorianToEthiopian(date),"am"):formatCalendarDate(date,"GREGORIAN",$<HTMLSelectElement>("language").value==="en"?"en":"am");
+  const date={year:parts[0]!,month:parts[1]!,day:parts[2]!},locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+  return calendar==="ETHIOPIAN"?formatEthiopianDate(gregorianToEthiopian(date),locale):formatCalendarDate(date,"GREGORIAN",locale);
 }
 function applyLanguage(language: "am"|"en") {
   document.documentElement.lang=language==="am"?"am":"en";
@@ -620,7 +620,7 @@ function navigate(page: string) {
 const ICON_PATHS:Record<string,string>={income:"M4 17l7-7 5 5 8-9M16 6h8v8",expense:"M4 7l7 7 5-5 8 9M16 18h8v-8",transfer:"M4 8h15l-4-4m5 12H5l4 4",cash:"M3 7h18v12H3zM3 10h18M7 15h3",bank:"M3 9l9-6 9 6M5 10v8m5-8v8m4-8v8m5-8v8M3 21h18",asset:"M4 19V5m0 14h17M8 15l4-5 3 3 5-7",liability:"M12 3l9 4v6c0 4-3.5 7-9 8-5.5-1-9-4-9-8V7zM12 8v5m0 3h.01",equity:"M4 19h16M6 16l4-5 3 3 5-7",wallet:"M4 6h16v14H4zM4 9h16M16 14h.01",budget:"M12 3v9l6 3M21 12a9 9 0 1 1-9-9",profile:"M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8",shield:"M12 3l8 3v6c0 5-3 8-8 10-5-2-8-5-8-10V6zM8 12l3 3 5-6",category:"M4 4h7v7H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 15h7v5H4z",trend:"M3 18l6-6 4 3 8-9m-6 0h6v6",receipt:"M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"};
 function appIcon(name:string){return '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICON_PATHS[name]??ICON_PATHS.category)+'"/></svg>';}
 const CHART_COLORS=["#55d6b2","#64a9df","#e7b75a","#c38de6","#e27d89","#7bc7d1"];
-function renderCharts(income:bigint,expense:bigint){
+function renderCharts(income:bigint,expense:bigint,calendar:CalendarSystem=calendar){
  const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am",am=locale==="am",incomeLabel=am?"ገቢ":"Income",expenseLabel=am?"ወጪ":"Expense";
  const max=income>expense?income:expense,a=max===0n?0:Number(income*108n/max),b=max===0n?0:Number(expense*108n/max);
  $("dashboardChart").innerHTML='<svg viewBox="0 0 320 142" role="img" aria-label="'+(am?"የገቢና ወጪ አሞሌ ገበታ":"Income and expense bar chart")+'"><path d="M28 12V120H306" stroke="#61758a" fill="none"/><rect x="70" y="'+(120-a)+'" width="64" height="'+a+'" rx="8" fill="#55d6b2"/><rect x="190" y="'+(120-b)+'" width="64" height="'+b+'" rx="8" fill="#e27d89"/><g fill="#9fb1c3" font-size="11" text-anchor="middle"><text x="102" y="137">'+incomeLabel+'</text><text x="222" y="137">'+expenseLabel+'</text></g></svg>';
@@ -631,8 +631,8 @@ function renderCharts(income:bigint,expense:bigint){
  $("expenseDonut").innerHTML=total>0n?'<svg viewBox="0 0 120 120" role="img" aria-label="'+(am?"የወጪ ምድብ ዶናት ገበታ":"Expense category donut chart")+'">'+ring+'<text x="60" y="57" fill="#e9f0f7" font-size="12" text-anchor="middle">'+rows.length+'</text><text x="60" y="70" fill="#9fb1c3" font-size="7" text-anchor="middle">'+(am?"ምድቦች":"CATEGORIES")+'</text></svg><div class="chart-legend">'+legend+'</div>':'<p class="muted">'+(am?"ገና የወጪ መረጃ የለም።":"No expense data yet.")+'</p>';
  const all=income+expense,split=all===0n?0:Number(income*1000000n/all)/1000000*Math.PI*2,pie=(start:number,end:number)=>{const pt=(v:number)=>[60+48*Math.cos(v),60+48*Math.sin(v)],p=pt(start),q=pt(end);return 'M60 60 L'+p[0]+' '+p[1]+' A48 48 0 '+(end-start>Math.PI?1:0)+' 1 '+q[0]+' '+q[1]+' Z';};
  $("incomePie").innerHTML=all===0n?'<p class="muted">'+(am?"ገና የተመዘገበ እንቅስቃሴ የለም።":"No posted activity yet.")+'</p>':'<svg viewBox="0 0 120 120" role="img" aria-label="'+(am?"የገቢና ወጪ ክብ ገበታ":"Income and expense pie chart")+'"><path d="'+pie(-Math.PI/2,-Math.PI/2+split)+'" fill="#55d6b2"/><path d="'+pie(-Math.PI/2+split,Math.PI*1.5)+'" fill="#e27d89"/></svg><div class="chart-legend"><span>'+incomeLabel+' '+Number(income*100n/all)+'%</span><span>'+expenseLabel+' '+Number(expense*100n/all)+'%</span></div>';
- const buckets=trailingReportingMonths(localTodayIso(),state.calendarSystem,locale,6),data=buckets.map(bucket=>({...bucket,income:0n,expense:0n}));
- for(const entry of state.entries){if(entry.type==="transfer")continue;const parts=entry.effectiveDate.split("-").map(Number);if(parts.length!==3||parts.some(value=>!Number.isInteger(value)))continue;const date={year:parts[0]!,month:parts[1]!,day:parts[2]!},calendarDate=state.calendarSystem==="ETHIOPIAN"?gregorianToEthiopian(date):date;const key=String(calendarDate.year)+"-"+String(calendarDate.month).padStart(2,"0"),bucket=data.find(item=>item.key===key);if(bucket)bucket[entry.type]+=BigInt(entry.amountMinor);}
+ const buckets=trailingReportingMonths(localTodayIso(),calendar,locale,6),data=buckets.map(bucket=>({...bucket,income:0n,expense:0n}));
+ for(const entry of state.entries){if(entry.type==="transfer")continue;const parts=entry.effectiveDate.split("-").map(Number);if(parts.length!==3||parts.some(value=>!Number.isInteger(value)))continue;const date={year:parts[0]!,month:parts[1]!,day:parts[2]!},calendarDate=calendar==="ETHIOPIAN"?gregorianToEthiopian(date):date;const key=String(calendarDate.year)+"-"+String(calendarDate.month).padStart(2,"0"),bucket=data.find(item=>item.key===key);if(bucket)bucket[entry.type]+=BigInt(entry.amountMinor);}
  const peak=data.reduce((n,x)=>{const m=x.income>x.expense?x.income:x.expense;return m>n?m:n;},1n),line=(key:"income"|"expense")=>data.map((x,i)=>(28+i*53)+","+(104-Number(x[key]*82n/peak))).join(" "),ticks=data.map((x,i)=>'<text x="'+(28+i*53)+'" y="124" fill="#9fb1c3" font-size="8" text-anchor="middle">'+escapeHtml(x.label.split(" ")[0]!)+'</text>').join("");
  $("cashFlowLine").innerHTML='<svg viewBox="0 0 320 132" role="img" aria-label="'+(am?"የስድስት ወር የገንዘብ ፍሰት አዝማሚያ":"Six month cash flow trend")+'"><path d="M18 104H302" stroke="#61758a" fill="none"/><polyline points="'+line("income")+'" stroke="#55d6b2" stroke-width="3" fill="none"/><polyline points="'+line("expense")+'" stroke="#e27d89" stroke-width="3" fill="none"/>'+ticks+'</svg>';
 }
@@ -647,7 +647,7 @@ async function exportCurrentReport():Promise<void> {
   if(!entries.length)throw new Error("No report records are available for this period.");
   const headers=locale==="am"?["የግብይት ቀን (ISO)","የሚታይ ቀን","ዓይነት","ምድብ","ማብራሪያ","መጠን","ገንዘብ","የተመዘገበበት ጊዜ","የተመለሰ"]:["Effective date (ISO)","Display date","Type","Category","Description","Amount","Currency","Recorded at","Reversed"];
   const amount=(minor:string)=>{const n=BigInt(minor),major=n/100n,fraction=(n%100n).toString().padStart(2,"0");return major.toString()+"."+fraction;};
-  const rows=entries.map(entry=>[entry.effectiveDate,displayDate(entry.effectiveDate),entry.type,entry.category,entry.note,amount(entry.amountMinor),entry.currency,entry.recordedAt,entry.isReversed?"true":"false"].map((value,index)=>csvCell(value,index!==5)).join(","));
+  const rows=entries.map(entry=>[entry.effectiveDate,displayDate(entry.effectiveDate,calendar),entry.type,entry.category,entry.note,amount(entry.amountMinor),entry.currency,entry.recordedAt,entry.isReversed?"true":"false"].map((value,index)=>csvCell(value,index!==5)).join(","));
   const content="\uFEFF"+[headers.map(value=>csvCell(value)).join(","),...rows].join("\r\n");
   const filename="myfin-report-"+period+"-"+range.start+"-"+range.end+".csv",file=new File([content],filename,{type:"text/csv;charset=utf-8"});
   const shareNavigator=navigator as Navigator&{canShare?:(data:ShareData)=>boolean;share?:(data:ShareData)=>Promise<void>};
@@ -661,7 +661,7 @@ function renderReports(income: bigint, expense: bigint) {
   const range=reportingRange(period,anchor,calendar,locale),entries=state.entries.filter(entry=>entry.effectiveDate>=range.start&&entry.effectiveDate<=range.end);
   const periodIncome=entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n),periodExpense=entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   income=periodIncome;expense=periodExpense;
-  $("reportRange").textContent=range.label+" · "+range.start+" – "+range.end;
+  $("reportRange").textContent=range.label+" · "+displayDate(range.start,calendar)+" – "+displayDate(range.end,calendar);
   $("reportIncome").textContent = money(income.toString());
   $("reportExpense").textContent = money(expense.toString());
   $("reportNet").textContent = money((income-expense).toString());
@@ -672,7 +672,7 @@ function renderReports(income: bigint, expense: bigint) {
   const groups = new Map<string,bigint>();
   for (const entry of entries) groups.set(entry.category, (groups.get(entry.category) ?? 0n) + BigInt(entry.amountMinor) * (entry.type === "expense" ? -1n : 1n));
   $("categoryReport").innerHTML = [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,value]) => "<div class='settingsrow'><span>"+escapeHtml(name)+"</span><b>"+money(value.toString())+"</b></div>").join("") || "<p class='muted'>No posted transactions are available for this workspace.</p>";
-  renderCharts(income,expense);
+  renderCharts(income,expense,calendar);
 }
 async function refreshBudgets() {
   if (!state.budgetService || !state.ready) return;
@@ -725,7 +725,9 @@ function render() {
   $("dataStatus").classList.add("green");
   const todayParts=localTodayIso().split("-").map(Number);
   const ethiopianToday=gregorianToEthiopian({year:todayParts[0]!,month:todayParts[1]!,day:todayParts[2]!});
-  $("today").textContent = formatEthiopianDate(ethiopianToday,$<HTMLSelectElement>("language").value==="en"?"en":"am") + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
+  const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+  const todayLabel=state.calendarSystem==="ETHIOPIAN"?formatEthiopianDate(ethiopianToday,locale):formatCalendarDate({year:todayParts[0]!,month:todayParts[1]!,day:todayParts[2]!},"GREGORIAN",locale);
+  $("today").textContent = todayLabel + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
   $("workspaceContext").textContent=state.entity==="personal"?"የግል የሥራ ቦታ":(activeBusinessVault?.profile.displayName??"የንግድ የሥራ ቦታ");
   renderReports(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");

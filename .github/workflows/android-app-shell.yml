@@ -21,6 +21,7 @@ on:
   pull_request:
     branches:
       - feat/a3-integrated-full-app-account-transactions
+      - feat/v1-android-local-first-startup
     paths:
       - 'app/**'
       - 'src/**'
