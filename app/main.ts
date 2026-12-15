@@ -1312,6 +1312,7 @@ async function startAuthentication() {
 }
 wireEvents();
 $("localBusinessPanel").hidden=!localFirstBuild;
+$("legacyBusinessEntity").hidden=localFirstBuild;
 const LOCAL_IDLE_LOCK_MS=5*60*1000;
 let localIdleLockTimer:number|undefined;
 let localLastActivityAt=Date.now();
