@@ -10,7 +10,7 @@ import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAc
 import { BudgetService } from "../src/finance/budget-service.js";
 import { BusinessVaultService, type LocalBusinessProfile, type OpenBusinessVault } from "../src/finance/business-vault.js";
 import { daysInEthiopianMonth, ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
-import { calendarDateToGregorian, calendarMonthNames } from "../src/calendar/ethiopian-locale.js";
+import { calendarDateToGregorian, calendarMonthNames, formatCalendarDate, formatEthiopianDate } from "../src/calendar/ethiopian-locale.js";
 import { compareDailyPractice, compareStrategicObjectives, reportingRange, validateFiveYearPlan, type StrategicPlan } from "../src/reports/reporting-periods.js";
 import { MYFIN_APP_ECOSYSTEM } from "../src/integration/app-ecosystem.js";
 import { SUBSCRIPTION_CATALOG } from "../src/subscriptions/catalog.js";
@@ -123,7 +123,7 @@ function localTodayIso(): string {
 }
 function updateBirthMonthOptions(prefix:"owner"|"profile") {
   const calendar=$<HTMLSelectElement>(prefix+"BirthCalendar").value as "ETHIOPIAN"|"GREGORIAN";
-  const locale=(prefix==="owner"?$<HTMLSelectElement>("onboardingLocale").value:$<HTMLSelectElement>("language").value)==="en"?"en":"am";
+  const locale: "am"|"en"=calendar==="ETHIOPIAN"?"am":((prefix==="owner"?$<HTMLSelectElement>("onboardingLocale").value:$<HTMLSelectElement>("language").value)==="en"?"en":"am");
   const select=$<HTMLSelectElement>(prefix+"BirthMonth"), prior=Number(select.value)||1, names=calendarMonthNames(calendar,locale);
   select.innerHTML=names.map((name,index)=>'<option value="'+(index+1)+'">'+escapeHtml(name)+'</option>').join("");
   select.value=String(Math.min(prior,names.length));
@@ -155,7 +155,8 @@ function parseEntryDate(): string {
 function displayDate(iso: string) {
   const parts=iso.split("-").map(Number);
   if(parts.length!==3)return iso;
-  return state.calendarSystem==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year:parts[0]!,month:parts[1]!,day:parts[2]!}))+" ዓ.ም.":iso+" G.C.";
+  const date={year:parts[0]!,month:parts[1]!,day:parts[2]!};
+  return state.calendarSystem==="ETHIOPIAN"?formatEthiopianDate(gregorianToEthiopian(date),"am"):formatCalendarDate(date,"GREGORIAN",$<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 function applyLanguage(language: "am"|"en") {
   document.documentElement.lang=language==="am"?"am":"en";
@@ -1020,7 +1021,9 @@ function wireEvents() {
     catch(error){toast(error instanceof Error?error.message:"Contribution could not be recorded.");}
   });
   $("saveProfile").addEventListener("click",async()=>{
-    const displayName=$<HTMLInputElement>("profileName").value.trim();
+    const first=$<HTMLInputElement>("profileFirstName").value.trim(),father=$<HTMLInputElement>("profileFatherName").value.trim(),last=$<HTMLInputElement>("profileLastName").value.trim();
+    const displayName=[first,father,last].filter(Boolean).join(" ")||$<HTMLInputElement>("profileName").value.trim();
+    $<HTMLInputElement>("profileName").value=displayName;
     const phone=$<HTMLInputElement>("profilePhone").value.trim();
     const first=$<HTMLInputElement>("profileFirstName").value.trim(),father=$<HTMLInputElement>("profileFatherName").value.trim(),last=$<HTMLInputElement>("profileLastName").value.trim(),email=$<HTMLInputElement>("profileEmail").value.trim().toLowerCase(),sex=$<HTMLSelectElement>("profileSex").value;
     const locale=$<HTMLSelectElement>("profileLocale").value as "am-ET"|"en-ET";
