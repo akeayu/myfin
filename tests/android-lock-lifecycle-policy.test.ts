@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+
+describe("Android owner-vault lifecycle policy", () => {
+  it("does not treat WebView visibility or pagehide as a user lock request", async () => {
+    const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
+    expect(app).not.toContain('document.addEventListener("visibilitychange"');
+    expect(app).not.toContain('window.addEventListener("pagehide"');
+    expect(app).toContain("Native MainActivity.onStop handles genuine backgrounding");
+  });
+
+  it("locks only after the Activity leaves the foreground, not on transient pause", async () => {
+    const patcher = await readFile(new URL("../scripts/patch-android-manifest.mjs", import.meta.url), "utf8");
+    expect(patcher).toContain('const lockCall = name === "onStop" || name === "onDestroy"');
+    expect(patcher).toContain('if ((name === "onStop" || name === "onDestroy")');
+    expect(patcher).not.toContain('name === "onPause" || name === "onStop"');
+  });
+
+  it("keeps native session expiry independent from the one-minute health poll", async () => {
+    const native = await readFile(new URL("../native/android/MyfinOwnerVaultPlugin.java", import.meta.url), "utf8");
+    const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
+    expect(native).toContain("12L*60L*60L*1000L");
+    expect(app).toContain("},60000);");
+    expect(app).toContain("if(!unlocked)void lockLocalWorkspace()");
+  });
+});
