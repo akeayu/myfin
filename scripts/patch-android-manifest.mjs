@@ -77,7 +77,10 @@ const lifecycle = [
 for (const [name, marker] of lifecycle) {
   const signature = new RegExp("public\\s+void\\s+" + name + "\\s*\\(");
   if (!signature.test(activity)) {
-    const lockCall = name === "onPause" || name === "onStop" || name === "onDestroy"
+    // onPause is not an inactivity signal: Android may pause the Activity for
+    // system UI, permission prompts, biometric dialogs, and transient overlays.
+    // Lock only after the Activity actually leaves the foreground.
+    const lockCall = name === "onStop" || name === "onDestroy"
       ? "        MyfinOwnerVaultPlugin.lockForLifecycle();\n" : "";
     const callback = name === "onStart" || name === "onResume"
       ? "        super." + name + "();\n        " + marker
@@ -93,7 +96,7 @@ for (const [name, marker] of lifecycle) {
     if (!activity.includes("NATIVE_ACTIVITY_" + name.toUpperCase())) insertions.push(marker);
     const methodEnd = activity.indexOf("}", openBrace);
     const methodBody = activity.slice(openBrace, methodEnd < 0 ? activity.length : methodEnd);
-    if ((name === "onPause" || name === "onStop" || name === "onDestroy") &&
+    if ((name === "onStop" || name === "onDestroy") &&
         !methodBody.includes("MyfinOwnerVaultPlugin.lockForLifecycle();")) {
       insertions.push("MyfinOwnerVaultPlugin.lockForLifecycle();");
     }
