@@ -382,7 +382,10 @@ export class FinanceService {
     if(!rows[0])throw new Error("The selected posted transaction was not found in this workspace.");
     const original=await this.readPosted(this.db,rows[0]);
     const replay=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",[entityId,key]);
-    if(replay[0])return this.readPosted(this.db,replay[0]);
+    if(replay[0]){
+      if(replay[0].reverses_entry_id!==entryId)throw new Error("This idempotency key is already bound to a different ledger command.");
+      return this.readPosted(this.db,replay[0]);
+    }
     const prior=await this.db.query<{id:string}>("SELECT id FROM journal_entries WHERE reverses_entry_id=? AND status='posted' LIMIT 1",[entryId]);
     if(prior.length)throw new Error("This transaction already has a posted correction reversal.");
     let originalType:"income"|"expense"|"transfer";
@@ -452,6 +455,8 @@ export class FinanceService {
       [entityId]
     );
     const output: FinanceTransaction[] = [];
+    const reversedRows=await this.db.query<{reverses_entry_id:string}>("SELECT reverses_entry_id FROM journal_entries WHERE entity_id=? AND status='posted' AND reverses_entry_id IS NOT NULL",[entityId]);
+    const reversedIds=new Set(reversedRows.map(row=>row.reverses_entry_id));
     for (const row of rows) {
       if (!String(row.source_reference).startsWith("MYFIN_UI:")) continue;
       const metadata = JSON.parse(String(row.source_reference).slice(9)) as { type: "income"|"expense"|"transfer"; category: string; note: string };
@@ -460,7 +465,7 @@ export class FinanceService {
       const amountLine = lines.find((line:any) => Number(line.debit_minor) > 0 || Number(line.credit_minor) > 0);
       output.push({ id: row.id, entityId, type: metadata.type, amountMinor: String(amountLine?.debit_minor ?? amountLine?.credit_minor ?? "0"),
         currency: String(amountLine?.currency ?? "ETB"), effectiveDate: row.effective_date, recordedAt: row.recorded_at,
-        accountId: String(cashLine?.account_id ?? ""), category: metadata.category, note: metadata.note });
+        accountId: String(cashLine?.account_id ?? ""), category: metadata.category, note: metadata.note, isReversed:reversedIds.has(String(row.id)) });
     }
     return output;
   }
