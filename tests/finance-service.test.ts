@@ -138,8 +138,8 @@ describe("durable finance accounts and transactions",()=>{
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:0});
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:0});
     const recovered=new FinanceService(new AsyncNodeSqlite(fresh));
-    await recovered.initialize();
-    await recovered.initialize();
+    await recovered.initialize(["personal","business"]);
+    await recovered.initialize(["personal","business"]);
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:2});
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({
       count:(await recovered.listAccounts("personal")).length+(await recovered.listAccounts("business")).length
@@ -291,7 +291,7 @@ describe("encrypted budget and savings domain", () => {
 describe("ledger-derived account balances and net worth",()=>{
   let native:DatabaseSync;
   let service:FinanceService;
-  beforeEach(async()=>{native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize();});
+  beforeEach(async()=>{native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize(["personal","business"]);});
   afterEach(()=>native.close());
   it("calculates balances from journal lines and treats transfers as net-worth neutral",async()=>{
     const accounts=await service.listAccounts("personal");
