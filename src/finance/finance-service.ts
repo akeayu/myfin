@@ -144,16 +144,10 @@ export class FinanceService {
         const defaults = entity.id === "personal" ? personalDefaults : businessDefaults;
         for (const [code,name,currency,type] of defaults) {
           const existingAccount=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entity.id,code]);
-          if(!existingAccount.length) {
-            await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-              [ID(),entity.id,code,name,type,currency,NOW()]);
-            continue;
-          }
-          // Rename only untouched seed accounts. Any account with posted or draft
-          // journal lines keeps its historical label and identifier unchanged.
-          const used=await connection.query<{id:string}>("SELECT id FROM journal_lines WHERE entity_id=? AND account_id=? LIMIT 1",[entity.id,existingAccount[0]!.id]);
-          if(!used.length) await connection.run("UPDATE accounts SET name=?,account_type=?,currency=? WHERE entity_id=? AND id=?",
-            [name,type,currency,entity.id,existingAccount[0]!.id]);
+          if(!existingAccount.length) await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
+            [ID(),entity.id,code,name,type,currency,NOW()]);
+          // Existing account identity is immutable, including unused seed rows.
+          // Workspace-specific additions use new codes and never rewrite history.
         }
       }
     });
