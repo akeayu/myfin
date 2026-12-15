@@ -35,10 +35,8 @@ diagnostic_snapshot() {
   timeout 20s adb shell dumpsys activity exit-info com.myfin.app 2>&1 | tail -n 100 || true
   echo "===== WEBVIEW PROVIDER ====="
   timeout 20s adb shell dumpsys webviewupdate 2>&1 | tail -n 100 || true
-  echo "===== CRASH BUFFER ====="
-  timeout 30s adb logcat -b crash -d -v threadtime 2>&1 | tail -n 300 || true
-  echo "===== RUNTIME LOGCAT ====="
-  timeout 30s adb logcat -b all -d -v threadtime -t 12000 2>&1 | grep -E 'MYFIN_ANDROID_SMOKE|com[.]myfin|Capacitor|chromium|Cr_WebView|WebView|AndroidRuntime|FATAL EXCEPTION|ActivityTaskManager|ActivityManager|PluginManager|Console|libc|DEBUG|crash_dump|tombstoned|SIG(SEGV|ABRT|BUS)|SQLite|sqlite|linker' | tail -n 2000 || true
+  echo "===== SAFE ACCEPTANCE MARKERS ====="
+  timeout 30s adb logcat -b main -d -v threadtime -s MYFIN_ANDROID_SMOKE:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I 2>&1 | tail -n 500 || true
   echo "===== END DIAGNOSTICS ====="
   set -x
 }
@@ -90,8 +88,8 @@ start_logcat_capture() {
   # Capture only MYFIN and platform failure tags. The unfiltered all-buffer
   # stream is dominated by emulator/Play Services traffic and can starve the
   # marker poller on hosted runners.
-  adb logcat -b main -b system -b crash -v threadtime \
-    -s MYFIN_ANDROID_SMOKE:I MYFIN_KEYVAULT_TRACE:I Capacitor/Console:I AndroidRuntime:E \
+  adb logcat -b main -v threadtime \
+    -s MYFIN_ANDROID_SMOKE:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I \
     > "$LOGCAT_CAPTURE" 2>&1 &
   LOGCAT_CAPTURE_PID=$!
   sleep 1
@@ -223,7 +221,7 @@ wait_for_console_marker() {
   echo "Timed out waiting for console marker: $marker" >&2
   return 1
 }
-wait_for_console_marker "MYFIN_ANDROID_SMOKE_JS_BOOTSTRAP_EXECUTED"
+wait_for_marker "MYFIN_ANDROID_SMOKE:JS_BOOTSTRAP_EXECUTED"
 wait_for_marker "MYFIN_ANDROID_SMOKE:JS_ENTRY_EXECUTED"
 wait_for_marker "MYFIN_ANDROID_SMOKE:CHECKPOINT WEBVIEW_CAPACITOR_READY"
 wait_for_marker "MYFIN_ANDROID_SMOKE:NATIVE_PLUGIN_BRIDGE_READY"
