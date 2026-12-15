@@ -21,6 +21,8 @@ describe("Android owner-vault lifecycle policy", () => {
     const html = await readFile(new URL("../app/index.html", import.meta.url), "utf8");
     expect(app).toContain('"Language":"ቋንቋ"');
     expect(app).toContain('document.querySelectorAll<HTMLElement>("[placeholder],[title],[aria-label],[alt]")');
+    expect(app).toContain('$("authTitle").textContent = localize(');
+    expect(app).toContain('"Create your MYFIN account":"የMYFIN መለያዎን ይፍጠሩ"');
     expect(html).toContain('id="setPinForm"');
     expect(html).toContain('id="biometricSettingsButton"');
   });
