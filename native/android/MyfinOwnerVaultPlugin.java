@@ -75,6 +75,8 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         unlocked = false;
         activeSession = null;
         sessionExpiresAt = 0L;
+        // Business-specific password grants are scoped to the owner session.
+        MyfinKeyVaultPlugin.lockAllBusinessDatabases();
     }
 
     private static void requireCompleteOwner(SharedPreferences p) {
