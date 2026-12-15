@@ -64,13 +64,12 @@ function validateEffectiveDate(value: string): string {
 export class FinanceService {
   constructor(private readonly db: AsyncSqliteDatabase) {}
 
-  /**
-   * Seeds the two local workspaces as one atomic unit. A process interruption
-   * cannot leave a half-created workspace or a partially seeded chart.
-   */
+  /** Seeds only requested finance entities atomically; new users start personal-only. */
   async initialize(entities: readonly FinanceEntity[] = ["personal"]): Promise<void> {
     await this.db.transaction(async connection => {
-      for (const entityId of [...new Set(entities)]) {\n        if (!/^[a-zA-Z0-9:_-]{2,96}$/.test(entityId)) throw new Error("Invalid finance entity identifier.");\n        const entityName = entityId === "personal" ? "የግል ፋይናንስ" : "የንግድ ፋይናንስ";
+      for (const entityId of [...new Set(entities)]) {
+        if (!/^[a-zA-Z0-9:_-]{2,96}$/.test(entityId)) throw new Error("Invalid finance entity identifier.");
+        const entityName = entityId === "personal" ? "የግል ፋይናንስ" : "የንግድ ፋይናንስ";
         const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entityId]);
         if (!existing.length) {
           await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
