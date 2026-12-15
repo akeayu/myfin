@@ -1419,7 +1419,11 @@ async function runLocalOwnerAcceptance() {
       stage="CORRECT_PASSPHRASE_UNLOCK";
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
-      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-credential screen unlock");
+      await waitForLocalOwner(()=>{
+        if(!$("authError").hidden)throw new Error("OWNER_UNLOCK_UI_"+$("authError").textContent);
+        return !$("application").hidden&&state.ready&&localOwnerVault.isUnlocked();
+      },"correct-credential screen unlock",90000);
+      await localOwnerVault.recordAcceptanceMarker("CORRECT_PASSPHRASE_UNLOCK_RESULT_EMITTED_PASS");
       await localOwnerVault.setPin("482913");
       await lockLocalWorkspace();
       stage="WRONG_PIN_REJECTION";

@@ -158,6 +158,12 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/android-owner-vault-acceptance.sh
+      - name: Verify correct-passphrase result reached the JavaScript workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s artifacts/owner-vault-first-install.log
+          grep -q 'CORRECT_PASSPHRASE_UNLOCK_RESULT_EMITTED_PASS' artifacts/owner-vault-first-install.log
       - name: Upload owner-vault APK and redacted acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4

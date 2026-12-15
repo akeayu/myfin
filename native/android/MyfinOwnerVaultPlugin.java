@@ -19,6 +19,9 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.text.SimpleDateFormat;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.Mac;
 import androidx.biometric.BiometricManager;
@@ -54,6 +57,11 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     private static final String FAILURES = "failed_attempts";
     private static final String LOCKED_UNTIL = "locked_until";
     private static final int ITERATIONS = 600000;
+    private static final ExecutorService OWNER_KDF_EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "myfin-owner-kdf");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final int SALT_BYTES = 16;
     private static final int VERIFIER_BYTES = 32;
     private static final int MAX_FAILURES = 5;
@@ -181,7 +189,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         return result;
     }
 
-    private static void beginSession(SharedPreferences p) {
+    private static synchronized void beginSession(SharedPreferences p) {
         activeSession=session(p);
         sessionExpiresAt=System.currentTimeMillis()+12L*60L*60L*1000L;
         unlocked=true;
@@ -232,33 +240,64 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     }
 
     @PluginMethod
-    public synchronized void unlock(PluginCall call) {
-        char[] secret=null;
+    public void unlock(PluginCall call) {
+        final char[] secret;
         try {
-            SharedPreferences p=prefs();
-            requireCompleteOwner(p);
-            long now=System.currentTimeMillis(), until=p.getLong(LOCKED_UNTIL,0L);
-            if(now<until) throw new IllegalStateException("Unlock is temporarily unavailable. Wait and try again.");
-            secret=credential(call);
-            byte[] salt=Base64.decode(p.getString(SALT,""),Base64.NO_WRAP);
-            byte[] expected=Base64.decode(p.getString(VERIFIER,""),Base64.NO_WRAP);
-            byte[] actual=derive(secret,salt);
-            boolean matches=MessageDigest.isEqual(expected,actual);
-            Arrays.fill(actual,(byte)0);
-            if(!matches) {
-                int failures=p.getInt(FAILURES,0)+1;
-                long delay=failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
-                if (!p.edit().putInt(FAILURES,failures).putLong(LOCKED_UNTIL,delay==0?0L:now+delay).commit()) {
+            secret = credential(call);
+        } catch (Exception e) {
+            lockForLifecycle();
+            call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e);
+            return;
+        }
+
+        // PBKDF2 is deliberately isolated from the Capacitor plugin/bridge executor.
+        // Keep the native call pending until the derivation and session transition finish;
+        // resolving only after beginSession guarantees JavaScript receives the real result.
+        try {
+            OWNER_KDF_EXECUTOR.execute(() -> {
+                byte[] expected = null;
+                byte[] actual = null;
+                try {
+                    SharedPreferences p = prefs();
+                    requireCompleteOwner(p);
+                    long now = System.currentTimeMillis(), until = p.getLong(LOCKED_UNTIL,0L);
+                    if (now < until) throw new IllegalStateException("Unlock is temporarily unavailable. Wait and try again.");
+
+                    byte[] salt = Base64.decode(p.getString(SALT,""),Base64.NO_WRAP);
+                    expected = Base64.decode(p.getString(VERIFIER,""),Base64.NO_WRAP);
+                    actual = derive(secret,salt);
+                    boolean matches = MessageDigest.isEqual(expected,actual);
+                    Arrays.fill(actual,(byte)0);
+                    actual = null;
+                    Arrays.fill(expected,(byte)0);
+                    expected = null;
+
+                    if (!matches) {
+                        int failures = p.getInt(FAILURES,0)+1;
+                        long delay = failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
+                        if (!p.edit().putInt(FAILURES,failures).putLong(LOCKED_UNTIL,delay==0?0L:now+delay).commit()) {
+                            throw new IllegalStateException("Unable to persist the MYFIN unlock throttle state.");
+                        }
+                        throw new SecurityException("Unable to unlock MYFIN. Check your passphrase and try again.");
+                    }
+
+                    beginSession(p);
+                    JSObject unlockedSession = session(p);
+                    call.resolve(unlockedSession);
+                } catch (Exception e) {
                     lockForLifecycle();
-                    throw new IllegalStateException("Unable to persist the MYFIN unlock throttle state.");
+                    call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e);
+                } finally {
+                    if (actual != null) Arrays.fill(actual,(byte)0);
+                    if (expected != null) Arrays.fill(expected,(byte)0);
+                    Arrays.fill(secret,Character.MIN_VALUE);
                 }
-                lockForLifecycle();
-                throw new SecurityException("Unable to unlock MYFIN. Check your passphrase and try again.");
-            }
-            beginSession(p);
-            call.resolve(session(p));
-        } catch(Exception e) { lockForLifecycle(); call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e); }
-        finally { if(secret!=null) Arrays.fill(secret,Character.MIN_VALUE); }
+            });
+        } catch (RejectedExecutionException e) {
+            Arrays.fill(secret,Character.MIN_VALUE);
+            lockForLifecycle();
+            call.reject("MYFIN owner unlock is busy. Try again.",e);
+        }
     }
 
     @PluginMethod
