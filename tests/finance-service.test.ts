@@ -86,6 +86,23 @@ describe("durable finance accounts and transactions",()=>{
     expect((await service.listAccounts("business")).length).toBe(business.length);
   });
 
+  it("corrects a posted transaction with one immutable balanced reversal",async()=>{
+    const cash=await cashAccount();
+    const original=await service.recordTransaction({entityId:"personal",type:"income",amount:"125.75",accountId:cash,category:"Test income",note:"Original entry",effectiveDate:"2026-12-12",idempotencyKey:"correction-original-001"});
+    const reversal=await service.reverseTransaction("personal",original.id,"2026-12-13","correction-reversal-001");
+    expect(reversal.reversesEntryId).toBe(original.id);
+    expect(reversal.status).toBe("posted");
+    expect(reversal.lines).toHaveLength(original.lines.length);
+    expect(reversal.lines.map(line=>[line.accountId,line.debitMinor.toString(),line.creditMinor.toString()]).sort())
+      .toEqual(original.lines.map(line=>[line.accountId,line.creditMinor.toString(),line.debitMinor.toString()]).sort());
+    const replay=await service.reverseTransaction("personal",original.id,"2026-12-13","correction-reversal-001");
+    expect(replay.id).toBe(reversal.id);
+    await expect(service.reverseTransaction("personal",original.id,"2026-12-14","correction-reversal-002"))
+      .rejects.toThrow(/already has a posted correction reversal/i);
+    const entries=await service.listTransactions("personal");
+    expect(entries.filter(entry=>entry.id===original.id||entry.id===reversal.id)).toHaveLength(2);
+  });
+
   it("seeds entities and default charts atomically and safely retries after interruption",async()=>{
     const fresh=new DatabaseSync(":memory:");
     await migrate(fresh);
