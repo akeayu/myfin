@@ -1,6 +1,8 @@
 package com.myfin.app;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.SharedPreferences;
 import android.util.Base64;
 import com.getcapacitor.JSObject;
@@ -70,12 +72,36 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         return false;
     }
 
-    /** Called from MainActivity.onStop/onDestroy. Process death also clears these static fields. */
+    private static final long LIFECYCLE_LOCK_GRACE_MS = 5L * 60L * 1000L;
+    private static final Handler LIFECYCLE_HANDLER = new Handler(Looper.getMainLooper());
+    private static Runnable pendingLifecycleLock;
+
+    /** Schedule a background lock after a grace period so transient Activity stops do not interrupt active work. */
+    public static synchronized void scheduleLifecycleLock() {
+        if (pendingLifecycleLock != null) LIFECYCLE_HANDLER.removeCallbacks(pendingLifecycleLock);
+        pendingLifecycleLock = () -> {
+            synchronized (MyfinOwnerVaultPlugin.class) {
+                pendingLifecycleLock = null;
+                lockForLifecycle();
+            }
+        };
+        LIFECYCLE_HANDLER.postDelayed(pendingLifecycleLock, LIFECYCLE_LOCK_GRACE_MS);
+    }
+
+    /** Cancel a pending background lock when the Activity returns to the foreground. */
+    public static synchronized void cancelLifecycleLock() {
+        if (pendingLifecycleLock != null) {
+            LIFECYCLE_HANDLER.removeCallbacks(pendingLifecycleLock);
+            pendingLifecycleLock = null;
+        }
+    }
+
+    /** Explicit lock and delayed lifecycle lock both clear all owner-scoped business grants. */
     public static synchronized void lockForLifecycle() {
+        cancelLifecycleLock();
         unlocked = false;
         activeSession = null;
         sessionExpiresAt = 0L;
-        // Business-specific password grants are scoped to the owner session.
         MyfinKeyVaultPlugin.lockAllBusinessDatabases();
     }
 
