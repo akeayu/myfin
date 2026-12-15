@@ -1,0 +1,73 @@
+name: MYFIN Android local-first device APK
+on:
+  push:
+    branches:
+      - build/android-local-first-device-apk
+permissions:
+  contents: read
+concurrency:
+  group: myfin-android-device-apk
+  cancel-in-progress: false
+jobs:
+  build-device-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Assert checked-out SHA
+        shell: bash
+        run: |
+          expected="${{ github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build normal Android app bundle with default startup mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${VITE_MYFIN_OWNER_ACCEPTANCE+x}"
+          test -z "${VITE_MYFIN_LOCAL_FIRST+x}"
+          npm run build:android-app
+      - name: Sync Capacitor Android project
+        run: |
+          rm -rf www
+          cp -R www-app www
+          if [ ! -d android ]; then npx cap add android; else npx cap sync android; fi
+      - name: Register native plugins and enforce default local-first mode
+        run: node scripts/patch-android-manifest.mjs
+      - name: Assemble normal local-first debug APK
+        run: |
+          cd android
+          ./gradlew --no-daemon assembleDebug -PmyfinLocalFirst=true
+      - name: Verify APK and local-first native configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -R 'MYFIN_LOCAL_FIRST = true' android/app/build/generated/source/buildConfig || grep -R 'MYFIN_LOCAL_FIRST, true' android/app/build/generated/source/buildConfig
+          grep -R 'registerPlugin(MyfinOwnerVaultPlugin.class)' android/app/src/main/java/com/myfin/app/MainActivity.java
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk | tee android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          echo "Acceptance harness flag was not supplied; this is the normal app build."
+      - name: Upload physical-device validation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-local-first-device-debug-${{ github.sha }}
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
