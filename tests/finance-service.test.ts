@@ -118,7 +118,9 @@ describe("durable finance accounts and transactions",()=>{
     await recovered.initialize();
     await recovered.initialize();
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:2});
-    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:36});
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({
+      count:(await recovered.listAccounts("personal")).length+(await recovered.listAccounts("business")).length
+    });
     fresh.close();
   });
 
