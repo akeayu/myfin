@@ -5,6 +5,7 @@ on:
       - build/android-local-first-device-apk
       - fix/android-local-first-device-feedback
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
 permissions:
   contents: read
 concurrency:
