@@ -84,7 +84,7 @@ export class FinanceService {
         // account IDs and posted journal history are never deleted or rewritten.
         const personalDefaults: readonly [string,string,string,FinanceAccountType][] = [
           ["1000","ጥሬ ገንዘብ","ETB","asset"],
-          ["1010","የግል ባንክ ቁጠባ · Personal bank savings","ETB","asset"],
+          ["1010","የባንክ ሂሳብ · Bank account","ETB","asset"],
           ["1100","የሚሰበሰብ የግል ሂሳብ · Personal receivables","ETB","asset"],
           ["1200","የግል ቁጠባ · Savings","ETB","asset"],
           ["1500","የግል ቋሚ ንብረት · Personal property","ETB","asset"],
@@ -109,7 +109,7 @@ export class FinanceService {
         ];
         const businessDefaults: readonly [string,string,string,FinanceAccountType][] = [
           ["1000","ጥሬ ገንዘብ","ETB","asset"],
-          ["1010","የንግድ ባንክ ሂሳብ · Operating bank","ETB","asset"],
+          ["1010","የባንክ ሂሳብ · Bank account","ETB","asset"],
           ["1100","የደንበኛ ተቀባይ ሂሳብ · Trade receivables","ETB","asset"],
           ["1200","የሸቀጦች ክምችት · Merchandise inventory","ETB","asset"],
           ["1500","ማሽነሪና መሳሪያ · Plant and equipment","ETB","asset"],
