@@ -30,7 +30,7 @@ At registration the owner chooses one of two modes:
 - **Personal password:** unlocking the local owner vault authorizes access to the business database.
 - **Business-specific password:** the business database key is withheld by the native key-vault plugin until that business password is verified. A PBKDF2-HMAC-SHA256 derivation (600,000 iterations) is keyed through a device-only Android Keystore HMAC pepper; only a salted verifier is stored. The password itself is not persisted.
 
-Business-specific password verification is rate-limited. Business unlock grants are process-memory only and are cleared whenever the owner vault locks or the Android activity leaves the foreground and triggers the native lifecycle lock. The app must still require the business-specific password again after owner/process lock.
+Business-specific password verification is rate-limited. Business unlock grants are process-memory only and are cleared whenever the owner vault locks. Foreground inactivity locks after five minutes without user interaction; Android backgrounding receives a five-minute native grace period, canceled when the Activity returns to the foreground. Process death still clears the in-memory session. The app must still require the business-specific password again after owner/process lock.
 
 Password mode is selected at registration. Changing an existing business from personal-password to business-password mode (or the reverse) requires a verified key-policy migration and is not exposed as a setting yet.
 
