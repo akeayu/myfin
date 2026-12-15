@@ -154,6 +154,11 @@ jobs:
               raise SystemExit("Generated Android Gradle files missing; refusing an unscoped repository edit.")
 
           settings_text = settings.read_text()
+          root_text = root.read_text()
+          root_text, buildscript_ok = add_mirror(root_text, "buildscript")
+          if "buildscript {" in root_text and "mavenCentral()" in root_text and not buildscript_ok:
+              raise SystemExit("Could not add mirror inside buildscript.repositories.")
+
           if "dependencyResolutionManagement {" in settings_text:
               settings_text, ok = add_mirror(settings_text, "dependencyResolutionManagement")
               if not ok:
@@ -163,14 +168,10 @@ jobs:
                   settings_text = settings_text[:start] + "\n    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)" + settings_text[start:]
               settings.write_text(settings_text)
           else:
-              root_text = root.read_text()
-              root_text, buildscript_ok = add_mirror(root_text, "buildscript")
               root_text, allprojects_ok = add_mirror(root_text, "allprojects")
-              if not buildscript_ok and "mavenCentral()" in root_text:
-                  raise SystemExit("Could not add mirror inside buildscript.repositories.")
-              if not allprojects_ok and "mavenCentral()" in root_text:
+              if "allprojects {" in root_text and "mavenCentral()" in root_text and not allprojects_ok:
                   raise SystemExit("Could not add mirror inside allprojects.repositories.")
-              root.write_text(root_text)
+          root.write_text(root_text)
 
           # Keep pluginManagement and app/build.gradle scopes untouched: the mirror
           # is for Maven Central project/buildscript resolution, not plugin portal
