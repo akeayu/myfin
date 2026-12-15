@@ -38,6 +38,8 @@ interface NativeKeyVault {
 }
 
 const nativeVault = registerPlugin<NativeKeyVault>("MyfinKeyVault");
+interface NativeSmokeMarker { emit(options: { message: string }): Promise<void> }
+const nativeSmokeMarker = registerPlugin<NativeSmokeMarker>("MyfinSmokeMarker");
 
 function requireAndroid(): void {
   if (!/android/i.test(globalThis.navigator?.userAgent ?? "")) {
@@ -138,17 +140,15 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
       const valid = result.valid === true &&
         result.cipherIntegrityErrorRows === 0 &&
         result.sqliteIntegrityResult === "ok";
-      // Publish only non-secret integrity evidence so the Android smoke gate
-      // can independently inspect the exact SQLCipher and SQLite results.
-      console.info(
-        "MYFIN_SQLCIPHER_VERIFY database=" + database +
-        " cipherIntegrityErrorRows=" + String(result.cipherIntegrityErrorRows) +
-        " sqliteIntegrityResult=" + String(result.sqliteIntegrityResult) +
-        " valid=" + String(valid)
-      );
+      // Publish only fixed, non-secret acceptance evidence through the native
+      // marker allowlist. Never forward SQLCipher/plugin diagnostics to WebView Logcat.
+      if (valid && (database === "myfin_android_smoke" || database === "myfin_journal_smoke")) {
+        const message = "MYFIN_SQLCIPHER_VERIFY database=" + database +
+          " cipherIntegrityErrorRows=0 sqliteIntegrityResult=ok valid=true";
+        await nativeSmokeMarker.emit({ message }).catch(() => undefined);
+      }
       return valid;
     } catch {
-      console.error("MYFIN_SQLCIPHER_VERIFY_ERROR database=" + database);
       return false;
     }
   }
