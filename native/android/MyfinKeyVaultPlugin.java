@@ -716,6 +716,80 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void writeEncryptedBackupFile(PluginCall call) {
+        try {
+            requireOwnerUnlocked();
+            String content = call.getString("content", "");
+            if (content.length() < 64 || content.length() > 100000000)
+                throw new IllegalArgumentException("Invalid encrypted MYFIN backup size.");
+            java.io.File file = new java.io.File(getContext().getCacheDir(), "myfin-encrypted-backup.json");
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(file, false)) {
+                output.write(content.getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            if (!file.isFile() || file.length() < 64 || file.length() > 100000000)
+                throw new IllegalStateException("Staged encrypted MYFIN backup failed size verification.");
+            JSObject ret = new JSObject();
+            ret.put("saved", true);
+            ret.put("bytes", file.length());
+            call.resolve(ret);
+        } catch (Exception e) { call.reject("Unable to stage encrypted MYFIN backup for export.", e); }
+    }
+
+    @PluginMethod
+    public void exportEncryptedBackupFile(PluginCall call) {
+        try {
+            requireOwnerUnlocked();
+            java.io.File file = new java.io.File(getContext().getCacheDir(), "myfin-encrypted-backup.json");
+            if (!file.isFile() || file.length() < 64 || file.length() > 100000000)
+                throw new IllegalStateException("No complete encrypted MYFIN backup is staged for export.");
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "MYFIN-encrypted-backup.json");
+            startActivityForResult(call, intent, "handleUserEncryptedBackupExport");
+        } catch (Exception e) { call.reject("Unable to open Android encrypted-backup destination picker.", e); }
+    }
+
+    @ActivityCallback
+    private void handleUserEncryptedBackupExport(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK ||
+            result.getData() == null || result.getData().getData() == null) {
+            call.reject("Encrypted MYFIN backup export was cancelled; the staged copy remains available for retry.");
+            return;
+        }
+        Uri destination = result.getData().getData();
+        java.io.File source = new java.io.File(getContext().getCacheDir(), "myfin-encrypted-backup.json");
+        long copied = 0;
+        try {
+            requireOwnerUnlocked();
+            if (!source.isFile() || source.length() < 64 || source.length() > 100000000)
+                throw new IllegalStateException("The staged encrypted MYFIN backup is missing or invalid.");
+            long expected = source.length();
+            try (java.io.FileInputStream input = new java.io.FileInputStream(source);
+                 java.io.OutputStream output = getContext().getContentResolver().openOutputStream(destination, "w")) {
+                if (output == null) throw new IllegalStateException("Android did not provide a writable backup destination.");
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    copied += count;
+                }
+                output.flush();
+            }
+            if (copied != expected || copied < 64)
+                throw new IllegalStateException("Encrypted MYFIN backup export size verification failed.");
+            if (!source.delete()) throw new IllegalStateException("Backup was exported but the temporary staging file could not be removed.");
+            JSObject ret = new JSObject();
+            ret.put("saved", true);
+            ret.put("bytes", copied);
+            ret.put("uri", destination.toString());
+            call.resolve(ret);
+        } catch (Exception e) { call.reject("Encrypted MYFIN backup export failed; the staged copy was preserved when possible.", e); }
+    }
+
+    @PluginMethod
     public void exportRecoveryEnvelope(PluginCall call) {
         trace("RECOVERY_EXPORT_CALL_BEGIN");
         char[] passphrase = call.getString("passphrase", "").toCharArray();
