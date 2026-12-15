@@ -31,6 +31,8 @@ describe("MYFIN matrix onboarding and owner registration UI contract", () => {
     const main = await readRepoFile("app/main.ts");
     expect(html).toContain('data-theme="matrix"');
     expect(html).toContain(".matrix-visual");
+    expect(html).toContain("class=\"sidebar\"");
+    expect(html).toContain("class=\"app-footer\"");
     expect(html).toContain(".matrix-cube");
     expect(html).toContain("#ownerLockButton{display:none!important}");
     expect(html).not.toContain('<option value="light">Light');
