@@ -94,7 +94,8 @@ async function loadSettings() {
   const values = new Map(rows.map(row=>[row.setting_key,row.setting_value]));
   const savedName=values.get("profile.displayName");if(savedName)$<HTMLInputElement>("profileName").value=savedName;
   const savedPhone=values.get("profile.phone");if(savedPhone!==undefined)$<HTMLInputElement>("profilePhone").value=savedPhone;
-  for(const key of ["firstName","fatherName","lastName","email","sex","birthDateCalendar","birthDateYear","birthDateMonth","birthDateDay"]){const value=values.get("profile."+key);const node=document.getElementById("profile"+key.charAt(0).toUpperCase()+key.slice(1)) as HTMLInputElement|HTMLSelectElement|null;if(value!==undefined&&node)node.value=value;}
+  const profileFields=[["firstName","profileFirstName"],["fatherName","profileFatherName"],["lastName","profileLastName"],["email","profileEmail"],["sex","profileSex"],["birthDateCalendar","profileBirthCalendar"],["birthDateYear","profileBirthYear"],["birthDateMonth","profileBirthMonth"],["birthDateDay","profileBirthDay"]];
+  for(const [key,id] of profileFields){const value=values.get("profile."+key);const node=document.getElementById(id) as HTMLInputElement|HTMLSelectElement|null;if(value!==undefined&&node)node.value=value;}
   if(values.get("profile.displayName"))$<HTMLInputElement>("profileName").value=values.get("profile.displayName")!;
   if($("profileBirthCalendar"))updateBirthMonthOptions("profile");
   const savedLocale=values.get("profile.locale");if(savedLocale==="am"||savedLocale==="en")$<HTMLSelectElement>("profileLocale").value=savedLocale==="am"?"am-ET":"en-ET";
@@ -484,7 +485,9 @@ function applyLanguage(language: "am"|"en") {
     "Create the owner vault. Your passphrase protects access to the encrypted local finance database.": "የባለቤት ማከማቻውን ይፍጠሩ። የይለፍ ሐረግዎ የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ይጠብቃል።",
     "Locked · Encrypted local vault": "ተቆልፏል · የተመሰጠረ የአካባቢ ማከማቻ"
   });
+  Object.assign(translations,{
     "First name": "የመጀመሪያ ስም","Father name":"የአባት ስም","Last name":"የአያት ስም","Email · ኢሜይል":"ኢሜይል","Phone number · ስልክ ቁጥር":"ስልክ ቁጥር","Sex · ፆታ":"ፆታ","Birth date calendar":"የልደት ቀን አቆጣጠር","Year · ዓመት":"ዓመት","Month · ወር":"ወር","Day · ቀን":"ቀን","Password · የይለፍ ቃል":"የይለፍ ቃል","Confirm password · የይለፍ ቃል ያረጋግጡ":"የይለፍ ቃል ያረጋግጡ","Welcome to MYFIN":"እንኳን ወደ MYFIN በደህና መጡ","Manage personal and business workspaces separately.":"የግልና የንግድ የሥራ ቦታዎችን በተለያየ መንገድ ያስተዳድሩ።","Your financial database is encrypted on this device.":"የፋይናንስ ዳታቤዝዎ በዚህ መሣሪያ ላይ ተመስጥሯል።","Track daily to annual performance and long-term goals.":"ከዕለታዊ እስከ ዓመታዊ አፈጻጸምና የረጅም ጊዜ ግቦችን ይከታተሉ።","Export encrypted backups and restore them with your recovery key.":"የተመሰጠሩ ቅጂዎችን ያውጡ እና በመመለሻ ቁልፍዎ ይመልሱ።","Continue to registration · ወደ ምዝገባ ይቀጥሉ":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial · ትምህርቱን ዝለል":"ትምህርቱን ዝለል","Daily":"በየቀኑ","Weekly":"በየሳምንቱ","Monthly":"በየወሩ","Quarterly":"በየሩብ ዓመቱ","Annual":"በየዓመቱ","Reporting period":"የሪፖርት ጊዜ","Five-year strategic plan · የአምስት ዓመት ስትራቴጂክ ዕቅድ":"የአምስት ዓመት ስትራቴጂክ ዕቅድ","Save five-year plan":"የአምስት ዓመት ዕቅድ ያስቀምጡ","Record daily practice":"የዕለት ተዕለት ልምምድ ይመዝግቡ","Profile & app management":"መገለጫና የመተግበሪያ አስተዳደር","Connected applications · የተገናኙ መተግበሪያዎች":"የተገናኙ መተግበሪያዎች","Lock MYFIN":"MYFIN ቆልፍ",
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
