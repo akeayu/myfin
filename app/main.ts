@@ -1399,7 +1399,7 @@ async function runLocalOwnerAcceptance() {
       $<HTMLInputElement>("ownerEnrollCredential").value=credential;
       $<HTMLInputElement>("ownerEnrollConfirm").value=credential;
       submitLocalOwnerForm("ownerEnrollForm");
-      await waitForLocalOwner(()=>{
+      await waitForLocalOwner(async()=>{
         if(!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked())return true;
         if(!$("authError").hidden)throw new Error("OWNER_ENROLLMENT_UI_"+$("authError").textContent);
         return false;
@@ -1411,7 +1411,7 @@ async function runLocalOwnerAcceptance() {
       stage="WRONG_PASSPHRASE_REJECTION";
       $<HTMLInputElement>("ownerUnlockCredential").value="wrong-passphrase-0000";
       submitLocalOwnerForm("ownerUnlockForm");
-      await waitForLocalOwner(()=>{
+      await waitForLocalOwner(async()=>{
         const submit=$<HTMLButtonElement>("ownerUnlockSubmit");
         const input=$<HTMLInputElement>("ownerUnlockCredential");
         return $("authError").hidden===false&&!submit.disabled&&input.value==="";
@@ -1423,7 +1423,7 @@ async function runLocalOwnerAcceptance() {
       stage="CORRECT_PASSPHRASE_UNLOCK";
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
-      await waitForLocalOwner(()=>{
+      await waitForLocalOwner(async()=>{
         if(!$("authError").hidden)throw new Error("OWNER_UNLOCK_UI_"+$("authError").textContent);
         return !$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked();
       },"correct-credential screen unlock",90000);
@@ -1435,7 +1435,7 @@ async function runLocalOwnerAcceptance() {
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_ATTEMPT_SUBMITTED");
       $<HTMLInputElement>("ownerUnlockPin").value="000000";
       submitLocalOwnerForm("ownerPinUnlockForm");
-      await waitForLocalOwner(()=>{
+      await waitForLocalOwner(async()=>{
         const submit=$<HTMLButtonElement>("ownerPinUnlockSubmit");
         const input=$<HTMLInputElement>("ownerUnlockPin");
         return $("authError").hidden===false&&!submit.disabled&&input.value==="";
@@ -1446,7 +1446,7 @@ async function runLocalOwnerAcceptance() {
       await localOwnerVault.recordAcceptanceMarker("PIN_CORRECT_ATTEMPT_SUBMITTED");
       $<HTMLInputElement>("ownerUnlockPin").value="482913";
       submitLocalOwnerForm("ownerPinUnlockForm");
-      await waitForLocalOwner(()=>{
+      await waitForLocalOwner(async()=>{
         if(!$("authError").hidden)throw new Error("OWNER_PIN_UNLOCK_UI_"+$("authError").textContent);
         return !$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked();
       },"correct-PIN screen unlock",90000);
