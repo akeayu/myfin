@@ -528,6 +528,19 @@ function applyLanguage(language: "am"|"en") {
     "04 · Your data":"04 · የእርስዎ ውሂብ"
   });
   Object.assign(translations,{"Use password instead":"በምትኩ የይለፍ ቃል ይጠቀሙ"});
+  Object.assign(translations,{
+    "Restore an encrypted backup (optional)":"የተመሰጠረ ቅጂ መመለስ (አማራጭ)",
+    "Choose a backup before opening this new workspace. Existing databases are never overwritten.":"ይህን አዲስ የሥራ ቦታ ከመክፈትዎ በፊት ቅጂ ይምረጡ። ነባር ዳታቤዞች በፍጹም አይተኩም።",
+    "Encrypted MYFIN backup file":"የተመሰጠረ MYFIN ቅጂ ፋይል",
+    "Backup decryption key (12+ characters)":"የቅጂ መፍቻ ቁልፍ (12+ ቁምፊዎች)",
+    "Backup decryption key":"የቅጂ መፍቻ ቁልፍ",
+    "No backup selected.":"ምንም ቅጂ አልተመረጠም።",
+    "Use this only when the personal workspace has not yet been created on this installation.":"ይህን የሚጠቀሙት በዚህ ጭነት ውስጥ የግል የሥራ ቦታ ገና ካልተፈጠረ ብቻ ነው።",
+    "Confirm backup decryption key":"የቅጂ መፍቻ ቁልፉን ያረጋግጡ",
+    "Export encrypted personal database":"የተመሰጠረ የግል ዳታቤዝ ያውጡ",
+    "Export the encrypted personal ledger using a separate backup key. Restore is offered during first setup only and never overwrites an existing database.":"የተመሰጠረውን የግል መዝገብ በተለየ የቅጂ ቁልፍ ያውጡ። መመለስ በመጀመሪያ ማዋቀር ጊዜ ብቻ ይቀርባል፤ ነባር ዳታቤዝን አይተካም።",
+    "Backup keys are never stored by MYFIN. Keep your key separately; it is required for restore.":"MYFIN የቅጂ ቁልፎችን አያስቀምጥም። ቁልፍዎን በተለየ ቦታ ያስቀምጡ፤ ለመመለስ ያስፈልጋል።"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
