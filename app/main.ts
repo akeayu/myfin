@@ -742,11 +742,6 @@ function wireEvents() {
     }
     finally{button.disabled=false;button.textContent=originalText;$<HTMLInputElement>("ownerUnlockCredential").value="";}
   });
-  $("registerKind").addEventListener("change",()=>{
-    const organization=$<HTMLSelectElement>("registerKind").value==="organization";
-    $("registerOrganizationFields").hidden=!organization;
-    $("registerLegalName").required=organization;$("registerDisplayName").required=organization;
-  });
   document.querySelectorAll<HTMLElement>("[data-auth-view]").forEach(button=>button.addEventListener("click",()=>authView(button.dataset.authView as "login"|"register"|"recovery")));
   $("loginForm").addEventListener("submit",async e=>{
     e.preventDefault();clearAuthError();
@@ -764,8 +759,7 @@ function wireEvents() {
     e.preventDefault();clearAuthError();if(!apiClient){authError("MYFIN secure API is not configured.");return;}
     const button=$<HTMLButtonElement>("registerSubmit");button.disabled=true;
     try{
-      const kind=$<HTMLSelectElement>("registerKind").value as "personal"|"organization";
-      const input={email:$<HTMLInputElement>("registerEmail").value.trim(),password:$<HTMLInputElement>("registerPassword").value,displayName:$<HTMLInputElement>("registerName").value.trim(),accountKind:kind,locale:$<HTMLSelectElement>("registerLocale").value as "am-ET"|"en-ET",idempotencyKey:globalThis.crypto.randomUUID(),...(kind==="organization"?{organization:{legalName:$<HTMLInputElement>("registerLegalName").value.trim(),displayName:$<HTMLInputElement>("registerDisplayName").value.trim(),registrationNumber:$<HTMLInputElement>("registerRegistrationNumber").value.trim()||null}}:{})};
+      const input={email:$<HTMLInputElement>("registerEmail").value.trim(),password:$<HTMLInputElement>("registerPassword").value,displayName:$<HTMLInputElement>("registerName").value.trim(),accountKind:"personal" as const,locale:$<HTMLSelectElement>("registerLocale").value as "am-ET"|"en-ET",idempotencyKey:globalThis.crypto.randomUUID()};
       const challenge=apiMessage(await apiClient.register(input));$("verifyChallenge").value=challenge.challengeId;authView("verify");$("authIntro").textContent="A verification code was requested for "+challenge.maskedDestination+". It expires at "+challenge.expiresAt+".";
     }catch(error){authError(error instanceof Error?error.message:"Registration failed.");}finally{button.disabled=false;}
   });
