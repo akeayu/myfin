@@ -56,6 +56,18 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(plugin).not.toContain('Log.i(TAG, message)');
   });
 
+  it("keeps CI owner acceptance credentials out of the installable APK workflow", async () => {
+    const workflow = await readRepoFile(".github/workflows/myfin-v1-local-first.yml");
+    expect(workflow).toContain("Build CI-only owner-vault acceptance bundle");
+    expect(workflow).toContain("myfin-ci-only-owner-vault-acceptance-debug-");
+    expect(workflow).toContain("Build installable local-first owner-enrollment bundle");
+    expect(workflow).toContain("VITE_MYFIN_LOCAL_FIRST: \"1\"");
+    expect(workflow).toContain("myfin-local-first-device-debug-");
+    expect(workflow).toContain("Download CI-only owner-vault acceptance APK");
+    expect(workflow).toContain("MYFIN-CI-owner-passphrase-2026");
+    expect(workflow).toContain("installable APK contains no CI-only enrollment credentials");
+  });
+
   it("limits the standalone WebView console bridge to its one fixed marker", async () => {
     const build = await readRepoFile("scripts/build-webview-control.sh");
     const verify = await readRepoFile("scripts/verify-webview-control-only.sh");
