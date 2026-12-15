@@ -120,7 +120,7 @@ if (/buildConfigField\s+"boolean",\s*"MYFIN_LOCAL_FIRST"/.test(appGradle)) {
   appGradle = appGradle.replace(/defaultConfig\s*\{/, match => match + "\n        " + localFirstBuildConfigField);
 }
 if (!appGradle.includes("applicationIdSuffix")) {
-  appGradle = appGradle.replace(/defaultConfig\\s*\\{/, match => match + "\\n        " + deviceValidationSuffix);
+  appGradle = appGradle.replace(/defaultConfig\s*\{/, match => match + "\n        " + deviceValidationSuffix);
 }
 const nativeDependencies = [
   "    implementation 'net.zetetic:sqlcipher-android:4.17.0@aar'",
