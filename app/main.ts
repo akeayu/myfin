@@ -341,6 +341,15 @@ function applyLanguage(language: "am"|"en") {
     "Business password policy does not match the local registry. Data was not changed.":"የንግድ የይለፍ ቃል ፖሊሲው ከአካባቢያዊ መዝገቡ ጋር አይዛመድም። ውሂቡ አልተቀየረም።",
     "Business finance ledger is missing its registered entity. The database was not reinitialized.":"የንግድ የሒሳብ መዝገብ የተመዘገበው አካል የለውም። ዳታቤዙ እንደገና አልተጀመረም።"
   });
+  Object.assign(translations,{
+    "Incorrect business password.":"የንግድ የይለፍ ቃሉ ትክክል አይደለም።",
+    "Business unlock is temporarily unavailable. Wait and try again.":"የንግድ መክፈቻ ለጊዜው አይገኝም። ቆይተው እንደገና ይሞክሩ።",
+    "Enter the business password.":"የንግድ የይለፍ ቃሉን ያስገቡ።",
+    "Use a business password between 10 and 128 characters.":"ከ10 እስከ 128 ቁምፊዎች ያሉትን የንግድ የይለፍ ቃል ይጠቀሙ።",
+    "A local owner identity is required to register a business.":"ንግድ ለመመዝገብ የአካባቢ ባለቤት መለያ ያስፈልጋል።",
+    "Invalid business database identifier.":"ትክክለኛ ያልሆነ የንግድ ዳታቤዝ መለያ ነው።",
+    "Business registration is incomplete.":"የንግድ ምዝገባው አልተጠናቀቀም።"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
