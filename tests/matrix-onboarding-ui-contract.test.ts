@@ -10,7 +10,7 @@ describe("MYFIN matrix onboarding and owner registration UI contract", () => {
     expect(html).toContain('id="welcomeTutorial"');
     expect(html).toContain('id="onboardingContinue"');
     expect(html).toContain('id="onboardingLocale"');
-    expect(main).toContain('myfin:onboarding:tutorial:v2');
+    expect(main).toContain('myfin:onboarding:tutorial:v3');
     expect(main).toContain('$("welcomeTutorial").hidden=hasOwner||acceptanceMode||tutorialSeen');
   });
 
@@ -57,7 +57,7 @@ describe("MYFIN matrix onboarding and owner registration UI contract", () => {
     expect(main).toContain("if(showFirstRunTutorial())return;");
     expect(main).toContain("function completeTutorial()");
     expect(workflow).toContain('id="welcomeTutorial"');
-    expect(workflow).toContain("myfin:onboarding:tutorial:v2");
+    expect(workflow).toContain("myfin:onboarding:tutorial:v3");
   });
 
   it("provides report export controls and transaction detail navigation", async () => {

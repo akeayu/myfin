@@ -581,7 +581,7 @@ function signed(entry: FinanceTransaction) {
 }
 
 let tutorialStepIndex=0,tutorialReturnToApplication=false;
-const TUTORIAL_STORAGE_KEY="myfin:onboarding:tutorial:v2";
+const TUTORIAL_STORAGE_KEY="myfin:onboarding:tutorial:v3";
 function renderTutorialStep():void {
   const steps=[...document.querySelectorAll<HTMLElement>("[data-tutorial-step]")];if(!steps.length)return;
   tutorialStepIndex=Math.max(0,Math.min(tutorialStepIndex,steps.length-1));steps.forEach((step,index)=>step.hidden=index!==tutorialStepIndex);
@@ -1611,7 +1611,7 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
   const [hasPin,biometric]=hasOwner?await Promise.all([localOwnerVault.hasPin().catch(()=>false),localOwnerVault.biometricStatus().catch(()=>({enabled:false,available:false}))]):[false,{enabled:false,available:false}];
   const am=document.documentElement.lang==="am";
-  const acceptanceMode=import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_ACCEPTANCE==="1";let tutorialSeen=false;try{tutorialSeen=localStorage.getItem("myfin:onboarding:tutorial:v2")==="complete";}catch{/* treat as first launch */}
+  const acceptanceMode=import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_ACCEPTANCE==="1";let tutorialSeen=false;try{tutorialSeen=localStorage.getItem("myfin:onboarding:tutorial:v3")==="complete";}catch{/* treat as first launch */}
   $("welcomeTutorial").hidden=hasOwner||acceptanceMode||tutorialSeen;
   if(!hasOwner&&!acceptanceMode&&!tutorialSeen){tutorialStepIndex=0;renderTutorialStep();}
   $("authTitle").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;$("authIntro").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;

@@ -118,7 +118,7 @@ jobs:
           while IFS= read -r JS; do unzip -p "$APK" "$JS" >> "$BUNDLE"; done <<< "$JS_ASSETS"
           grep -q 'Create your MYFIN account' "$BUNDLE"
           grep -q 'Recover your account' "$BUNDLE"
-          grep -q 'myfin:onboarding:tutorial:v2' "$BUNDLE"
+          grep -q 'myfin:onboarding:tutorial:v3' "$BUNDLE"
           grep -q 'MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS' "$BUNDLE"
           grep -q 'MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS' "$BUNDLE"
           PLACEHOLDERS="$( { unzip -p "$APK" assets/public/index.html; cat "$BUNDLE"; } | grep -Eio 'test mode|demo page|coming soon|sample balance' | sort -u || true )"
