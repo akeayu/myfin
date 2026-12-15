@@ -34,9 +34,15 @@ const localOwnerVault = new AndroidLocalOwnerVault();
 const localFirstBuild = resolveMyfinStartupMode(import.meta.env.VITE_MYFIN_LOCAL_FIRST) === "local-first";
 let applicationBooted = false;
 let localLockInProgress = false;
+let activeTranslationPairs: readonly (readonly [string,string])[] = [];
 
+function localize(value: string): string {
+  let result=value;
+  for(const [from,to] of activeTranslationPairs) result=result.replaceAll(from,to);
+  return result;
+}
 function toast(message: string) {
-  const node = $("toast"); node.textContent = message; node.classList.add("show");
+  const node = $("toast"); node.textContent = localize(message); node.classList.add("show");
   window.setTimeout(() => node.classList.remove("show"), 2600);
 }
 function escapeHtml(value: string) {
@@ -154,7 +160,16 @@ function applyLanguage(language: "am"|"en") {
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
-  while((node=walker.nextNode())){const value=node.textContent??"",trimmed=value.trim();if(!trimmed)continue;let updated=trimmed;for(const [from,to] of pairs){if(updated.includes(from))updated=updated.replaceAll(from,to);}if(updated!==trimmed)node.textContent=value.replace(trimmed,updated);}
+  activeTranslationPairs=pairs;
+  while((node=walker.nextNode())){const value=node.textContent??"",trimmed=value.trim();if(!trimmed)continue;const updated=localize(trimmed);if(updated!==trimmed)node.textContent=value.replace(trimmed,updated);}
+  // Translate form hints and accessibility text too; the previous text-only
+  // pass left English placeholders and screen-reader labels behind.
+  document.querySelectorAll<HTMLElement>("[placeholder],[title],[aria-label],[alt]").forEach(element=>{
+    for(const attribute of ["placeholder","title","aria-label","alt"]){
+      const value=element.getAttribute(attribute);
+      if(value){const updated=localize(value);if(updated!==value)element.setAttribute(attribute,updated);}
+    }
+  });
 }
 function signed(entry: FinanceTransaction) {
   return (entry.type === "income" ? "+" : entry.type === "expense" ? "−" : "⇄") + money(entry.amountMinor);
@@ -326,7 +341,7 @@ async function boot() {
 
 function openEntity() { $("entityModal").classList.add("open"); }
 let pendingEntity: FinanceEntity = "personal";
-function authError(message: string) { const node=$("authError"); node.textContent=message; node.hidden=false; }
+function authError(message: string) { const node=$("authError"); node.textContent=localize(message); node.hidden=false; }
 function clearAuthError() { $("authError").hidden=true; $("authError").textContent=""; }
 function authView(view: "login"|"register"|"recovery"|"verify"|"recoveryComplete") {
   clearAuthError();
@@ -673,7 +688,9 @@ function wireEvents() {
       else{if(!status.available)throw new Error("Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.");await localOwnerVault.enableBiometric();toast(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ በደህንነት ነቅቷል።":"Biometric unlock enabled securely.");}
       const next=await localOwnerVault.biometricStatus();
       button.textContent=next.enabled?(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock"):(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
-      $("biometricStatus").textContent=next.enabled?"Biometric unlock is enabled on this device.":"Biometric unlock is not enabled.";
+      $("biometricStatus").textContent=next.enabled
+        ?(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።":"Biometric unlock is enabled on this device.")
+        :(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ አልነቃም።":"Biometric unlock is not enabled.");
     }catch(error){toast(error instanceof Error?error.message:"Biometric settings could not be changed.");}
     finally{button.disabled=false;}
   });
@@ -945,8 +962,10 @@ async function startAuthentication() {
 }
 wireEvents();
 if(localFirstBuild){
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void lockLocalWorkspace();});
-  window.addEventListener("pagehide",()=>{void lockLocalWorkspace();});
+  // Do not lock on WebView visibilitychange/pagehide: Android can emit these
+  // during transient system UI transitions while the user is still working.
+  // Native MainActivity.onStop handles genuine backgrounding; process death
+  // clears the process-scoped session automatically.
   window.setInterval(()=>{
     if(document.visibilityState==="visible" && !$("application").hidden) {
       void localOwnerVault.isUnlocked().then(unlocked=>{if(!unlocked)void lockLocalWorkspace();}).catch(()=>void lockLocalWorkspace());
