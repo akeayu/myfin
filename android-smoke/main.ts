@@ -2,7 +2,6 @@ import type { SqliteBackupPort } from "../src/security/encrypted-backup.js";
 
 type SmokeMarker = { emit(options: { message: string }): Promise<void> };
 let smokeMarker: SmokeMarker | undefined;
-console.log("MYFIN_ANDROID_SMOKE_JS_BOOTSTRAP_EXECUTED");
 const status = document.querySelector<HTMLPreElement>("#status");
 const exportButton = document.querySelector<HTMLButtonElement>("#export-backup");
 const exportResult = document.querySelector<HTMLElement>("#export-result");
@@ -24,10 +23,9 @@ function report(message: string): void {
     if (intro) intro.textContent = "Encrypted backup is ready. Export it now and choose a destination you can find later.";
     if (exportResult) exportResult.textContent = "Encrypted backup is staged inside the app. Tap Export encrypted backup to save a copy.";
   }
-  console.log(message);
   if (smokeMarker) {
     void smokeMarker.emit({ message }).catch(error => {
-      console.error("MYFIN native smoke marker bridge unavailable", error);
+      // Never write bridge errors or native payloads to Android Logcat.
     });
   }
 }
@@ -42,6 +40,7 @@ function fail(message: string): never {
 async function run(): Promise<void> {
   const { Capacitor, registerPlugin } = await import("@capacitor/core");
   smokeMarker = registerPlugin<SmokeMarker>("MyfinSmokeMarker");
+  await smokeMarker.emit({ message: "MYFIN_ANDROID_SMOKE:JS_BOOTSTRAP_EXECUTED" });
   report("MYFIN_ANDROID_SMOKE:JS_ENTRY_EXECUTED");
   const { CapacitorSQLite } = await import("@capacitor-community/sqlite");
   const { CapacitorSqliteDatabase } = await import("../src/storage/capacitor.js");
