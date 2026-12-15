@@ -269,7 +269,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             byte[] salt=Base64.decode(p.getString(PIN_SALT,""),Base64.NO_WRAP);
             byte[] expected=Base64.decode(p.getString(PIN_VERIFIER,""),Base64.NO_WRAP);
             derived=derivePin(pin,salt);byte[] actual=protectPinVerifier(derived);
-            boolean matches=MessageDigest.isEqual(expected,actual);Arrays.fill(actual,(byte)0);
+            boolean matches=MessageDigest.isEqual(expected,actual);Arrays.fill(actual,(byte)0);Arrays.fill(expected,(byte)0);
             if(!matches){
                 int failures=p.getInt(FAILURES,0)+1;
                 long delay=failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
@@ -312,7 +312,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     public synchronized void biometricStatus(PluginCall call) {
         JSObject result=new JSObject();
         boolean enabled=prefs().contains(BIO_CIPHERTEXT)&&prefs().contains(BIO_IV)&&prefs().contains(BIO_DIGEST);
-        int available=new BiometricManager(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        int available=BiometricManager.from(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
         result.put("enabled",enabled);
         result.put("available",available==BiometricManager.BIOMETRIC_SUCCESS);
         call.resolve(result);
@@ -322,7 +322,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     public synchronized void enableBiometric(PluginCall call) {
         try{
             if(!isUnlocked())throw new SecurityException("Unlock MYFIN with your passphrase or PIN before enabling biometrics.");
-            int available=new BiometricManager(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+            int available=BiometricManager.from(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
             if(available!=BiometricManager.BIOMETRIC_SUCCESS)throw new IllegalStateException("Strong biometric authentication is not enrolled or available on this device.");
             java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");store.load(null);if(store.containsAlias(BIO_ALIAS))store.deleteEntry(BIO_ALIAS);
             SecretKey key=biometricKey(true);Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key);
