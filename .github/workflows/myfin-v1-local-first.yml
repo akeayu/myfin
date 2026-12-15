@@ -6,6 +6,7 @@ on:
       - feat/v1-android-local-first-startup
       - fix/android-local-first-device-feedback
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
   pull_request:
     branches:
       - feat/a3-integrated-full-app-account-transactions
