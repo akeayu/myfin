@@ -82,7 +82,7 @@ export class FinanceService {
         // Personal and business ledgers receive separate chart templates. Existing
         // account IDs and posted journal history are never deleted or rewritten.
         const personalDefaults: readonly [string,string,string,FinanceAccountType][] = [
-          ["1000","ጥሬ ገንዘብ · Cash on hand","ETB","asset"],
+          ["1000","ጥሬ ገንዘብ","ETB","asset"],
           ["1010","የግል ባንክ ቁጠባ · Personal bank savings","ETB","asset"],
           ["1100","የሚሰበሰብ የግል ሂሳብ · Personal receivables","ETB","asset"],
           ["1200","የግል ቁጠባ · Savings","ETB","asset"],
@@ -107,7 +107,7 @@ export class FinanceService {
           ["5500","ትራንስፖርት · Transport","ETB","expense"]
         ];
         const businessDefaults: readonly [string,string,string,FinanceAccountType][] = [
-          ["1000","የንግድ ጥሬ ገንዘብ · Business cash","ETB","asset"],
+          ["1000","ጥሬ ገንዘብ","ETB","asset"],
           ["1010","የንግድ ባንክ ሂሳብ · Operating bank","ETB","asset"],
           ["1100","የደንበኛ ተቀባይ ሂሳብ · Trade receivables","ETB","asset"],
           ["1200","የሸቀጦች ክምችት · Merchandise inventory","ETB","asset"],
