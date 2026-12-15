@@ -13,7 +13,7 @@ import { BudgetService } from "../src/finance/budget-service.js";
 import { BusinessVaultService, type LocalBusinessProfile, type OpenBusinessVault } from "../src/finance/business-vault.js";
 import { daysInEthiopianMonth, ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
 import { calendarDateToGregorian, calendarMonthNames, formatCalendarDate, formatEthiopianDate } from "../src/calendar/ethiopian-locale.js";
-import { compareDailyPractice, compareStrategicObjectives, reportingRange, validateFiveYearPlan, type StrategicPlan } from "../src/reports/reporting-periods.js";
+import { compareDailyPractice, compareStrategicObjectives, reportingRange, trailingReportingMonths, validateFiveYearPlan, type StrategicPlan } from "../src/reports/reporting-periods.js";
 import { MYFIN_APP_ECOSYSTEM } from "../src/integration/app-ecosystem.js";
 import { SUBSCRIPTION_CATALOG } from "../src/subscriptions/catalog.js";
 import type { CalendarSystem } from "../src/ledger/ledger.js";
@@ -53,12 +53,12 @@ const FINANCE_MIGRATIONS: readonly AsyncSqlMigration[] = [
 
 type EntryType = "income" | "expense" | "transfer";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const state: { page: string; entity: FinanceEntity; filter: string; accounts: readonly FinanceAccount[]; accountBalances: readonly FinanceAccountBalance[]; financialSummary: readonly FinancialSummary[]; entries: readonly FinanceTransaction[]; service: FinanceService | null; budgetService: BudgetService | null; settingsDb: any; categories: { income: string[]; expense: string[] }; calendarSystem: CalendarSystem; ready: boolean } = {
-  page: "dashboard", entity: "personal", filter: "all", accounts: [], accountBalances: [], financialSummary: [], entries: [], service: null, budgetService: null, settingsDb: null,
+const state: { page: string; entity: FinanceEntity; filter: string; selectedTransactionId: string | null; accounts: readonly FinanceAccount[]; accountBalances: readonly FinanceAccountBalance[]; financialSummary: readonly FinancialSummary[]; entries: readonly FinanceTransaction[]; service: FinanceService | null; budgetService: BudgetService | null; settingsDb: any; categories: { income: string[]; expense: string[] }; calendarSystem: CalendarSystem; ready: boolean } = {
+  page: "dashboard", entity: "personal", filter: "all", selectedTransactionId: null, accounts: [], accountBalances: [], financialSummary: [], entries: [], service: null, budgetService: null, settingsDb: null,
   categories: { income: ["ደመወዝ", "ሽያጭ", "የአገልግሎት ገቢ", "ወለድ", "ሌሎች ገቢዎች"], expense: ["ምግብ", "ትራንስፖርት", "መኖሪያ", "ጤና", "ትምህርት", "ደመወዝ", "መገልገያ", "ሌሎች ወጪዎች"] },
   calendarSystem: "ETHIOPIAN", ready: false
 };
-const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብይቶች", accounts:"ሂሳቦች", budgets:"በጀት", reports:"ሪፖርቶች", settings:"ቅንብሮች", profile:"Profile", subscriptions:"Subscriptions", about:"About" };
+const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብይቶች", accounts:"ሂሳቦች", budgets:"በጀት", reports:"ሪፖርቶች", settings:"ቅንብሮች", profile:"Profile", subscriptions:"Subscriptions", about:"About", transactionDetail:"Transaction details" };
 let pendingTransactionKey: string | null = null;
 let pendingCategoryType: "income" | "expense" = "income";
 let apiClient: HttpMyfinApiClient | null = null;
@@ -551,6 +551,17 @@ function applyLanguage(language: "am"|"en") {
   });
   Object.assign(translations,{"Selected MYFIN backup file has an invalid size.":"የተመረጠው የMYFIN ቅጂ ፋይል መጠን ትክክል አይደለም።","Enter the backup decryption key (12–128 characters).":"የቅጂ መፍቻ ቁልፍን (12–128 ቁምፊዎች) ያስገቡ።","This backup belongs to a different MYFIN workspace.":"ይህ ቅጂ የሌላ MYFIN የሥራ ቦታ ነው።","Encrypted personal workspace restored and verified.":"የተመሰጠረው የግል የሥራ ቦታ ተመልሶ ተረጋግጧል።","Use a backup key between 12 and 128 characters.":"ከ12 እስከ 128 ቁምፊዎች ያሉትን የቅጂ ቁልፍ ይጠቀሙ።","The backup keys do not match.":"የቅጂ ቁልፎቹ አይዛመዱም።","Creating authenticated encrypted backup…":"በማረጋገጫ የተጠበቀ ቅጂ በመፍጠር ላይ…","Encrypted MYFIN backup exported.":"የተመሰጠረው MYFIN ቅጂ ወጥቷል።","Encrypted backup export failed.":"የተመሰጠረ ቅጂ ማውጣት አልተሳካም።"});
   Object.assign(translations,{"Create backup decryption key (12+ characters)":"የቅጂ መፍቻ ቁልፍ ይፍጠሩ (12+ ቁምፊዎች)"});
+  Object.assign(translations,{
+    "Your finances. In focus.":"ፋይናንስዎን በግልጽነት ይቆጣጠሩ።","Secure · Local-first · Clear":"ደህንነቱ የተጠበቀ · በመሣሪያዎ ላይ · ግልጽ",
+    "01 · Dashboard and navigation":"01 · ዳሽቦርድ እና አሰሳ","See your balance, income, expenses and recent activity in one place.":"ቀሪ ሂሳብ፣ ገቢ፣ ወጪ እና የቅርብ እንቅስቃሴዎን በአንድ ቦታ ይመልከቱ።",
+    "02 · Record money":"02 · ገንዘብ ይመዝግቡ","Add income, expenses and transfers. Choose the account, category and date; saved entries remain in your ledger.":"ገቢ፣ ወጪ እና ዝውውር ይመዝግቡ። ሂሳብ፣ ምድብ እና ቀን ይምረጡ፤ መዝገቦችዎ በሒሳብ መዝገብዎ ውስጥ ይቀመጣሉ።",
+    "03 · Personal and business workspaces":"03 · የግል እና የንግድ የሥራ ቦታዎች","Keep personal and each business ledger separate. Switch workspaces from the header when needed.":"የግል እና የእያንዳንዱን ንግድ መዝገብ ለይተው ይያዙ። ሲያስፈልግ ከራስጌው የሥራ ቦታ ይቀይሩ።",
+    "04 · Reports and planning":"04 · ሪፖርቶች እና ዕቅድ","Choose E.C. or G.C., review a reporting period, and export a CSV report for your records.":"የኢትዮጵያ ወይም የግሪጎሪያን አቆጣጠር ይምረጡ፤ የሪፖርት ጊዜን ይመርምሩ እና CSV ሪፖርት ያውጡ።",
+    "05 · Privacy and recovery":"05 · ግላዊነት እና መልሶ ማግኛ","Your local financial data is encrypted. Keep your recovery key safe and export encrypted backups regularly.":"የአካባቢያዊ የፋይናንስ ውሂብዎ ተመስጥሯል። የመመለሻ ቁልፍዎን ደህንነቱ በተጠበቀ ቦታ ያስቀምጡ።",
+    "Step":"ደረጃ","of":"ከ","Previous lesson":"ያለፈው ትምህርት","Next lesson":"ቀጣይ ትምህርት","Continue to registration":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial":"ትምህርቱን ዝለል","Replay MYFIN tutorial":"የMYFIN ትምህርትን እንደገና ይመልከቱ",
+    "Export CSV report":"የCSV ሪፖርት ያውጡ","Print / Save PDF":"ያትሙ / PDF ያስቀምጡ","Report exported.":"ሪፖርቱ ወጥቷል።","Report export failed.":"ሪፖርቱን ማውጣት አልተሳካም።","No report records are available for this period.":"በዚህ ጊዜ ውስጥ የሪፖርት መዝገቦች የሉም።",
+    "Transaction details":"የግብይት ዝርዝር","Transaction type":"የግብይት ዓይነት","Amount":"መጠን","Effective date":"የግብይት ቀን","Recorded at":"የተመዘገበበት ጊዜ","Account":"ሂሳብ","Category":"ምድብ","Description":"ማብራሪያ","Status":"ሁኔታ","Posted":"ተመዝግቧል","Reversed":"ተመልሷል","Back to transactions":"ወደ ግብይቶች ተመለስ","Welcome back":"እንኳን ደህና መጡ","Welcome to MYFIN":"እንኳን ወደ MYFIN በደህና መጡ"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
@@ -568,6 +579,36 @@ function applyLanguage(language: "am"|"en") {
 function signed(entry: FinanceTransaction) {
   return (entry.type === "income" ? "+" : entry.type === "expense" ? "−" : "⇄") + money(entry.amountMinor);
 }
+
+let tutorialStepIndex=0,tutorialReturnToApplication=false;
+const TUTORIAL_STORAGE_KEY="myfin:onboarding:tutorial:v2";
+function renderTutorialStep():void {
+  const steps=[...document.querySelectorAll<HTMLElement>("[data-tutorial-step]")];if(!steps.length)return;
+  tutorialStepIndex=Math.max(0,Math.min(tutorialStepIndex,steps.length-1));steps.forEach((step,index)=>step.hidden=index!==tutorialStepIndex);
+  $("onboardingBack").hidden=tutorialStepIndex===0;
+  $("onboardingStepLabel").textContent=(document.documentElement.lang==="am"?"ደረጃ ":"Step ")+(tutorialStepIndex+1)+(document.documentElement.lang==="am"?" ከ ":" of ")+steps.length;
+  $("onboardingContinue").textContent=tutorialStepIndex===steps.length-1?localize("Continue to registration"):localize("Next lesson");
+}
+function showWelcomeTutorial(returnToApplication=false):void {
+  tutorialReturnToApplication=returnToApplication;
+  if(returnToApplication){try{localStorage.removeItem(TUTORIAL_STORAGE_KEY);}catch{/* current session still supports replay */}}
+  $("authGate").hidden=false;$("application").hidden=true;$("welcomeTutorial").hidden=false;$("authTitle").hidden=true;$("authIntro").hidden=true;
+  document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm,#localOwnerPanel").forEach(node=>node.hidden=true);
+  tutorialStepIndex=0;renderTutorialStep();
+}
+function showFirstRunTutorial():boolean {
+  let completed=false;try{completed=localStorage.getItem(TUTORIAL_STORAGE_KEY)==="complete";}catch{/* treat unavailable storage as first run */}
+  if(completed)return false;showWelcomeTutorial(false);return true;
+}
+function completeTutorial():void {
+  try{localStorage.setItem(TUTORIAL_STORAGE_KEY,"complete");}catch{/* onboarding still proceeds if storage is unavailable */}
+  const locale=$<HTMLSelectElement>("onboardingLocale").value==="en"?"en":"am";
+  $<HTMLSelectElement>("ownerLocale").value=locale;$("welcomeTutorial").hidden=true;applyLanguage(locale);
+  if(tutorialReturnToApplication){tutorialReturnToApplication=false;$("authGate").hidden=true;$("application").hidden=false;if(localFirstBuild)scheduleLocalIdleLock();return;}
+  $("authTitle").hidden=false;$("authIntro").hidden=false;
+  if(localFirstBuild){$("localOwnerPanel").hidden=false;$("ownerEnrollForm").hidden=false;updateBirthMonthOptions("owner");}
+  else{$("localOwnerPanel").hidden=true;document.querySelectorAll<HTMLElement>(".auth-tabs").forEach(node=>node.hidden=false);authView("login");}
+}
 function navigate(page: string) {
   if (!labels[page]) return;
   state.page = page;
@@ -580,25 +621,44 @@ const ICON_PATHS:Record<string,string>={income:"M4 17l7-7 5 5 8-9M16 6h8v8",expe
 function appIcon(name:string){return '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICON_PATHS[name]??ICON_PATHS.category)+'"/></svg>';}
 const CHART_COLORS=["#55d6b2","#64a9df","#e7b75a","#c38de6","#e27d89","#7bc7d1"];
 function renderCharts(income:bigint,expense:bigint){
- const am=$<HTMLSelectElement>("language").value!=="en",incomeLabel=am?"ገቢ":"Income",expenseLabel=am?"ወጪ":"Expense";
+ const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am",am=locale==="am",incomeLabel=am?"ገቢ":"Income",expenseLabel=am?"ወጪ":"Expense";
  const max=income>expense?income:expense,a=max===0n?0:Number(income*108n/max),b=max===0n?0:Number(expense*108n/max);
  $("dashboardChart").innerHTML='<svg viewBox="0 0 320 142" role="img" aria-label="'+(am?"የገቢና ወጪ አሞሌ ገበታ":"Income and expense bar chart")+'"><path d="M28 12V120H306" stroke="#61758a" fill="none"/><rect x="70" y="'+(120-a)+'" width="64" height="'+a+'" rx="8" fill="#55d6b2"/><rect x="190" y="'+(120-b)+'" width="64" height="'+b+'" rx="8" fill="#e27d89"/><g fill="#9fb1c3" font-size="11" text-anchor="middle"><text x="102" y="137">'+incomeLabel+'</text><text x="222" y="137">'+expenseLabel+'</text></g></svg>';
  const groups=new Map<string,bigint>();for(const e of state.entries)if(e.type==="expense")groups.set(e.category,(groups.get(e.category)??0n)+BigInt(e.amountMinor));
  const rows=[...groups.entries()].filter(([,v])=>v>0n).sort((x,y)=>x[0].localeCompare(y[0])).slice(0,6),total=rows.reduce((n,[,v])=>n+v,0n),r=43,circ=2*Math.PI*r;let offset=0;
  const ring=rows.map(([name,value],i)=>{const len=Number(value*1000000n/total)/1000000*circ,color=CHART_COLORS[i%CHART_COLORS.length],part='<circle cx="60" cy="60" r="43" fill="none" stroke="'+color+'" stroke-width="17" stroke-dasharray="'+len+' '+(circ-len)+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 60 60)"/>';offset+=len;return part;}).join("");
  const legend=rows.map(([name,value],i)=>'<span><i class="chart-dot" style="background:'+CHART_COLORS[i%CHART_COLORS.length]+'"></i>'+escapeHtml(name)+' · '+Number(value*100n/total)+'%</span>').join("");
- $("expenseDonut").innerHTML=total>0n?'<svg viewBox="0 0 120 120" role="img" aria-label="Expense category donut chart">'+ring+'<text x="60" y="57" fill="#e9f0f7" font-size="12" text-anchor="middle">'+rows.length+'</text><text x="60" y="70" fill="#9fb1c3" font-size="7" text-anchor="middle">'+(am?"ምድቦች":"CATEGORIES")+'</text></svg><div class="chart-legend">'+legend+'</div>':'<p class="muted">'+(am?"ገና የወጪ መረጃ የለም።":"No expense data yet.")+'</p>';
+ $("expenseDonut").innerHTML=total>0n?'<svg viewBox="0 0 120 120" role="img" aria-label="'+(am?"የወጪ ምድብ ዶናት ገበታ":"Expense category donut chart")+'">'+ring+'<text x="60" y="57" fill="#e9f0f7" font-size="12" text-anchor="middle">'+rows.length+'</text><text x="60" y="70" fill="#9fb1c3" font-size="7" text-anchor="middle">'+(am?"ምድቦች":"CATEGORIES")+'</text></svg><div class="chart-legend">'+legend+'</div>':'<p class="muted">'+(am?"ገና የወጪ መረጃ የለም።":"No expense data yet.")+'</p>';
  const all=income+expense,split=all===0n?0:Number(income*1000000n/all)/1000000*Math.PI*2,pie=(start:number,end:number)=>{const pt=(v:number)=>[60+48*Math.cos(v),60+48*Math.sin(v)],p=pt(start),q=pt(end);return 'M60 60 L'+p[0]+' '+p[1]+' A48 48 0 '+(end-start>Math.PI?1:0)+' 1 '+q[0]+' '+q[1]+' Z';};
- $("incomePie").innerHTML=all===0n?' <p class="muted">'+(am?"ገና የተመዘገበ እንቅስቃሴ የለም።":"No posted activity yet.")+'</p>':'<svg viewBox="0 0 120 120" role="img" aria-label="Income and expense pie chart"><path d="'+pie(-Math.PI/2,-Math.PI/2+split)+'" fill="#55d6b2"/><path d="'+pie(-Math.PI/2+split,Math.PI*1.5)+'" fill="#e27d89"/></svg><div class="chart-legend"><span>'+incomeLabel+' '+Number(income*100n/all)+'%</span><span>'+expenseLabel+' '+Number(expense*100n/all)+'%</span></div>';
- const now=new Date(),months=Array.from({length:6},(_,i)=>new Date(now.getFullYear(),now.getMonth()-5+i,1)),data=months.map(d=>({label:new Intl.DateTimeFormat(am?"am-ET":"en-ET",{month:"short"}).format(d),income:0n,expense:0n}));
- for(const e of state.entries){const date=new Date(e.effectiveDate+"T00:00:00"),idx=months.findIndex(d=>d.getFullYear()===date.getFullYear()&&d.getMonth()===date.getMonth());if(idx>=0&&e.type!=="transfer")data[idx]![e.type]+=BigInt(e.amountMinor);}
- const peak=data.reduce((n,x)=>{const m=x.income>x.expense?x.income:x.expense;return m>n?m:n;},1n),line=(key:"income"|"expense")=>data.map((x,i)=>(28+i*53)+","+(104-Number(x[key]*82n/peak))).join(" "),ticks=data.map((x,i)=>'<text x="'+(28+i*53)+'" y="124" fill="#9fb1c3" font-size="9" text-anchor="middle">'+x.label+'</text>').join("");
- $("cashFlowLine").innerHTML='<svg viewBox="0 0 320 132" role="img" aria-label="Six month cash flow trend"><path d="M18 104H302" stroke="#61758a" fill="none"/><polyline points="'+line("income")+'" stroke="#55d6b2" stroke-width="3" fill="none"/><polyline points="'+line("expense")+'" stroke="#e27d89" stroke-width="3" fill="none"/>'+ticks+'</svg>';
+ $("incomePie").innerHTML=all===0n?'<p class="muted">'+(am?"ገና የተመዘገበ እንቅስቃሴ የለም።":"No posted activity yet.")+'</p>':'<svg viewBox="0 0 120 120" role="img" aria-label="'+(am?"የገቢና ወጪ ክብ ገበታ":"Income and expense pie chart")+'"><path d="'+pie(-Math.PI/2,-Math.PI/2+split)+'" fill="#55d6b2"/><path d="'+pie(-Math.PI/2+split,Math.PI*1.5)+'" fill="#e27d89"/></svg><div class="chart-legend"><span>'+incomeLabel+' '+Number(income*100n/all)+'%</span><span>'+expenseLabel+' '+Number(expense*100n/all)+'%</span></div>';
+ const buckets=trailingReportingMonths(localTodayIso(),state.calendarSystem,locale,6),data=buckets.map(bucket=>({...bucket,income:0n,expense:0n}));
+ for(const entry of state.entries){if(entry.type==="transfer")continue;const parts=entry.effectiveDate.split("-").map(Number);if(parts.length!==3||parts.some(value=>!Number.isInteger(value)))continue;const date={year:parts[0]!,month:parts[1]!,day:parts[2]!},calendarDate=state.calendarSystem==="ETHIOPIAN"?gregorianToEthiopian(date):date;const key=String(calendarDate.year)+"-"+String(calendarDate.month).padStart(2,"0"),bucket=data.find(item=>item.key===key);if(bucket)bucket[entry.type]+=BigInt(entry.amountMinor);}
+ const peak=data.reduce((n,x)=>{const m=x.income>x.expense?x.income:x.expense;return m>n?m:n;},1n),line=(key:"income"|"expense")=>data.map((x,i)=>(28+i*53)+","+(104-Number(x[key]*82n/peak))).join(" "),ticks=data.map((x,i)=>'<text x="'+(28+i*53)+'" y="124" fill="#9fb1c3" font-size="8" text-anchor="middle">'+escapeHtml(x.label.split(" ")[0]!)+'</text>').join("");
+ $("cashFlowLine").innerHTML='<svg viewBox="0 0 320 132" role="img" aria-label="'+(am?"የስድስት ወር የገንዘብ ፍሰት አዝማሚያ":"Six month cash flow trend")+'"><path d="M18 104H302" stroke="#61758a" fill="none"/><polyline points="'+line("income")+'" stroke="#55d6b2" stroke-width="3" fill="none"/><polyline points="'+line("expense")+'" stroke="#e27d89" stroke-width="3" fill="none"/>'+ticks+'</svg>';
+}
+function csvCell(value:string,protectFormula=true):string {
+  const safe=protectFormula&&/^[\\s]*[=+@-]/.test(value)?"'"+value:value;
+  return '"'+safe.replaceAll('"','""')+'"';
+}
+async function exportCurrentReport():Promise<void> {
+  if(!state.ready)throw new Error("Encrypted finance storage is not ready.");
+  const period=$<HTMLSelectElement>("reportPeriod").value as "daily"|"weekly"|"monthly"|"quarterly"|"annual",calendar=$<HTMLSelectElement>("reportCalendar").value as "ETHIOPIAN"|"GREGORIAN",locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+  const range=reportingRange(period,localTodayIso(),calendar,locale),entries=state.entries.filter(entry=>entry.effectiveDate>=range.start&&entry.effectiveDate<=range.end).sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate)||a.recordedAt.localeCompare(b.recordedAt));
+  if(!entries.length)throw new Error("No report records are available for this period.");
+  const headers=locale==="am"?["የግብይት ቀን (ISO)","የሚታይ ቀን","ዓይነት","ምድብ","ማብራሪያ","መጠን","ገንዘብ","የተመዘገበበት ጊዜ","የተመለሰ"]:["Effective date (ISO)","Display date","Type","Category","Description","Amount","Currency","Recorded at","Reversed"];
+  const amount=(minor:string)=>{const n=BigInt(minor),major=n/100n,fraction=(n%100n).toString().padStart(2,"0");return major.toString()+"."+fraction;};
+  const rows=entries.map(entry=>[entry.effectiveDate,displayDate(entry.effectiveDate),entry.type,entry.category,entry.note,amount(entry.amountMinor),entry.currency,entry.recordedAt,entry.isReversed?"true":"false"].map((value,index)=>csvCell(value,index!==5)).join(","));
+  const content="\uFEFF"+[headers.map(value=>csvCell(value)).join(","),...rows].join("\r\n");
+  const filename="myfin-report-"+period+"-"+range.start+"-"+range.end+".csv",file=new File([content],filename,{type:"text/csv;charset=utf-8"});
+  const shareNavigator=navigator as Navigator&{canShare?:(data:ShareData)=>boolean;share?:(data:ShareData)=>Promise<void>};
+  if(shareNavigator.share&&shareNavigator.canShare?.({files:[file]})){await shareNavigator.share({files:[file],title:locale==="am"?"የMYFIN ሪፖርት":"MYFIN report"});}
+  else{const url=URL.createObjectURL(file),anchor=document.createElement("a");anchor.href=url;anchor.download=filename;anchor.hidden=true;document.body.append(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1500);}
 }
 
 function renderReports(income: bigint, expense: bigint) {
   const anchor=localTodayIso(),period=$<HTMLSelectElement>("reportPeriod").value as "daily"|"weekly"|"monthly"|"quarterly"|"annual",calendar=$<HTMLSelectElement>("reportCalendar").value as "ETHIOPIAN"|"GREGORIAN";
-  const range=reportingRange(period,anchor,calendar),entries=state.entries.filter(entry=>entry.effectiveDate>=range.start&&entry.effectiveDate<=range.end);
+  const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+  const range=reportingRange(period,anchor,calendar,locale),entries=state.entries.filter(entry=>entry.effectiveDate>=range.start&&entry.effectiveDate<=range.end);
   const periodIncome=entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n),periodExpense=entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   income=periodIncome;expense=periodExpense;
   $("reportRange").textContent=range.label+" · "+range.start+" – "+range.end;
@@ -644,10 +704,12 @@ function render() {
   const expense = state.entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const etbSummary = state.financialSummary.find(item=>item.currency==="ETB");
   $("balance").textContent = money(etbSummary?.netWorthMinor ?? "0");
+  const welcomeName=$<HTMLInputElement>("profileName").value.trim();
+  $("dashboardWelcome").textContent=$<HTMLSelectElement>("language").value==="en"?(welcomeName?"Welcome back, "+welcomeName:"Welcome to MYFIN"):(welcomeName?welcomeName+"፣ እንኳን ደህና መጡ":"እንኳን ወደ MYFIN በደህና መጡ");
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
-  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx"><div class="txicon">'+appIcon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
+  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx tx-clickable" role="button" tabindex="0" data-open-transaction="'+escapeHtml(e.id)+'"><div class="txicon">'+appIcon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
   const sorted = [...state.entries];
   $("recent").innerHTML = sorted.length ? sorted.slice(0,4).map(row).join("") : '<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);
@@ -668,6 +730,20 @@ function render() {
   renderReports(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
+function openTransactionDetail(id:string):void {
+  const entry=state.entries.find(item=>item.id===id);if(!entry)return;state.selectedTransactionId=id;
+  const account=state.accounts.find(item=>item.id===entry.accountId),locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+  const type=entry.type==="income"?(locale==="am"?"ገቢ":"Income"):entry.type==="expense"?(locale==="am"?"ወጪ":"Expense"):(locale==="am"?"ዝውውር":"Transfer");
+  const recorded=new Date(entry.recordedAt),recordedLabel=Number.isNaN(recorded.getTime())?entry.recordedAt:new Intl.DateTimeFormat(locale==="am"?"am-ET":"en-ET",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Addis_Ababa"}).format(recorded);
+  const rows:[[string,string],[string,string],[string,string],[string,string],[string,string],[string,string],[string,string],[string,string]]=[
+    [localize("Transaction type"),type],[localize("Amount"),money(entry.amountMinor)+" · "+entry.currency],[localize("Effective date"),displayDate(entry.effectiveDate)],[localize("Recorded at"),recordedLabel],
+    [localize("Account"),account?.name??entry.accountId],[localize("Category"),entry.category],[localize("Description"),entry.note||"—"],[localize("Status"),entry.isReversed?localize("Reversed"):localize("Posted")]
+  ];
+  $("transactionDetailTitle").textContent=localize("Transaction details");
+  $("transactionDetailContent").innerHTML=rows.map(([label,value])=>"<div class='detail-row'><span>"+escapeHtml(label)+"</span><b>"+escapeHtml(value)+"</b></div>").join("");
+  navigate("transactionDetail");
+}
+
 function close(id: string) { $(id).classList.remove("open"); }
 function openEntry(type: EntryType) {
   if (!state.ready) { toast("የተመሰጠረ ማከማቻ አልተከፈተም።"); return; }
@@ -935,14 +1011,19 @@ async function loadSubscriptions() {
 function wireEvents() {
   document.querySelectorAll<HTMLButtonElement>("[data-password-toggle]").forEach(button=>button.addEventListener("click",()=>{const targetId=button.dataset.passwordToggle;if(!targetId)return;const input=$<HTMLInputElement>(targetId);const reveal=input.type==="password";input.type=reveal?"text":"password";button.textContent=localize(reveal?"HIDE":"SHOW");button.setAttribute("aria-label",reveal?localize("Hide password"):localize("Show password"));button.setAttribute("aria-pressed",String(reveal));}));
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
-  const completeTutorial=()=>{try{localStorage.setItem("myfin:onboarding:tutorial:v2","complete");}catch{/* onboarding still proceeds if storage is unavailable */}$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;$("welcomeTutorial").hidden=true;$("authTitle").hidden=false;$("authIntro").hidden=false;$("ownerEnrollForm").hidden=false;applyLanguage($<HTMLSelectElement>("onboardingLocale").value==="en"?"en":"am");updateBirthMonthOptions("owner");};
-  $("onboardingContinue").addEventListener("click",completeTutorial);$("onboardingSkip").addEventListener("click",completeTutorial);
+  $("onboardingContinue").addEventListener("click",()=>{const steps=document.querySelectorAll<HTMLElement>("[data-tutorial-step]");if(tutorialStepIndex<steps.length-1){tutorialStepIndex++;renderTutorialStep();}else completeTutorial();});
+  $("onboardingBack").addEventListener("click",()=>{tutorialStepIndex=Math.max(0,tutorialStepIndex-1);renderTutorialStep();});
+  $("onboardingSkip").addEventListener("click",completeTutorial);
+  $("replayTutorial").addEventListener("click",()=>showWelcomeTutorial(true));
   for(const [id,statusId] of [["ownerBackupFile","ownerBackupStatus"],["ownerUnlockBackupFile","ownerUnlockBackupStatus"]] as const){$(id).addEventListener("change",()=>{const file=$<HTMLInputElement>(id).files?.[0];$(statusId).textContent=file?file.name+" · "+Math.ceil(file.size/1024)+" KB":"No backup selected.";});}
   $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted MYFIN backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
   $("onboardingLocale").addEventListener("change",()=>{const locale=$<HTMLSelectElement>("onboardingLocale").value as "am"|"en";$<HTMLSelectElement>("ownerLocale").value=locale;applyLanguage(locale);updateBirthMonthOptions("owner");});
   for(const prefix of ["owner","profile"] as const){$<HTMLSelectElement>(prefix+"BirthCalendar").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLInputElement>(prefix+"BirthYear").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLSelectElement>(prefix+"BirthMonth").addEventListener("change",()=>updateBirthMonthOptions(prefix));}
   $("entryDate").addEventListener("input",updateEntryDateMonthName);
   $("reportPeriod").addEventListener("change",()=>renderReports(0n,0n));$("reportCalendar").addEventListener("change",()=>renderReports(0n,0n));
+  $("exportReportCsv").addEventListener("click",async()=>{const button=$<HTMLButtonElement>("exportReportCsv");button.disabled=true;try{await exportCurrentReport();toast("Report exported.");}catch(error){toast(error instanceof Error?error.message:"Report export failed.");}finally{button.disabled=false;}});
+  $("printReport").addEventListener("click",()=>window.print());
+  $("backToTransactions").addEventListener("click",()=>navigate("transactions"));
   $("strategyPlanForm").addEventListener("submit",async event=>{event.preventDefault();try{const plan:StrategicPlan={id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyTitle").value.trim(),startDate:$<HTMLInputElement>("strategyStart").value,endDate:$<HTMLInputElement>("strategyEnd").value,objectives:[{id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyObjective").value.trim(),metric:"user-defined",baseline:Number($<HTMLInputElement>("strategyBaseline").value),target:Number($<HTMLInputElement>("strategyTarget").value),unit:"user-defined"}]};validateFiveYearPlan(plan);await saveSetting("strategy.plan",JSON.stringify(plan));await saveSetting("strategy.actual",String(plan.objectives[0]!.baseline));await renderStrategicPlan();toast("Five-year strategic plan saved securely.");}catch(error){toast(error instanceof Error?error.message:"Strategic plan could not be saved.");}});
   $("strategyActualForm").addEventListener("submit",async event=>{event.preventDefault();try{const rows=await state.settingsDb.query<{setting_value:string}>("SELECT setting_value FROM app_settings WHERE setting_key=? LIMIT 1",["strategy.plan"]);if(!rows[0])throw new Error("Create a five-year plan before updating its progress.");const plan=JSON.parse(rows[0].setting_value) as StrategicPlan;const actual=Number($<HTMLInputElement>("strategyActual").value);if(!Number.isFinite(actual))throw new Error("Enter a valid measured result.");await saveSetting("strategy.actual",String(actual));await renderStrategicPlan();}catch(error){toast(error instanceof Error?error.message:"Strategic progress could not be updated.");}});
   $("dailyPracticeForm").addEventListener("submit",async event=>{event.preventDefault();try{const planned=Number($<HTMLInputElement>("practicePlanned").value),completed=Number($<HTMLInputElement>("practiceCompleted").value);compareDailyPractice(planned,completed);const today=localTodayIso(),rows=await state.settingsDb.query<{setting_value:string}>("SELECT setting_value FROM app_settings WHERE setting_key=? LIMIT 1",["strategy.dailyPracticeLog"]);let log:{date:string;planned:number;completed:number}[]=[];if(rows[0]){const parsed=JSON.parse(rows[0].setting_value);if(Array.isArray(parsed))log=parsed;}log=log.filter(item=>item.date!==today);log.push({date:today,planned,completed});await saveSetting("strategy.dailyPracticeLog",JSON.stringify(log.slice(-4000)));await renderStrategicPlan();}catch(error){toast(error instanceof Error?error.message:"Daily practice could not be recorded.");}});
@@ -981,10 +1062,16 @@ function wireEvents() {
     } catch(error) { toast(error instanceof Error?error.message:"Transaction could not be saved."); }
     finally { button.disabled=false; }
   });
+  const openTransactionFromList=(event:Event)=>{const target=event.target;if(!(target instanceof Element)||target.closest("button"))return;const row=target.closest<HTMLElement>("[data-open-transaction]");if(row?.dataset.openTransaction)openTransactionDetail(row.dataset.openTransaction);};
+  $("recent").addEventListener("click",openTransactionFromList);
+  const openTransactionFromKeyboard=(event:KeyboardEvent)=>{if(event.key!=="Enter"&&event.key!==" ")return;const target=event.target;if(!(target instanceof HTMLElement))return;const row=target.closest<HTMLElement>("[data-open-transaction]");if(row){event.preventDefault();if(row.dataset.openTransaction)openTransactionDetail(row.dataset.openTransaction);}};
+  $("recent").addEventListener("keydown",openTransactionFromKeyboard);$("allTransactions").addEventListener("keydown",openTransactionFromKeyboard);
   $("allTransactions").addEventListener("click",async event=>{
     const target=event.target;if(!(target instanceof Element))return;
-    const button=target.closest<HTMLButtonElement>("[data-reverse-transaction]");
-    if(!button||!state.service)return;
+    const reverseButton=target.closest<HTMLButtonElement>("[data-reverse-transaction]");
+    if(!reverseButton){openTransactionFromList(event);return;}
+    const button=reverseButton;
+    if(!state.service)return;
     if(!window.confirm("This creates an immutable correction entry; the original record will remain in the ledger. Continue?"))return;
     button.disabled=true;
     try{
@@ -1524,6 +1611,7 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   const am=document.documentElement.lang==="am";
   const acceptanceMode=import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_ACCEPTANCE==="1";let tutorialSeen=false;try{tutorialSeen=localStorage.getItem("myfin:onboarding:tutorial:v2")==="complete";}catch{/* treat as first launch */}
   $("welcomeTutorial").hidden=hasOwner||acceptanceMode||tutorialSeen;
+  if(!hasOwner&&!acceptanceMode&&!tutorialSeen){tutorialStepIndex=0;renderTutorialStep();}
   $("authTitle").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;$("authIntro").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;
   $("ownerEnrollForm").hidden=hasOwner||(!acceptanceMode&&!tutorialSeen);$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
   if(!hasOwner){$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;updateBirthMonthOptions("owner");}
@@ -1611,6 +1699,7 @@ async function startAuthentication() {
     if(!applicationBooted){applicationBooted=true;await boot();}
     return;
   }
+  if(showFirstRunTutorial())return;
   if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"){authError("MYFIN authentication requires the native Android application.");return;}
   const baseUrl=(import.meta.env.VITE_MYFIN_API_BASE_URL as string|undefined)?.trim();
   if(!baseUrl){authView("login");authError("MYFIN secure API endpoint is not configured in this build. Sign-in and registration are disabled until the production API is configured.");return;}
@@ -1663,5 +1752,5 @@ if(localFirstBuild){
   },60000);
 }
 applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
-window.setTimeout(()=>{const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),450);},950);
-startAuthentication();
+function dismissSplash():void {const splash=$("splash");splash.classList.add("splash-hide");window.setTimeout(()=>splash.remove(),500);}
+void startAuthentication().catch(error=>{authError(error instanceof Error?error.message:"MYFIN could not start securely.");}).finally(dismissSplash);

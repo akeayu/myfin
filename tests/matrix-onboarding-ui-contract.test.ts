@@ -44,4 +44,30 @@ describe("MYFIN matrix onboarding and owner registration UI contract", () => {
     expect(main).not.toContain('new Intl.DateTimeFormat("am-ET",{dateStyle:"full"})');
     expect(main).toContain("formatEthiopianDate(ethiopianToday");
   });
+ 
+  it("shows a replayable multi-step first-run tutorial in both local-first and standard-auth packages", async () => {
+    const html = await readRepoFile("app/index.html");
+    const main = await readRepoFile("app/main.ts");
+    const workflow = await readRepoFile(".github/workflows/android-app-shell.yml");
+    expect(html).toContain('data-tutorial-step="0"');
+    expect(html).toContain('id="onboardingBack"');
+    expect(html).toContain('id="onboardingStepLabel"');
+    expect(html).toContain('id="replayTutorial"');
+    expect(main).toContain("function showFirstRunTutorial()");
+    expect(main).toContain("if(showFirstRunTutorial())return;");
+    expect(main).toContain("function completeTutorial()");
+    expect(workflow).toContain('id="welcomeTutorial"');
+    expect(workflow).toContain("myfin:onboarding:tutorial:v2");
+  });
+
+  it("provides report export controls and transaction detail navigation", async () => {
+    const html = await readRepoFile("app/index.html");
+    const main = await readRepoFile("app/main.ts");
+    expect(html).toContain('id="exportReportCsv"');
+    expect(html).toContain('id="printReport"');
+    expect(html).toContain('id="transactionDetail"');
+    expect(main).toContain("async function exportCurrentReport()");
+    expect(main).toContain("function openTransactionDetail(id:string)");
+    expect(main).toContain('data-open-transaction');
+  });
 });

@@ -1,6 +1,6 @@
 import { gregorianToEthiopian, ethiopianToGregorian, type GregorianDate } from "../calendar/ethiopian.js";
 import { daysInEthiopianMonth } from "../calendar/ethiopian.js";
-import { formatCalendarDate, formatEthiopianDate } from "../calendar/ethiopian-locale.js";
+import { calendarMonthNames, formatCalendarDate, formatEthiopianDate, type CalendarLocale } from "../calendar/ethiopian-locale.js";
 
 export type ReportingPeriod = "daily" | "weekly" | "monthly" | "quarterly" | "annual";
 export type ReportingCalendar = "ETHIOPIAN" | "GREGORIAN";
@@ -47,21 +47,42 @@ const plusDays = (d: Date, n: number) => new Date(d.getTime() + n * 86400000);
 const firstOfGregorianMonth = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1));
 const lastOfGregorianMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0));
 
-export function reportingRange(period: ReportingPeriod, anchorIso: string, calendar: ReportingCalendar = "ETHIOPIAN"): DateRange {
+function localizedRangeDate(value:string,calendar:ReportingCalendar,locale:CalendarLocale):string {
+  const date=utc(value),gregorian:GregorianDate={year:date.getUTCFullYear(),month:date.getUTCMonth()+1,day:date.getUTCDate()};
+  return calendar==="ETHIOPIAN"?formatEthiopianDate(gregorianToEthiopian(gregorian),locale):formatCalendarDate(gregorian,"GREGORIAN",locale);
+}
+export interface ReportingMonthBucket { readonly key:string; readonly start:string; readonly end:string; readonly label:string }
+export function trailingReportingMonths(anchorIso:string,calendar:ReportingCalendar="ETHIOPIAN",locale:CalendarLocale="am",count=6):readonly ReportingMonthBucket[] {
+  if(!Number.isSafeInteger(count)||count<1||count>24)throw new Error("Reporting month count must be between 1 and 24.");
+  const anchor=utc(anchorIso),gregorian:GregorianDate={year:anchor.getUTCFullYear(),month:anchor.getUTCMonth()+1,day:anchor.getUTCDate()};
+  if(calendar==="ETHIOPIAN"){
+    const current=gregorianToEthiopian(gregorian),currentIndex=current.year*13+current.month-1;
+    return Array.from({length:count},(_,index)=>{
+      const absolute=currentIndex-count+1+index,year=Math.floor(absolute/13),month=absolute%13+1;
+      const start=ethiopianToGregorian({year,month,day:1}),end=ethiopianToGregorian({year,month,day:daysInEthiopianMonth(year,month)});
+      return {key:String(year)+"-"+String(month).padStart(2,"0"),start:iso(new Date(Date.UTC(start.year,start.month-1,start.day))),end:iso(new Date(Date.UTC(end.year,end.month-1,end.day))),label:calendarMonthNames("ETHIOPIAN",locale)[month-1]!+" "+year};
+    });
+  }
+  return Array.from({length:count},(_,index)=>{
+    const date=new Date(Date.UTC(gregorian.year,gregorian.month-count+1+index,1)),year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
+    return {key:String(year)+"-"+String(month).padStart(2,"0"),start:iso(date),end:iso(lastOfGregorianMonth(year,month)),label:calendarMonthNames("GREGORIAN",locale)[month-1]!+" "+year};
+  });
+}
+export function reportingRange(period: ReportingPeriod, anchorIso: string, calendar: ReportingCalendar = "ETHIOPIAN", locale:CalendarLocale="am"): DateRange {
   const anchor = utc(anchorIso);
   const g: GregorianDate = { year: anchor.getUTCFullYear(), month: anchor.getUTCMonth() + 1, day: anchor.getUTCDate() };
-  if (period === "daily") return { start: anchorIso, end: anchorIso, label: anchorIso };
+  if (period === "daily") return { start: anchorIso, end: anchorIso, label: localizedRangeDate(anchorIso,calendar,locale) };
   if (period === "weekly") {
     const mondayOffset = (anchor.getUTCDay() + 6) % 7;
     const start = plusDays(anchor, -mondayOffset), end = plusDays(start, 6);
-    return { start: iso(start), end: iso(end), label: `${iso(start)} – ${iso(end)}` };
+    return { start: iso(start), end: iso(end), label: `${localizedRangeDate(iso(start),calendar,locale)} – ${localizedRangeDate(iso(end),calendar,locale)}` };
   }
   if (calendar === "ETHIOPIAN") {
     const ec = gregorianToEthiopian(g);
     if (period === "monthly") {
       const start = ethiopianToGregorian({ year: ec.year, month: ec.month, day: 1 });
       const end = ethiopianToGregorian({ year: ec.year, month: ec.month, day: daysInEthiopianMonth(ec.year, ec.month) });
-      return { start: iso(new Date(Date.UTC(start.year, start.month - 1, start.day))), end: iso(new Date(Date.UTC(end.year, end.month - 1, end.day))), label: formatEthiopianDate({ year: ec.year, month: ec.month, day: 1 }, "am") };
+      return { start: iso(new Date(Date.UTC(start.year, start.month - 1, start.day))), end: iso(new Date(Date.UTC(end.year, end.month - 1, end.day))), label: formatEthiopianDate({ year: ec.year, month: ec.month, day: 1 }, locale) };
     }
     if (period === "quarterly") {
       const firstMonth = Math.floor((ec.month - 1) / 3) * 3 + 1;
@@ -74,7 +95,7 @@ export function reportingRange(period: ReportingPeriod, anchorIso: string, calen
     const end = ethiopianToGregorian({ year: ec.year, month: 13, day: daysInEthiopianMonth(ec.year, 13) });
     return { start: iso(new Date(Date.UTC(start.year, start.month - 1, start.day))), end: iso(new Date(Date.UTC(end.year, end.month - 1, end.day))), label: `${ec.year} ዓ.ም.` };
   }
-  if (period === "monthly") return { start: iso(firstOfGregorianMonth(g.year, g.month)), end: iso(lastOfGregorianMonth(g.year, g.month)), label: formatCalendarDate({ year: g.year, month: g.month, day: 1 }, "GREGORIAN", "am") };
+  if (period === "monthly") return { start: iso(firstOfGregorianMonth(g.year, g.month)), end: iso(lastOfGregorianMonth(g.year, g.month)), label: formatCalendarDate({ year: g.year, month: g.month, day: 1 }, "GREGORIAN", locale) };
   if (period === "quarterly") {
     const firstMonth = Math.floor((g.month - 1) / 3) * 3 + 1;
     return { start: iso(firstOfGregorianMonth(g.year, firstMonth)), end: iso(lastOfGregorianMonth(g.year, firstMonth + 2)), label: `Q${Math.ceil(g.month / 3)} · ${g.year}` };

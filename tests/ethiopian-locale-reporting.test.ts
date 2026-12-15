@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ETHIOPIAN_MONTH_NAMES_AM, calendarMonthNames, formatEthiopianDate } from "../src/calendar/ethiopian-locale.js";
-import { compareDailyPractice, compareStrategicObjectives, reportingRange, validateFiveYearPlan } from "../src/reports/reporting-periods.js";
+import { compareDailyPractice, compareStrategicObjectives, reportingRange, trailingReportingMonths, validateFiveYearPlan } from "../src/reports/reporting-periods.js";
 import { MYFIN_APP_ECOSYSTEM, assertEcosystemLaunchAllowed, getEcosystemApp } from "../src/integration/app-ecosystem.js";
 
 describe("Ethiopian calendar localization", () => {
@@ -19,13 +19,21 @@ describe("Ethiopian calendar localization", () => {
 describe("ledger reporting periods", () => {
   it("returns daily and Monday-to-Sunday weekly ranges", () => {
     expect(reportingRange("daily", "2026-12-15").start).toBe("2026-12-15");
-    expect(reportingRange("weekly", "2026-12-15", "GREGORIAN")).toEqual({ start: "2026-12-14", end: "2026-12-20", label: "2026-12-14 – 2026-12-20" });
+    expect(reportingRange("weekly", "2026-12-15", "GREGORIAN","en")).toEqual({ start: "2026-12-14", end: "2026-12-20", label: "December 14, 2026 G.C. – December 20, 2026 G.C." });
   });
   it("uses Ethiopian month and year boundaries by default", () => {
     const month = reportingRange("monthly", "2026-09-15");
     expect(month.start).toMatch(/^2026-09-/);
     expect(month.label).toContain("መስከረም");
     expect(reportingRange("annual", "2026-09-15").label).toContain("ዓ.ም.");
+  });
+  it("localizes daily and weekly labels and groups charts by the selected calendar", () => {
+    expect(reportingRange("daily","2026-12-15","ETHIOPIAN","am").label).toContain("ዓ.ም.");
+    expect(reportingRange("weekly","2026-12-15","ETHIOPIAN","am").label).toContain("ዓ.ም.");
+    const ec=trailingReportingMonths("2026-12-15","ETHIOPIAN","am",6);
+    expect(ec).toHaveLength(6);expect(ec[5]?.label).not.toContain("ዲሴምበር");expect(ec.every(bucket=>bucket.start<=bucket.end)).toBe(true);
+    const gc=trailingReportingMonths("2026-12-15","GREGORIAN","en",6);
+    expect(gc[5]?.label).toContain("December");
   });
   it("validates five-year strategy horizons and compares objective outcomes", () => {
     const plan = { id: "plan-1", title: "Five-year MYFIN plan", startDate: "2026-01-01", endDate: "2030-12-31", objectives: [{ id: "savings", title: "Savings", metric: "ETB", baseline: 100, target: 500, unit: "ETB" }] };
