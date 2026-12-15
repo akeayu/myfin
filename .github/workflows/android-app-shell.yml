@@ -89,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon -p android app:assembleDebug -PmyfinLocalFirst=false
+          bash scripts/gradle-build-with-maven-retry.sh -p android app:assembleDebug -PmyfinLocalFirst=false
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           mkdir -p evidence
@@ -168,7 +168,7 @@ jobs:
           node scripts/patch-android-manifest.mjs
           npx cap sync android
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon -p android app:assembleDebug
+          bash scripts/gradle-build-with-maven-retry.sh -p android app:assembleDebug
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           cp "$APK" evidence/myfin-normal-auth.apk
@@ -193,7 +193,7 @@ jobs:
             sed -i 's/<string name="app_name">[^<]*<\/string>/<string name="app_name">MYFIN UI Preview<\/string>/' android/app/src/main/res/values/strings.xml
           fi
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon -p android app:assembleDebug
+          bash scripts/gradle-build-with-maven-retry.sh -p android app:assembleDebug
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           cp "$APK" evidence/myfin-ui-preview.apk
