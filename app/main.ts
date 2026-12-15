@@ -175,6 +175,12 @@ function applyLanguage(language: "am"|"en") {
     "No posted transactions are available for this workspace.":"በዚህ የሥራ ቦታ የተመዘገቡ ግብይቶች የሉም።","No budgets have been created in this workspace.":"በዚህ የሥራ ቦታ በጀት አልተፈጠረም።","No savings goals have been created in this workspace.":"በዚህ የሥራ ቦታ የቁጠባ ግቦች አልተፈጠሩም።",
     "Subscription cancellation scheduled.":"የደንበኝነት ስረዛ ታቅዷል።","Sign-out failed.":"መውጣት አልተሳካም።","Unable to open the encrypted local finance workspace: ":"የተመሰጠረውን የአካባቢ የፋይናንስ የሥራ ቦታ መክፈት አልተቻለም፦ "
   });
+  Object.assign(translations,{
+    "Language":"ቋንቋ","Registration number":"የምዝገባ ቁጥር","Save organization profile":"የድርጅት መገለጫ ያስቀምጡ",
+    "Close":"ዝጋ","MYFIN splash screen":"የMYFIN መክፈቻ ማያ","MYFIN logo":"የMYFIN አርማ",
+    "LIVE":"ቀጥታ","double-entry ledger":"ድርብ ግቤት የሒሳብ መዝገብ",
+    "Save organization profile":"የድርጅት መገለጫ ያስቀምጡ","Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
