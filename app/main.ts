@@ -1411,7 +1411,11 @@ async function runLocalOwnerAcceptance() {
       stage="WRONG_PASSPHRASE_REJECTION";
       $<HTMLInputElement>("ownerUnlockCredential").value="wrong-passphrase-0000";
       submitLocalOwnerForm("ownerUnlockForm");
-      await waitForLocalOwner(()=>$("authError").hidden===false,"wrong-credential screen rejection");
+      await waitForLocalOwner(()=>{
+        const submit=$<HTMLButtonElement>("ownerUnlockSubmit");
+        const input=$<HTMLInputElement>("ownerUnlockCredential");
+        return $("authError").hidden===false&&!submit.disabled&&input.value==="";
+      },"wrong-credential rejection and completed form-handler cleanup",90000);
       if(await localOwnerVault.isUnlocked())throw new Error("Wrong credentials unlocked the native owner vault.");
       let lockedKeyDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { lockedKeyDenied=true; }
