@@ -145,7 +145,7 @@ function applyLanguage(language: "am"|"en") {
   Object.assign(translations,{
     "Owner display name":"የባለቤት ሙሉ ስም","Local unlock passphrase":"የአካባቢ መክፈቻ የይለፍ ሐረግ","Confirm passphrase":"የይለፍ ሐረጉን ያረጋግጡ","Create encrypted local vault":"የተመሰጠረ የአካባቢ ማከማቻ ይፍጠሩ","Unlock MYFIN":"MYFIN ይክፈቱ","Incorrect passphrases do not open the database. Repeated failures are temporarily throttled.":"የተሳሳተ የይለፍ ሐረግ ዳታቤዙን አይከፍትም። ተደጋጋሚ ስህተቶች ለጊዜው ይገደባሉ።",
     "Add or change photo":"ፎቶ ያክሉ ወይም ይቀይሩ","Remove photo":"ፎቶ ያስወግዱ","PNG, JPG or WebP · maximum 2 MB · stored encrypted on this device":"PNG፣ JPG ወይም WebP · ከ2 MB በታች · በዚህ መሣሪያ ተመስጥሮ ይቀመጣል","Sign in for online services":"ለመስመር ላይ አገልግሎቶች ይግቡ","Local profile saved on this device.":"የአካባቢ መገለጫው በዚህ መሣሪያ ተቀምጧል።","Choose a profile image no larger than 2 MB.":"ከ2 MB ያልበለጠ የመገለጫ ፎቶ ይምረጡ።","Only PNG, JPG and WebP images are supported.":"PNG፣ JPG እና WebP ምስሎች ብቻ ይደገፋሉ።","Your local profile photo was saved securely.":"የአካባቢ መገለጫ ፎቶዎ በደህንነት ተቀምጧል።","Profile photo removed.":"የመገለጫ ፎቶው ተወግዷል。",
-    "Member invitations require an online sign-in.":"የአባል ግብዣ የመስመር ላይ መግቢያ ይፈልጋል።","Organization profile saved.":"የድርጅት መገለጫው ተቀምጧል።","Invitation sent.":"ግብዣው ተልኳል።","Unlocking encrypted finance data…":"የተመሰጠረው የፋይናንስ ውሂብ እየተከፈተ ነው…","Opening encrypted workspace…":"የተመሰጠረው የሥራ ቦታ እየተከፈተ ነው…"
+    "Member invitations require an online sign-in.":"የአባል ግብዣ የመስመር ላይ መግቢያ ይፈልጋል።","Organization profile saved.":"የድርጅት መገለጫው ተቀምጧል።","Invitation sent.":"ግብዣው ተልኳል።","Unlocking encrypted finance data…":"የተመሰጠረው የፋይናንስ ውሂብ እየተከፈተ ነው…","Opening encrypted workspace…":"የተመሰጠረው የሥራ ቦታ እየተከፈተ ነው…","Reverse":"መልሶ ይመዝግቡ","This creates an immutable correction entry; the original record will remain in the ledger. Continue?":"ይህ የማይለወጥ የማስተካከያ መዝገብ ይፈጥራል፤ የመጀመሪያው መዝገብ በሒሳብ መዝገቡ ውስጥ ይቆያል። ይቀጥሉ?","Correction reversal posted. The original record remains unchanged.":"የማስተካከያ ተቃራኒ መዝገብ ተመዝግቧል። የመጀመሪያው መዝገብ አልተቀየረም።"
   });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
@@ -207,11 +207,11 @@ function render() {
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
-  const row = (e: FinanceTransaction) => '<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div></div>';
+  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
   const sorted = [...state.entries];
   $("recent").innerHTML = sorted.length ? sorted.slice(0,4).map(row).join("") : '<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);
-  $("allTransactions").innerHTML = filtered.length ? filtered.map(row).join("") : '<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
+  $("allTransactions").innerHTML = filtered.length ? filtered.map(entry=>row(entry,true)).join("") : '<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
   const accountGroups: readonly FinanceAccountType[]=["asset","liability","equity","income","expense"];
   const accountTitles: Record<FinanceAccountType,string>={asset:"ንብረቶች · ASSETS",liability:"ዕዳዎች · LIABILITIES",equity:"ካፒታል · EQUITY",income:"ገቢ · INCOME",expense:"ወጪ · EXPENSES"};
   $("accountList").innerHTML=accountGroups.map(type=>{const accounts=state.accounts.filter(a=>a.accountType===type);if(!accounts.length)return "";return "<section class='account-group'><h3>"+accountTitles[type]+"</h3>"+accounts.map(a=>{const item=state.accountBalances.find(balance=>balance.accountId===a.id);const raw=item?.balanceMinor??"0";const value=a.currency==="ETB"?money(raw):a.currency+" "+raw;return '<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.currency)+'</small></div><b>'+escapeHtml(value)+'</b><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>';}).join("")+"</section>";}).join("") || '<div class="empty">ሂሳብ የለም።</div>';
@@ -451,6 +451,18 @@ function wireEvents() {
       catch(refreshError){toast("Transaction was saved. The screen could not refresh; reopen it to verify.");console.error("MYFIN_POST_SAVE_REFRESH:FAIL",refreshError);}
     } catch(error) { toast(error instanceof Error?error.message:"Transaction could not be saved."); }
     finally { button.disabled=false; }
+  });
+  $("allTransactions").addEventListener("click",async event=>{
+    const target=event.target;if(!(target instanceof Element))return;
+    const button=target.closest<HTMLButtonElement>("[data-reverse-transaction]");
+    if(!button||!state.service)return;
+    if(!window.confirm("This creates an immutable correction entry; the original record will remain in the ledger. Continue?"))return;
+    button.disabled=true;
+    try{
+      await state.service.reverseTransaction(state.entity,button.dataset.reverseTransaction!,new Date().toISOString().slice(0,10),globalThis.crypto.randomUUID());
+      await refresh();toast("Correction reversal posted. The original record remains unchanged.");
+    }catch(error){toast(error instanceof Error?error.message:"The correction could not be posted.");}
+    finally{button.disabled=false;}
   });
   $("accountList").addEventListener("click",async event=>{
     const target=event.target;if(!(target instanceof Element))return;
