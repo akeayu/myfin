@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
     paths:
       - 'app/**'
       - 'src/**'
@@ -82,17 +83,27 @@ jobs:
           key: ${{ runner.os }}-myfin-gradle-artifacts-${{ hashFiles('package-lock.json', 'package.json', 'capacitor.app.config.ts', '**/gradle.lockfile', '**/gradle/verification-metadata.xml', '**/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-myfin-gradle-artifacts-
-      - name: Configure Google-hosted Maven Central mirror as first repository
+      - name: Configure Google-hosted Maven Central mirror for all Gradle repository scopes
         shell: bash
         run: |
           set -euo pipefail
-          mirror='maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
-          for file in android/settings.gradle android/build.gradle android/app/build.gradle; do
-            if [ -f "$file" ] && grep -q 'mavenCentral()' "$file"; then
-              sed -i "/mavenCentral()/i\\        $mirror" "$file"
-            fi
-          done
-          grep -R -n 'maven-central.storage-download.googleapis.com/maven2' android/settings.gradle android/build.gradle android/app/build.gradle
+          cat > /tmp/myfin-maven-mirror.init.gradle <<'GRADLE'
+          gradle.settingsEvaluated { settings ->
+            def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+            def pluginRepos = settings.pluginManagement.repositories
+            pluginRepos.clear()
+            pluginRepos.google()
+            pluginRepos.maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+            pluginRepos.gradlePluginPortal()
+            def dependencyRepos = settings.dependencyResolutionManagement.repositories
+            dependencyRepos.clear()
+            dependencyRepos.google()
+            dependencyRepos.maven { name = 'GoogleMavenCentralMirror'; url = uri(mirrorUrl) }
+          }
+          GRADLE
+          grep -q 'maven-central.storage-download.googleapis.com/maven2/' /tmp/myfin-maven-mirror.init.gradle
+          echo "PASS: mirror is first for pluginManagement and dependencyResolutionManagement repositories."
+          cat /tmp/myfin-maven-mirror.init.gradle
       - name: Assemble exact-SHA local-first owner-vault APK
         id: gradle-assemble
         shell: bash
@@ -103,7 +114,7 @@ jobs:
           attempt=1
           while true; do
             set +e
-            ./android/gradlew --no-daemon -p android app:assembleDebug -PmyfinLocalFirst=true 2>&1 | tee "artifacts/gradle-assemble-attempt-${attempt}.log"
+            ./android/gradlew --init-script /tmp/myfin-maven-mirror.init.gradle --no-daemon -p android app:assembleDebug -PmyfinLocalFirst=true 2>&1 | tee "artifacts/gradle-assemble-attempt-${attempt}.log"
             gradle_status=${PIPESTATUS[0]}
             set -e
             if [ "$gradle_status" -eq 0 ]; then
