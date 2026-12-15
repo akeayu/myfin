@@ -153,12 +153,18 @@ function readBirthDate(prefix:"owner"|"profile") {
   const canonical=calendarDateToGregorian({year,month,day,calendar});
   return {canonical:formatIsoDate(canonical),calendar,year:String(year),month:String(month),day:String(day)};
 }
+function updateEntryDateMonthName(){
+  const value=$<HTMLInputElement>("entryDate").value.trim(),parts=value.split("-").map(Number),label=$("entryDateMonthName");
+  if(parts.length!==3||parts.some(n=>!Number.isInteger(n))){label.textContent="";return;}
+  try{if(state.calendarSystem==="ETHIOPIAN"){const [year,month,day]=parts;if(day!>daysInEthiopianMonth(year!,month!))throw new Error("Invalid E.C. day");label.textContent=formatEthiopianDate({year:year!,month:month!,day:day!},"am");}else{const [year,month,day]=parts;label.textContent=formatCalendarDate({year:year!,month:month!,day:day!},"GREGORIAN",$<HTMLSelectElement>("language").value==="en"?"en":"am");}}catch{label.textContent="";}
+}
 function setEntryDateToday() {
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const year=Number(parts.find(part=>part.type==="year")?.value),month=Number(parts.find(part=>part.type==="month")?.value),day=Number(parts.find(part=>part.type==="day")?.value);
   const iso=formatIsoDate({year,month,day});
   const value=state.calendarSystem==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year,month,day})):iso;
   $<HTMLInputElement>("entryDate").value=value;
+  updateEntryDateMonthName();
 }
 function parseEntryDate(): string {
   const value=$<HTMLInputElement>("entryDate").value.trim(), parts=value.split("-").map(Number);
@@ -654,6 +660,7 @@ function render() {
   $("dataStatus").textContent = "SQLCipher የተመሰጠረ ማከማቻ · ንቁ";
   $("dataStatus").classList.add("green");
   $("today").textContent = new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date()) + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
+  $("workspaceContext").textContent=state.entity==="personal"?"የግል የሥራ ቦታ":(activeBusinessVault?.profile.displayName??"የንግድ የሥራ ቦታ");
   renderReports(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
@@ -929,6 +936,7 @@ function wireEvents() {
   $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted MYFIN backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
   $("onboardingLocale").addEventListener("change",()=>{const locale=$<HTMLSelectElement>("onboardingLocale").value as "am"|"en";$<HTMLSelectElement>("ownerLocale").value=locale;applyLanguage(locale);updateBirthMonthOptions("owner");});
   for(const prefix of ["owner","profile"] as const){$<HTMLSelectElement>(prefix+"BirthCalendar").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLInputElement>(prefix+"BirthYear").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLSelectElement>(prefix+"BirthMonth").addEventListener("change",()=>updateBirthMonthOptions(prefix));}
+  $("entryDate").addEventListener("input",updateEntryDateMonthName);
   $("reportPeriod").addEventListener("change",()=>renderReports(0n,0n));$("reportCalendar").addEventListener("change",()=>renderReports(0n,0n));
   $("strategyPlanForm").addEventListener("submit",async event=>{event.preventDefault();try{const plan:StrategicPlan={id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyTitle").value.trim(),startDate:$<HTMLInputElement>("strategyStart").value,endDate:$<HTMLInputElement>("strategyEnd").value,objectives:[{id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyObjective").value.trim(),metric:"user-defined",baseline:Number($<HTMLInputElement>("strategyBaseline").value),target:Number($<HTMLInputElement>("strategyTarget").value),unit:"user-defined"}]};validateFiveYearPlan(plan);await saveSetting("strategy.plan",JSON.stringify(plan));await saveSetting("strategy.actual",String(plan.objectives[0]!.baseline));await renderStrategicPlan();toast("Five-year strategic plan saved securely.");}catch(error){toast(error instanceof Error?error.message:"Strategic plan could not be saved.");}});
   $("strategyActualForm").addEventListener("submit",async event=>{event.preventDefault();try{const rows=await state.settingsDb.query<{setting_value:string}>("SELECT setting_value FROM app_settings WHERE setting_key=? LIMIT 1",["strategy.plan"]);if(!rows[0])throw new Error("Create a five-year plan before updating its progress.");const plan=JSON.parse(rows[0].setting_value) as StrategicPlan;const actual=Number($<HTMLInputElement>("strategyActual").value);if(!Number.isFinite(actual))throw new Error("Enter a valid measured result.");await saveSetting("strategy.actual",String(actual));await renderStrategicPlan();}catch(error){toast(error instanceof Error?error.message:"Strategic progress could not be updated.");}});
@@ -941,7 +949,7 @@ function wireEvents() {
   const closeCategory=()=>{close("categoryModal");renderCategoryOptions(pendingCategoryType);};
   $("closeCategoryModal").addEventListener("click",closeCategory);$("cancelCategory").addEventListener("click",closeCategory);$("categoryModal").addEventListener("click",e=>{if(e.target===$("categoryModal"))closeCategory();});
   $("categoryForm").addEventListener("submit",async e=>{e.preventDefault();const clean=$<HTMLInputElement>("newCategoryInput").value.trim().slice(0,60);if(!clean){toast("የምድብ ስም ያስገቡ።");return;}try{const existing=state.categories[pendingCategoryType].find(x=>x.toLowerCase()===clean.toLowerCase());const value=existing??clean;if(!existing){state.categories[pendingCategoryType].push(value);await saveSetting("ui.categories."+pendingCategoryType,JSON.stringify(state.categories[pendingCategoryType]));}renderCategoryOptions(pendingCategoryType);$("entryCategory").value=value;close("categoryModal");}catch(error){toast(error instanceof Error?error.message:"ምድቡን ማስቀመጥ አልተቻለም።");}});
-  const changeCalendar=async(value:string)=>{if(value!=="ETHIOPIAN"&&value!=="GREGORIAN")return;let canonical:string|null=null;try{if($("entryDate").value)canonical=parseEntryDate();}catch{/* preserve an invalid draft rather than silently replacing it */}state.calendarSystem=value;$<HTMLSelectElement>("settingsCalendar").value=value;$<HTMLSelectElement>("entryCalendar").value=value;await saveSetting("ui.calendar",value);if(canonical){const p=canonical.split("-").map(Number);$<HTMLInputElement>("entryDate").value=value==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year:p[0]!,month:p[1]!,day:p[2]!})):canonical;}};
+  const changeCalendar=async(value:string)=>{if(value!=="ETHIOPIAN"&&value!=="GREGORIAN")return;let canonical:string|null=null;try{if($("entryDate").value)canonical=parseEntryDate();}catch{/* preserve an invalid draft rather than silently replacing it */}state.calendarSystem=value;$<HTMLSelectElement>("settingsCalendar").value=value;$<HTMLSelectElement>("entryCalendar").value=value;await saveSetting("ui.calendar",value);if(canonical){const p=canonical.split("-").map(Number);$<HTMLInputElement>("entryDate").value=value==="ETHIOPIAN"?formatIsoDate(gregorianToEthiopian({year:p[0]!,month:p[1]!,day:p[2]!})):canonical;}updateEntryDateMonthName();};
   $("entryCalendar").addEventListener("change",()=>void changeCalendar($<HTMLSelectElement>("entryCalendar").value));
   $("settingsCalendar").addEventListener("change",()=>void changeCalendar($<HTMLSelectElement>("settingsCalendar").value));
   $("entryModal").addEventListener("click",e=>{if(e.target===$("entryModal"))close("entryModal");});
@@ -1108,6 +1116,7 @@ function wireEvents() {
         await saveSetting("profile.birthDate",birth.canonical);await saveSetting("profile.birthDateCalendar",birth.calendar);await saveSetting("profile.birthDateYear",birth.year);await saveSetting("profile.birthDateMonth",birth.month);await saveSetting("profile.birthDateDay",birth.day);
         await saveSetting("profile.phone",phone);
         await saveSetting("profile.locale",locale==="am-ET"?"am":"en");
+        await saveSetting("ui.language",locale==="am-ET"?"am":"en");
         $<HTMLSelectElement>("language").value=locale==="am-ET"?"am":"en";
         applyLanguage(locale==="am-ET"?"am":"en");
         toast("Local profile saved on this device.");
@@ -1219,6 +1228,7 @@ function wireEvents() {
       await openLocalWorkspace(session);
       if(restored)toast("Encrypted personal workspace restored and verified.");
       for(const [key,value] of Object.entries({firstName:first,fatherName:father,lastName:last,displayName,email,phone,sex,birthDate:birth.canonical,birthDateCalendar:birth.calendar,birthDateYear:birth.year,birthDateMonth:birth.month,birthDateDay:birth.day,locale}))await saveSetting("profile."+key,value);
+      await saveSetting("ui.language",locale);await saveSetting("ui.calendar","ETHIOPIAN");$<HTMLSelectElement>("language").value=locale;$<HTMLSelectElement>("profileLocale").value=locale+"-ET";applyLanguage(locale);
       $<HTMLInputElement>("profileName").value=displayName;$<HTMLInputElement>("profileEmail").value=email;$<HTMLInputElement>("profilePhone").value=phone;$<HTMLInputElement>("profileFirstName").value=first;$<HTMLInputElement>("profileFatherName").value=father;$<HTMLInputElement>("profileLastName").value=last;$<HTMLSelectElement>("profileSex").value=sex;$<HTMLSelectElement>("profileBirthCalendar").value=birth.calendar;$<HTMLInputElement>("profileBirthYear").value=birth.year;updateBirthMonthOptions("profile");$<HTMLSelectElement>("profileBirthMonth").value=birth.month;$<HTMLInputElement>("profileBirthDay").value=birth.day;
       $("ownerEnrollForm").reset();
     }catch(error){try{if(await localOwnerVault.hasOwner()){await localOwnerVault.lock();await showLocalOwnerGate(true);}}catch{/* preserve the original enrollment or restore failure */}authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
