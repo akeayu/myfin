@@ -234,25 +234,36 @@ function openEntry(type: EntryType) {
   $("entryModal").classList.add("open"); $("entryAmount").focus();
 }
 async function boot() {
+  const bootStarted=performance.now();
   try {
     if (localFirstBuild && !(await localOwnerVault.isUnlocked())) throw new Error("Unlock MYFIN before opening the encrypted finance database.");
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : import.meta.env.VITE_MYFIN_PREVIEW === "1" ? "myfin_finance_preview" : "myfin_finance_v2", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
     state.settingsDb=db;
+    console.info("MYFIN_STARTUP_TIMING:database_open_ms",Math.round(performance.now()-bootStarted));
+    const migrationStarted=performance.now();
     await applyAsyncMigrations(db, [
       {id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},
       {id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004},
       {id:"005_budgets_goals_settings.sql",sql:migration005}
     ]);
+    console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
     await loadSettings();
     state.service = new FinanceService(db);
     state.budgetService = new BudgetService(db);
+    const initializeStarted=performance.now();
     await state.service.initialize(import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? undefined : [state.entity]);
+    console.info("MYFIN_STARTUP_TIMING:chart_initialize_ms",Math.round(performance.now()-initializeStarted));
+    const recoveryStarted=performance.now();
     const recovery = await state.service.recoverPendingTransactions();
+    console.info("MYFIN_STARTUP_TIMING:pending_recovery_ms",Math.round(performance.now()-recoveryStarted));
     state.ready = true;
     const today = new Date().toISOString().slice(0,10);
     $("budgetStart").value = today.slice(0,8)+"01"; $("budgetEnd").value = today; $("goalDate").min = today;
+    const refreshStarted=performance.now();
     await refresh();
+    console.info("MYFIN_STARTUP_TIMING:initial_refresh_ms",Math.round(performance.now()-refreshStarted));
+    console.info("MYFIN_STARTUP_TIMING:boot_total_ms",Math.round(performance.now()-bootStarted));
     if (import.meta.env.VITE_MYFIN_ACCEPTANCE === "1") await runFullAppAcceptance();
     toast(recovery.failed>0 ? "የተወሰኑ ግብይቶች እንደገና ሊሞከሩ ይጠብቃሉ።" : "የተመሰጠረ የፋይናንስ ማከማቻ ተከፍቷል።");
   } catch(error) {
@@ -576,13 +587,24 @@ function wireEvents() {
   $("ownerUnlockForm").addEventListener("submit",async event=>{
     event.preventDefault();clearAuthError();
     const button=$<HTMLButtonElement>("ownerUnlockSubmit");button.disabled=true;
+    const originalText=button.textContent??"Unlock MYFIN";
+    const started=performance.now();
+    button.textContent="Unlocking…";$("authIntro").textContent="Unlocking encrypted finance data…";
     const credential=$<HTMLInputElement>("ownerUnlockCredential").value;
     try{
+      const nativeStarted=performance.now();
       const session=await localOwnerVault.unlock({ownerId:"",unlockCredential:credential});
+      console.info("MYFIN_STARTUP_TIMING:native_owner_unlock_ms",Math.round(performance.now()-nativeStarted));
       $("ownerUnlockForm").reset();
+      $("authIntro").textContent="Opening encrypted workspace…";
       await openLocalWorkspace(session);
-    }catch(error){authError(error instanceof Error?error.message:"Unable to unlock MYFIN.");}
-    finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockCredential").value="";}
+      console.info("MYFIN_STARTUP_TIMING:unlock_to_workspace_ms",Math.round(performance.now()-started));
+    }catch(error){
+      showLocalOwnerGate(true);
+      authError(error instanceof Error?error.message:"Unable to unlock MYFIN.");
+      console.error("MYFIN_OWNER_UNLOCK:FAIL",error);
+    }
+    finally{button.disabled=false;button.textContent=originalText;$<HTMLInputElement>("ownerUnlockCredential").value="";}
   });
   $("registerKind").addEventListener("change",()=>{
     const organization=$<HTMLSelectElement>("registerKind").value==="organization";
@@ -783,8 +805,7 @@ async function startAuthentication() {
     try{
       if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("The local-first Android build requires the native Android platform.");
       if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1")throw new Error("Acceptance and preview modes are prohibited in a local-first release build.");
-      const hasOwner=await localOwnerVault.hasOwner();
-      const session=await localOwnerVault.currentSession();
+      const [hasOwner,session]=await Promise.all([localOwnerVault.hasOwner(),localOwnerVault.currentSession()]);
       if(session && await localOwnerVault.isUnlocked())await openLocalWorkspace(session);
       else showLocalOwnerGate(hasOwner);
     }catch(error){showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Local owner vault is unavailable.");}
