@@ -155,7 +155,7 @@ export class BusinessVaultService {
       database = await CapacitorSqliteDatabase.open({
         database:item.database_name, encrypted:true, encryptionSecretProvider:this.keyProvider, version:1
       });
-      await applyAsyncMigrations(database,FINANCE_MIGRATIONS);
+      await applyAsyncMigrations(database,this.migrations);
       const entity = await database.query<{id:string}>("SELECT id FROM entities WHERE id=?",[item.entity_id]);
       if (!entity.length) throw new Error("Business finance ledger is missing its registered entity. The database was not reinitialized.");
       return { profile:profile(item), database, finance:new FinanceService(database), budgets:new BudgetService(database) };
