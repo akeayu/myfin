@@ -1384,9 +1384,11 @@ function submitLocalOwnerForm(id:string) {
 async function runLocalOwnerAcceptance() {
   const keyProvider=new AndroidKeystoreSecretProvider();
   const credential="MYFIN-CI-owner-passphrase-2026";
+  let stage="START";
   try {
     const hasOwner=await localOwnerVault.hasOwner();
     if(!hasOwner) {
+      stage="OWNER_ENROLLMENT";
       showLocalOwnerGate(false);
       $<HTMLInputElement>("ownerDisplayName").value="MYFIN CI Owner";
       $<HTMLInputElement>("ownerFirstName").value="MYFIN";$<HTMLInputElement>("ownerFatherName").value="CI";$<HTMLInputElement>("ownerLastName").value="Owner";
@@ -1397,9 +1399,11 @@ async function runLocalOwnerAcceptance() {
       $<HTMLInputElement>("ownerEnrollConfirm").value=credential;
       submitLocalOwnerForm("ownerEnrollForm");
       await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"owner enrollment screen to open the local workspace");
+      stage="OWNER_ENROLLMENT_OPENED";
       const enrolled=await localOwnerVault.currentSession();
       if(!enrolled)throw new Error("Enrollment screen did not establish a native owner session.");
       await lockLocalWorkspace();
+      stage="WRONG_PASSPHRASE_REJECTION";
       $<HTMLInputElement>("ownerUnlockCredential").value="wrong-passphrase-0000";
       submitLocalOwnerForm("ownerUnlockForm");
       await waitForLocalOwner(()=>$("authError").hidden===false,"wrong-credential screen rejection");
@@ -1407,19 +1411,23 @@ async function runLocalOwnerAcceptance() {
       let lockedKeyDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { lockedKeyDenied=true; }
       if(!lockedKeyDenied)throw new Error("SQLCipher key access was allowed while the owner vault was locked.");
+      stage="CORRECT_PASSPHRASE_UNLOCK";
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
       await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-credential screen unlock");
       await localOwnerVault.setPin("482913");
       await lockLocalWorkspace();
+      stage="WRONG_PIN_REJECTION";
       $<HTMLInputElement>("ownerUnlockPin").value="000000";
       submitLocalOwnerForm("ownerPinUnlockForm");
       await waitForLocalOwner(()=>$("authError").hidden===false,"wrong-PIN rejection");
       if(await localOwnerVault.isUnlocked())throw new Error("Wrong PIN unlocked the native owner vault.");
+      stage="CORRECT_PIN_UNLOCK";
       $<HTMLInputElement>("ownerUnlockPin").value="482913";
       submitLocalOwnerForm("ownerPinUnlockForm");
       await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-PIN screen unlock");
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
+      stage="BUSINESS_VAULT_REGISTRATION";
       if(!localBusinessVaultService||!state.service)throw new Error("Business vault acceptance requires the personal registry and finance service.");
       const businessPassword="MYFIN-CI-business-password-2026";
       const registered=await localBusinessVaultService.registerBusiness({
@@ -1442,6 +1450,7 @@ async function runLocalOwnerAcceptance() {
       const businessMetadata=await personalPasswordVault.database.query<{display_name:string;base_currency:string}>("SELECT display_name,base_currency FROM entities WHERE id=?",[personalPasswordVault.profile.entityId]);
       if(businessMetadata[0]?.display_name!=="MYFIN CI Services"||businessMetadata[0]?.base_currency!=="USD")throw new Error("Registered business identity or base currency was not applied to its ledger.");
       await localBusinessVaultService.closeBusiness(personalPasswordVault);
+      stage="OWNER_LOCK_AND_SQLCIPHER_KEY_DENIAL";
       await localOwnerVault.recordAcceptanceMarker("BUSINESS_REGISTRATION_ISOLATED_LEDGER_PASS");
       const secret=await keyProvider.getOrCreateSecret("myfin_owner_acceptance");
       if(!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(secret))throw new Error("Native key-vault did not provide a valid key after unlock.");
@@ -1455,14 +1464,17 @@ async function runLocalOwnerAcceptance() {
       if(!relockDenied)throw new Error("SQLCipher key access remained available after explicit lock.");
       await localOwnerVault.recordAcceptanceMarker("FIRST_INSTALL_WRONG_CREDENTIAL_AND_LOCK_PASS");
     } else {
+      stage="PROCESS_RESTART_LOCK_CHECK";
       if(await localOwnerVault.currentSession()!==null||await localOwnerVault.isUnlocked())throw new Error("A previous process session survived the app restart.");
       let restartKeyDenied=false;
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { restartKeyDenied=true; }
       if(!restartKeyDenied)throw new Error("SQLCipher key access was available after process restart without unlock.");
+      stage="PROCESS_RESTART_OWNER_UNLOCK";
       showLocalOwnerGate(true);
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
       await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"owner unlock screen after process restart");
+      stage="PROCESS_RESTART_BUSINESS_VAULT_REOPEN";
       if(!localBusinessVaultService)throw new Error("Business vault registry was not restored after owner unlock.");
       const registeredBusinesses=await localBusinessVaultService.listBusinesses();
       if(registeredBusinesses.length!==2)throw new Error("Business registration metadata did not survive process restart.");
@@ -1489,6 +1501,7 @@ async function runLocalOwnerAcceptance() {
     }
   } catch(error) {
     await localOwnerVault.lock().catch(()=>undefined);
+    await localOwnerVault.recordAcceptanceMarker("FAIL_STAGE_"+stage).catch(()=>undefined);
     await localOwnerVault.recordAcceptanceMarker("FAIL");
     console.error("MYFIN_OWNER_ACCEPTANCE:FAIL",error);
   }
