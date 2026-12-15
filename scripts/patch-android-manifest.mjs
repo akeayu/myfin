@@ -124,7 +124,8 @@ if (!appGradle.includes("applicationIdSuffix")) {
 }
 const nativeDependencies = [
   "    implementation 'net.zetetic:sqlcipher-android:4.17.0@aar'",
-  '    implementation "androidx.sqlite:sqlite:2.4.0"'
+  '    implementation "androidx.sqlite:sqlite:2.4.0"',
+  '    implementation "androidx.biometric:biometric:1.1.0"'
 ];
 const missingNativeDependencies = nativeDependencies.filter(line => !appGradle.includes(line));
 if (missingNativeDependencies.length > 0) {
