@@ -219,7 +219,7 @@ function applyLanguage(language: "am"|"en") {
     "UI preview build":"የቅድመ እይታ ግንባታ","Empty encrypted workspace":"ባዶ የተመሰጠረ የሥራ ቦታ","system setup, not sample transactions":"የስርዓት መነሻ ቅንብር እንጂ የሙከራ ግብይቶች አይደሉም","Do not enter real financial records.":"እውነተኛ የፋይናንስ መዝገቦችን አያስገቡ።"
   });
   Object.assign(translations,{
-    "Owner display name":"የባለቤት ሙሉ ስም","Local unlock passphrase":"የአካባቢ መክፈቻ የይለፍ ሐረግ","Confirm passphrase":"የይለፍ ሐረጉን ያረጋግጡ","Create encrypted local vault":"የተመሰጠረ የአካባቢ ማከማቻ ይፍጠሩ","Unlock MYFIN":"MYFIN ይክፈቱ","Incorrect passphrases do not open the database. Repeated failures are temporarily throttled.":"የተሳሳተ የይለፍ ሐረግ ዳታቤዙን አይከፍትም። ተደጋጋሚ ስህተቶች ለጊዜው ይገደባሉ።",
+    "Owner display name":"የባለቤት ሙሉ ስም","Local unlock passphrase":"የይለፍ ቃል","Confirm passphrase":"የይለፍ ሐረጉን ያረጋግጡ","Create encrypted local vault":"የተመሰጠረ የአካባቢ ማከማቻ ይፍጠሩ","Unlock MYFIN":"MYFIN ይክፈቱ","Incorrect passphrases do not open the database. Repeated failures are temporarily throttled.":"የተሳሳተ የይለፍ ሐረግ ዳታቤዙን አይከፍትም። ተደጋጋሚ ስህተቶች ለጊዜው ይገደባሉ።",
     "Add or change photo":"ፎቶ ያክሉ ወይም ይቀይሩ","Remove photo":"ፎቶ ያስወግዱ","PNG, JPG or WebP · maximum 2 MB · stored encrypted on this device":"PNG፣ JPG ወይም WebP · ከ2 MB በታች · በዚህ መሣሪያ ተመስጥሮ ይቀመጣል","Sign in for online services":"ለመስመር ላይ አገልግሎቶች ይግቡ","Local profile saved on this device.":"የአካባቢ መገለጫው በዚህ መሣሪያ ተቀምጧል።","Choose a profile image no larger than 2 MB.":"ከ2 MB ያልበለጠ የመገለጫ ፎቶ ይምረጡ።","Only PNG, JPG and WebP images are supported.":"PNG፣ JPG እና WebP ምስሎች ብቻ ይደገፋሉ።","Your local profile photo was saved securely.":"የአካባቢ መገለጫ ፎቶዎ በደህንነት ተቀምጧል።","Profile photo removed.":"የመገለጫ ፎቶው ተወግዷል。",
     "Member invitations require an online sign-in.":"የአባል ግብዣ የመስመር ላይ መግቢያ ይፈልጋል።","Organization profile saved.":"የድርጅት መገለጫው ተቀምጧል።","Invitation sent.":"ግብዣው ተልኳል።","Unlocking encrypted finance data…":"የተመሰጠረው የፋይናንስ ውሂብ እየተከፈተ ነው…","Opening encrypted workspace…":"የተመሰጠረው የሥራ ቦታ እየተከፈተ ነው…","Reverse":"መልሶ ይመዝግቡ","This creates an immutable correction entry; the original record will remain in the ledger. Continue?":"ይህ የማይለወጥ የማስተካከያ መዝገብ ይፈጥራል፤ የመጀመሪያው መዝገብ በሒሳብ መዝገቡ ውስጥ ይቆያል። ይቀጥሉ?","Correction reversal posted. The original record remains unchanged.":"የማስተካከያ ተቃራኒ መዝገብ ተመዝግቧል። የመጀመሪያው መዝገብ አልተቀየረም።",
     "Sign in to MYFIN":"ወደ MYFIN ይግቡ","Access your encrypted finance workspace.":"ወደ የተመሰጠረው የፋይናንስ የሥራ ቦታዎ ይግቡ።","Login":"ግባ","Register":"ይመዝገቡ","Email address":"የኢሜይል አድራሻ","Password":"የይለፍ ቃል","Sign in":"ይግቡ","Forgot password?":"የይለፍ ቃል ረሱ?","Personal profile":"የግል መገለጫ","Display name":"የሚታይ ስም","Phone number":"ስልክ ቁጥር","Language preference":"የቋንቋ ምርጫ","Save personal profile":"የግል መገለጫ ያስቀምጡ","Manage your personal identity and organization access.":"የግል መለያዎንና የድርጅት መዳረሻዎን ያስተዳድሩ።","Your encrypted local finance records remain on this device. Sign in only to continue this online action.":"የተመሰጠሩ የአካባቢ የፋይናንስ መዝገቦችዎ በዚህ መሣሪያ ላይ ይቆያሉ። ይህን የመስመር ላይ ተግባር ለመቀጠል ብቻ ይግቡ።","Online services are not configured in this build.":"የመስመር ላይ አገልግሎቶች በዚህ ግንባታ አልተዋቀሩም።","The online request could not be completed.":"የመስመር ላይ ጥያቄውን ማጠናቀቅ አልተቻለም።","Enter a display name with at least two characters.":"ቢያንስ ሁለት ፊደላት ያሉትን ስም ያስገቡ።","Load the organization before saving its profile.":"የድርጅት መገለጫውን ከማስቀመጥዎ በፊት ድርጅቱን ያስገቡ።","Load the organization before inviting members.":"አባላትን ከመጋበዝዎ በፊት ድርጅቱን ያስገቡ።","Only MYFIN app transactions can be corrected here.":"እዚህ የMYFIN መተግበሪያ ግብይቶችን ብቻ ማስተካከል ይቻላል።","This transaction already has a posted correction reversal.":"ይህ ግብይት አስቀድሞ የተመዘገበ የማስተካከያ ተቃራኒ መዝገብ አለው።"
@@ -284,7 +284,7 @@ function applyLanguage(language: "am"|"en") {
   });
   Object.assign(translations,{
     "Owner display name":"የባለቤት ሙሉ ስም",
-    "Local unlock passphrase":"የአካባቢ መክፈቻ የይለፍ ሐረግ",
+    "Local unlock passphrase":"የይለፍ ቃል",
     "Confirm passphrase":"የይለፍ ሐረጉን ያረጋግጡ",
     "This passphrase is stored only as a salted verifier. It is not your online account password and cannot be reset by a server.":"ይህ የይለፍ ሐረግ በጨው የተጨመረ የማረጋገጫ መረጃ ብቻ ሆኖ ይቀመጣል። የመስመር ላይ መለያ የይለፍ ቃልዎ አይደለም፤ በሰርቨርም መቀየር አይቻልም።",
     "Create encrypted local vault":"የተመሰጠረ የአካባቢ ማከማቻ ይፍጠሩ",
@@ -502,7 +502,7 @@ function applyLanguage(language: "am"|"en") {
     "Enter a valid Ethiopian date as YYYY-MM-DD.": "ትክክለኛ የኢትዮጵያ ቀንን በYYYY-MM-DD ቅርጸት ያስገቡ።",
     "Enter a valid Gregorian date.": "ትክክለኛ የግሪጎሪያን ቀን ያስገቡ።",
     "Choose an active asset account.": "ንቁ የንብረት ሂሳብ ይምረጡ።",
-    "Your finance data stays on this device. Enter your local password to continue.": "የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ቃልዎን ያስገቡ።",
+    "Your finance data stays on this device. Enter your local password to continue.": "የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የይለፍ ቃልዎን ያስገቡ።",
     "Create the owner vault. Your passphrase protects access to the encrypted local finance database.": "የባለቤት ማከማቻውን ይፍጠሩ። የይለፍ ሐረግዎ የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ይጠብቃል።",
     "Locked · Encrypted local vault": "ተቆልፏል · የተመሰጠረ የአካባቢ ማከማቻ"
   });
@@ -513,7 +513,7 @@ function applyLanguage(language: "am"|"en") {
     "WELCOME TO MYFIN":"እንኳን ወደ MYFIN በደህና መጡ","እንኳን ወደ MYFIN በደህና መጡ":"Welcome to MYFIN",
     "Choose your language · ቋንቋ ይምረጡ":"ቋንቋ ይምረጡ","First name · የመጀመሪያ ስም":"የመጀመሪያ ስም","Father name · የአባት ስም":"የአባት ስም","Last name · የአያት ስም":"የአያት ስም",
     "Choose · ይምረጡ":"ይምረጡ","Female · ሴት":"ሴት","Male · ወንድ":"ወንድ","Other · ሌላ":"ሌላ","Prefer not to say · መግለጽ አልፈልግም":"መግለጽ አልፈልግም",
-    "This local password protects your encrypted MYFIN database. It is not sent to a server and cannot be recovered by MYFIN.":"ይህ የአካባቢ የይለፍ ቃል የተመሰጠረውን MYFIN ዳታቤዝ ይጠብቃል። ወደ ሰርቨር አይላክም፤ MYFIN ሊያገግመውም አይችልም።",
+    "This local password protects your encrypted MYFIN database. It is not sent to a server and cannot be recovered by MYFIN.":"ይህ የይለፍ ቃል የተመሰጠረውን MYFIN ዳታቤዝ ይጠብቃል። ወደ ሰርቨር አይላክም፤ MYFIN ሊያገግመውም አይችልም።",
     "Daily · በየቀኑ":"በየቀኑ","Weekly · በየሳምንቱ":"በየሳምንቱ","Monthly · በየወሩ":"በየወሩ","Quarterly · በየሩብ ዓመቱ":"በየሩብ ዓመቱ","Annual · በየዓመቱ":"በየዓመቱ",
     "Calendar":"የቀን አቆጣጠር","Current Ethiopian month":"የአሁኑ የኢትዮጵያ ወር","Plan title":"የዕቅድ ርዕስ","Start date · G.C.":"የመጀመሪያ ቀን · ግ.አ.","End date · G.C.":"የመጨረሻ ቀን · ግ.አ.",
     "First measurable objective":"የመጀመሪያ መለኪያ ያለው ግብ","Baseline":"መነሻ መጠን","Five-year target":"የአምስት ዓመት ዒላማ","Current measured result":"የአሁኑ የተለካ ውጤት","Update strategic progress":"የስትራቴጂ እድገትን አዘምን",
@@ -522,7 +522,7 @@ function applyLanguage(language: "am"|"en") {
     "Connect only trusted applications and grant the minimum required access.":"የታመኑ መተግበሪያዎችን ብቻ ያገናኙ፤ አስፈላጊውን ዝቅተኛ ፈቃድ ይስጡ።",
     "Encrypted backup and restore":"የተመሰጠረ ቅጂ ማውጣትና መመለስ","Portable backup and restore require your personal decryption key. A wrong key must never create an accessible database.":"ተንቀሳቃሽ ቅጂ ለማውጣትና ለመመለስ የግል መፍቻ ቁልፍዎ ያስፈልጋል። የተሳሳተ ቁልፍ ዳታቤዝን መክፈት የለበትም።",
     "Encrypted backup UI integration is being prepared; the existing cryptographic service remains the foundation.":"የተመሰጠረ ቅጂ የመጠቀሚያ ማያ ገጽ እየተዘጋጀ ነው፤ ነባሩ የምስጠራ አገልግሎት መሠረቱ ሆኖ ይቆያል።",
-    "Your finance data stays on this device. Enter your local password to continue.":"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ቃልዎን ያስገቡ።",
+    "Your finance data stays on this device. Enter your local password to continue.":"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የይለፍ ቃልዎን ያስገቡ።",
     "Create the owner vault. Your password protects access to the encrypted local finance database.":"የባለቤት ማከማቻውን ይፍጠሩ። የይለፍ ቃልዎ የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ይጠብቃል።"
   });
   Object.assign(translations,{
