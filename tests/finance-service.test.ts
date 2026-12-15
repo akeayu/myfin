@@ -84,6 +84,17 @@ describe("durable finance accounts and transactions",()=>{
     fresh.close();
   });
 
+  it("creates a distinct chart for each explicitly registered business entity",async()=>{
+    const entityId="business:"+globalThis.crypto.randomUUID();
+    await service.initialize([entityId]);
+    const business=await service.listAccounts(entityId);
+    const personal=await service.listAccounts("personal");
+    expect(business.some(account=>account.code==="1110"&&account.name.includes("Raw materials"))).toBe(true);
+    expect(business.some(account=>account.code==="1100"&&account.name.includes("Trade receivables"))).toBe(true);
+    expect(business.map(account=>account.id)).not.toEqual(personal.map(account=>account.id));
+    expect(await service.listAccounts("business:"+globalThis.crypto.randomUUID())).toHaveLength(0);
+  });
+
   it("seeds distinct personal and business charts while preserving workspace isolation",async()=>{
     const personal=await service.listAccounts("personal");
     const business=await service.listAccounts("business");
