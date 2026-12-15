@@ -122,6 +122,10 @@ export class BusinessVaultService {
       await applyAsyncMigrations(database,this.migrations);
       const finance = new FinanceService(database);
       await finance.initialize([item.entity_id]);
+      await database.transaction(async connection => {
+        await connection.run("UPDATE entities SET display_name=?,base_currency=? WHERE id=?",[item.display_name,item.base_currency,item.entity_id]);
+        await connection.run("UPDATE accounts SET currency=? WHERE entity_id=?",[item.base_currency,item.entity_id]);
+      });
       await this.registry.run(
         "UPDATE business_vault_registry SET status='active' WHERE business_id=? AND owner_id=? AND status='provisioning'",
         [businessId,this.ownerId]
