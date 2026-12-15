@@ -30,6 +30,8 @@ interface NativeKeyVault {
   writeSmokeBackupFile(options: { content: string }): Promise<{ saved: boolean }>;
   readSmokeBackupFile(): Promise<{ content: string | null }>;
   exportSmokeBackupFile(): Promise<{ saved: boolean; bytes: number; uri: string }>;
+  writeEncryptedBackupFile(options: { content: string }): Promise<{ saved: boolean; bytes: number }>;
+  exportEncryptedBackupFile(): Promise<{ saved: boolean; bytes: number; uri: string }>;
   verifyDatabaseKey(options: { database: string; secret: string }): Promise<{
     valid: boolean;
     cipherIntegrityErrorRows: number;
@@ -131,6 +133,20 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
   async getKeystoreDiagnostics(): Promise<{ insideSecureHardware: boolean; securityLevel: string; strongBoxBacked: boolean; androidApi: number; deviceModel: string }> {
     requireAndroid();
     return nativeVault.getKeystoreDiagnostics();
+  }
+
+  async stageEncryptedBackup(content: string): Promise<void> {
+    requireAndroid();
+    if (content.length < 64 || content.length > 100000000) throw new Error("Encrypted MYFIN backup size is invalid.");
+    const result = await nativeVault.writeEncryptedBackupFile({ content });
+    if (result.saved !== true || result.bytes < 64) throw new Error("Android did not stage the encrypted MYFIN backup.");
+  }
+
+  async exportEncryptedBackupFile(): Promise<{ saved: boolean; bytes: number; uri: string }> {
+    requireAndroid();
+    const result = await nativeVault.exportEncryptedBackupFile();
+    if (result.saved !== true || result.bytes < 64 || !result.uri) throw new Error("Android did not confirm encrypted backup export.");
+    return result;
   }
 
   async verifyDatabaseKey(database: string, secret: string): Promise<boolean> {
