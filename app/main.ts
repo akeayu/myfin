@@ -996,6 +996,26 @@ async function runLocalOwnerAcceptance() {
       submitLocalOwnerForm("ownerPinUnlockForm");
       await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-PIN screen unlock");
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
+      if(!localBusinessVaultService||!state.service)throw new Error("Business vault acceptance requires the personal registry and finance service.");
+      const businessPassword="MYFIN-CI-business-password-2026";
+      const registered=await localBusinessVaultService.registerBusiness({
+        legalName:"MYFIN CI Trading PLC",displayName:"MYFIN CI Trading",registrationNumber:"CI-0001",
+        countryCode:"ET",baseCurrency:"ETB",passwordMode:"business",businessPassword
+      });
+      const isolated=await localBusinessVaultService.openBusiness(registered.businessId,businessPassword);
+      const isolatedAccounts=await isolated.finance.listAccounts(isolated.profile.entityId);
+      if(!isolatedAccounts.some(account=>account.code==="1110"&&account.name.includes("Raw materials")))throw new Error("Registered business did not receive its business-specific chart of accounts.");
+      const personalAccounts=await state.service.listAccounts("personal");
+      if(isolatedAccounts.some(account=>personalAccounts.some(personal=>personal.id===account.id)))throw new Error("Business and personal account identities overlap.");
+      await isolated.finance.createAccount({entityId:isolated.profile.entityId,name:"CI Business Bank",accountType:"asset",currency:"ETB"});
+      await localBusinessVaultService.closeBusiness(isolated);
+      const personalPasswordBusiness=await localBusinessVaultService.registerBusiness({
+        legalName:"MYFIN CI Services PLC",displayName:"MYFIN CI Services",countryCode:"ET",baseCurrency:"ETB",passwordMode:"personal"
+      });
+      const personalPasswordVault=await localBusinessVaultService.openBusiness(personalPasswordBusiness.businessId);
+      if(!(await personalPasswordVault.finance.listAccounts(personalPasswordVault.profile.entityId)).some(account=>account.code==="4000"))throw new Error("Personal-password business vault did not open its ledger.");
+      await localBusinessVaultService.closeBusiness(personalPasswordVault);
+      await localOwnerVault.recordAcceptanceMarker("BUSINESS_REGISTRATION_ISOLATED_LEDGER_PASS");
       const secret=await keyProvider.getOrCreateSecret("myfin_owner_acceptance");
       if(!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(secret))throw new Error("Native key-vault did not provide a valid key after unlock.");
       const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
@@ -1016,6 +1036,23 @@ async function runLocalOwnerAcceptance() {
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
       await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"owner unlock screen after process restart");
+      if(!localBusinessVaultService)throw new Error("Business vault registry was not restored after owner unlock.");
+      const registeredBusinesses=await localBusinessVaultService.listBusinesses();
+      if(registeredBusinesses.length!==2)throw new Error("Business registration metadata did not survive process restart.");
+      const protectedBusiness=registeredBusinesses.find(item=>item.displayName==="MYFIN CI Trading");
+      const personalPasswordBusinessAfterRestart=registeredBusinesses.find(item=>item.displayName==="MYFIN CI Services");
+      if(!protectedBusiness||!personalPasswordBusinessAfterRestart)throw new Error("A registered business was missing after restart.");
+      let wrongBusinessPasswordRejected=false;
+      try{await localBusinessVaultService.openBusiness(protectedBusiness.businessId,"MYFIN-CI-wrong-business-password");}
+      catch{wrongBusinessPasswordRejected=true;}
+      if(!wrongBusinessPasswordRejected)throw new Error("Wrong business password was accepted after process restart.");
+      const reopenedBusiness=await localBusinessVaultService.openBusiness(protectedBusiness.businessId,"MYFIN-CI-business-password-2026");
+      if(!(await reopenedBusiness.finance.listAccounts(reopenedBusiness.profile.entityId)).some(account=>account.name==="CI Business Bank"))throw new Error("Business ledger data did not survive process restart.");
+      await localBusinessVaultService.closeBusiness(reopenedBusiness);
+      const reopenedPersonalPasswordBusiness=await localBusinessVaultService.openBusiness(personalPasswordBusinessAfterRestart.businessId);
+      if(!(await reopenedPersonalPasswordBusiness.finance.listAccounts(reopenedPersonalPasswordBusiness.profile.entityId)).some(account=>account.code==="4000"))throw new Error("Personal-password business ledger did not reopen.");
+      await localBusinessVaultService.closeBusiness(reopenedPersonalPasswordBusiness);
+      await localOwnerVault.recordAcceptanceMarker("BUSINESS_PASSWORD_LOCKED_AFTER_OWNER_RESTART_PASS");
       const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
       const rows=await db.query<{value:string}>("SELECT value FROM owner_acceptance_probe WHERE id=1");
       if(rows[0]?.value!=="persisted-after-process-restart")throw new Error("SQLCipher data did not survive the owner-vault process restart.");
