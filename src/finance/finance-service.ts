@@ -3,7 +3,7 @@ import type { CalendarSystem, JournalEntryInput, PostedJournalEntry } from "../l
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 import { currencyCode, parseDecimalAmount } from "../domain/money.js";
 
-export type FinanceEntity = "personal" | "business";
+export type FinanceEntity = string;
 export type FinanceAccountType = "asset" | "liability" | "equity" | "income" | "expense";
 export interface FinanceAccount {
   readonly id: string; readonly entityId: string; readonly code: string; readonly name: string;
@@ -47,10 +47,6 @@ interface FinanceCommandRow {
 }
 const NOW = () => new Date().toISOString();
 const ID = () => globalThis.crypto.randomUUID();
-const ENTITIES: readonly { id: FinanceEntity; name: string }[] = [
-  { id: "personal", name: "የግል ፋይናንስ" },
-  { id: "business", name: "የንግድ ፋይናንስ" }
-];
 
 function validateIdempotencyKey(value: string): string {
   const key = value.trim();
@@ -72,13 +68,13 @@ export class FinanceService {
    * Seeds the two local workspaces as one atomic unit. A process interruption
    * cannot leave a half-created workspace or a partially seeded chart.
    */
-  async initialize(entities: readonly FinanceEntity[] = ENTITIES.map(entity => entity.id)): Promise<void> {
+  async initialize(entities: readonly FinanceEntity[] = ["personal"]): Promise<void> {
     await this.db.transaction(async connection => {
-      for (const entity of ENTITIES.filter(item => entities.includes(item.id))) {
-        const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entity.id]);
+      for (const entityId of [...new Set(entities)]) {\n        if (!/^[a-zA-Z0-9:_-]{2,96}$/.test(entityId)) throw new Error("Invalid finance entity identifier.");\n        const entityName = entityId === "personal" ? "የግል ፋይናንስ" : "የንግድ ፋይናንስ";
+        const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entityId]);
         if (!existing.length) {
           await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
-            [entity.id, entity.name, "ETB", NOW()]);
+            [entityId, entityName, "ETB", NOW()]);
         }
         // Personal and business ledgers receive separate chart templates. Existing
         // account IDs and posted journal history are never deleted or rewritten.
@@ -142,11 +138,11 @@ export class FinanceService {
           ["5700","የንግድ መድን · Business insurance","ETB","expense"],
           ["5800","የባንክና የክፍያ ክፍያዎች · Bank and payment fees","ETB","expense"]
         ];
-        const defaults = entity.id === "personal" ? personalDefaults : businessDefaults;
+        const defaults = entityId === "personal" ? personalDefaults : businessDefaults;
         for (const [code,name,currency,type] of defaults) {
-          const existingAccount=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entity.id,code]);
+          const existingAccount=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entityId,code]);
           if(!existingAccount.length) await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-            [ID(),entity.id,code,name,type,currency,NOW()]);
+            [ID(),entityId,code,name,type,currency,NOW()]);
           // Existing account identity is immutable, including unused seed rows.
           // Workspace-specific additions use new codes and never rewrite history.
         }
