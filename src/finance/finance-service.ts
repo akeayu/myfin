@@ -15,6 +15,7 @@ export interface FinanceTransaction {
   readonly id: string; readonly entityId: string; readonly type: "income" | "expense" | "transfer";
   readonly amountMinor: string; readonly currency: string; readonly effectiveDate: string;
   readonly recordedAt: string; readonly accountId: string; readonly category: string; readonly note: string;
+  readonly isReversed?: boolean;
 }
 interface TransactionIntent {
   readonly entityId: FinanceEntity;
