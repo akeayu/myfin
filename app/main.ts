@@ -541,6 +541,7 @@ function applyLanguage(language: "am"|"en") {
     "Export the encrypted personal ledger using a separate backup key. Restore is offered during first setup only and never overwrites an existing database.":"የተመሰጠረውን የግል መዝገብ በተለየ የቅጂ ቁልፍ ያውጡ። መመለስ በመጀመሪያ ማዋቀር ጊዜ ብቻ ይቀርባል፤ ነባር ዳታቤዝን አይተካም።",
     "Backup keys are never stored by MYFIN. Keep your key separately; it is required for restore.":"MYFIN የቅጂ ቁልፎችን አያስቀምጥም። ቁልፍዎን በተለየ ቦታ ያስቀምጡ፤ ለመመለስ ያስፈልጋል።"
   });
+  Object.assign(translations,{"Selected MYFIN backup file has an invalid size.":"የተመረጠው የMYFIN ቅጂ ፋይል መጠን ትክክል አይደለም።","Enter the backup decryption key (12–128 characters).":"የቅጂ መፍቻ ቁልፍን (12–128 ቁምፊዎች) ያስገቡ።","This backup belongs to a different MYFIN workspace.":"ይህ ቅጂ የሌላ MYFIN የሥራ ቦታ ነው።","Encrypted personal workspace restored and verified.":"የተመሰጠረው የግል የሥራ ቦታ ተመልሶ ተረጋግጧል።","Use a backup key between 12 and 128 characters.":"ከ12 እስከ 128 ቁምፊዎች ያሉትን የቅጂ ቁልፍ ይጠቀሙ።","The backup keys do not match.":"የቅጂ ቁልፎቹ አይዛመዱም።","Creating authenticated encrypted backup…":"በማረጋገጫ የተጠበቀ ቅጂ በመፍጠር ላይ…","Encrypted MYFIN backup exported.":"የተመሰጠረው MYFIN ቅጂ ወጥቷል።","Encrypted backup export failed.":"የተመሰጠረ ቅጂ ማውጣት አልተሳካም።"});
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
