@@ -1006,13 +1006,34 @@ async function startAuthentication() {
   }catch(error){authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved MYFIN session.");}
 }
 wireEvents();
+const LOCAL_IDLE_LOCK_MS=5*60*1000;
+let localIdleLockTimer:number|undefined;
+let localLastActivityAt=Date.now();
+function scheduleLocalIdleLock(){
+  if(!localFirstBuild||document.visibilityState!=="visible"||$("application").hidden)return;
+  if(localIdleLockTimer!==undefined)window.clearTimeout(localIdleLockTimer);
+  const remaining=Math.max(0,LOCAL_IDLE_LOCK_MS-(Date.now()-localLastActivityAt));
+  localIdleLockTimer=window.setTimeout(()=>{
+    if(document.visibilityState==="visible"&&!$("application").hidden&&Date.now()-localLastActivityAt>=LOCAL_IDLE_LOCK_MS){
+      void lockLocalWorkspace();
+    }else scheduleLocalIdleLock();
+  },remaining);
+}
 if(localFirstBuild){
-  // Do not lock on WebView visibilitychange/pagehide: Android can emit these
-  // during transient system UI transitions while the user is still working.
-  // Native MainActivity.onStop handles genuine backgrounding; process death
-  // clears the process-scoped session automatically.
+  // Foreground interaction resets the inactivity timer. The vault must not
+  // lock while a user is actively typing, tapping, scrolling or editing.
+  const activity=()=>{localLastActivityAt=Date.now();scheduleLocalIdleLock();};
+  for(const eventName of ["pointerdown","keydown","input","touchstart","scroll"]){
+    window.addEventListener(eventName,activity,{passive:true});
+  }
+  document.addEventListener("visibilitychange",()=>{
+    if(document.visibilityState==="visible")scheduleLocalIdleLock();
+    else if(localIdleLockTimer!==undefined){window.clearTimeout(localIdleLockTimer);localIdleLockTimer=undefined;}
+  });
+  scheduleLocalIdleLock();
+  // This is a health check only; it never imposes a one-minute timeout.
   window.setInterval(()=>{
-    if(document.visibilityState==="visible" && !$("application").hidden) {
+    if(document.visibilityState==="visible"&&!$("application").hidden){
       void localOwnerVault.isUnlocked().then(unlocked=>{if(!unlocked)void lockLocalWorkspace();}).catch(()=>void lockLocalWorkspace());
     }
   },60000);
