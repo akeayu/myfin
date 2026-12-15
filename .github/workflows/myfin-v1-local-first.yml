@@ -80,6 +80,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - name: Cache Gradle dependencies and wrapper
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          cache-cleanup: on-success
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Build default local-first owner-vault acceptance bundle
@@ -95,9 +100,34 @@ jobs:
       - name: Register native plugins and enforce build mode
         run: node scripts/patch-android-manifest.mjs
       - name: Assemble local-first Android debug APK
+        shell: bash
         run: |
+          set -uo pipefail
           cd android
-          ./gradlew --no-daemon assembleDebug -PmyfinLocalFirst=true
+          max_attempts=4
+          delay_seconds=15
+          for attempt in $(seq 1 "$max_attempts"); do
+            log_file="$RUNNER_TEMP/myfin-gradle-build-attempt-$attempt.log"
+            echo "Gradle APK build attempt $attempt/$max_attempts"
+            ./gradlew --no-daemon --stacktrace assembleDebug -PmyfinLocalFirst=true >"$log_file" 2>&1
+            build_status=$?
+            cat "$log_file"
+            if [ "$build_status" -eq 0 ]; then
+              echo "PASS: Gradle assembled the local-first Android debug APK."
+              exit 0
+            fi
+            if ! grep -Eqi 'HTTP 429|status code 429|Received status code 429|Too Many Requests' "$log_file"; then
+              echo "ERROR: Gradle failed for a reason other than a confirmed HTTP 429 dependency throttle; not retrying."
+              exit "$build_status"
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "ERROR: Maven repository HTTP 429 persisted after $max_attempts bounded attempts."
+              exit "$build_status"
+            fi
+            echo "WARN: Maven repository returned HTTP 429; retrying after ${delay_seconds}s (bounded retry)."
+            sleep "$delay_seconds"
+            delay_seconds=$((delay_seconds * 2))
+          done
       - name: Assert local-first native build flag and plugin registration
         shell: bash
         run: |
