@@ -324,6 +324,23 @@ function applyLanguage(language: "am"|"en") {
     "መጠን (ETB)":"መጠን (ETB)",
     "ኢትዮጵያ · Ethiopian":"ኢትዮጵያ"
   });
+  Object.assign(translations,{
+    "Active":"ንቁ","Setup pending":"ማዋቀር በመጠባበቅ ላይ",
+    "Personal password":"የግል የይለፍ ቃል","Business password":"የንግድ የይለፍ ቃል",
+    "Resume setup":"ማዋቀሩን ይቀጥሉ",
+    "Business password to retry setup":"ማዋቀሩን ለመቀጠል የንግድ የይለፍ ቃል",
+    "Business setup completed.":"የንግድ ማዋቀር ተጠናቋል።",
+    "Business setup could not be resumed.":"የንግድ ማዋቀሩን መቀጠል አልተቻለም።",
+    "Business registration is not ready.":"የንግድ ምዝገባው ገና ዝግጁ አይደለም።",
+    "The business passwords do not match.":"የንግድ የይለፍ ቃሎቹ አይዛመዱም።",
+    "Select a registered business workspace first.":"መጀመሪያ የተመዘገበ የንግድ የሥራ ቦታ ይምረጡ።",
+    "The selected business workspace is no longer available.":"የተመረጠው የንግድ የሥራ ቦታ አሁን አይገኝም።",
+    "Use a business-specific password between 10 and 128 characters.":"ከ10 እስከ 128 ቁምፊዎች ያሉትን የንግድ ልዩ የይለፍ ቃል ይጠቀሙ።",
+    "Choose a valid business password mode.":"ትክክለኛ የንግድ መክፈቻ ዘዴ ይምረጡ።",
+    "This business uses the personal MYFIN password.":"ይህ ንግድ የግል MYFIN የይለፍ ቃልን ይጠቀማል።",
+    "Business password policy does not match the local registry. Data was not changed.":"የንግድ የይለፍ ቃል ፖሊሲው ከአካባቢያዊ መዝገቡ ጋር አይዛመድም። ውሂቡ አልተቀየረም።",
+    "Business finance ledger is missing its registered entity. The database was not reinitialized.":"የንግድ የሒሳብ መዝገብ የተመዘገበው አካል የለውም። ዳታቤዙ እንደገና አልተጀመረም።"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
