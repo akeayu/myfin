@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/capacitor.js";
+import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
@@ -18,6 +18,14 @@ import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
 import migration004 from "../migrations/004_account_lifecycle.sql?raw";
 import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
 import migration006 from "../migrations/006_business_vault_registry.sql?raw";
+
+const FINANCE_MIGRATIONS: readonly AsyncSqlMigration[] = [
+  {id:"001_finance_and_outbox.sql",sql:migration001},
+  {id:"002_outbox_leases.sql",sql:migration002},
+  {id:"003_finance_command_receipts.sql",sql:migration003},
+  {id:"004_account_lifecycle.sql",sql:migration004},
+  {id:"005_budgets_goals_settings.sql",sql:migration005}
+];
 
 type EntryType = "income" | "expense" | "transfer";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -346,14 +354,13 @@ async function boot() {
     console.info("MYFIN_STARTUP_TIMING:database_open_ms",Math.round(performance.now()-bootStarted));
     const migrationStarted=performance.now();
     await applyAsyncMigrations(db, [
-      {id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},
-      {id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004},
-      {id:"005_budgets_goals_settings.sql",sql:migration005},{id:"006_business_vault_registry.sql",sql:migration006}
+      ...FINANCE_MIGRATIONS,
+      {id:"006_business_vault_registry.sql",sql:migration006}
     ]);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
     await loadSettings();
     if(localFirstBuild && localOwnerId){
-      localBusinessVaultService=new BusinessVaultService(db,new AndroidKeystoreSecretProvider(),localOwnerId);
+      localBusinessVaultService=new BusinessVaultService(db,new AndroidKeystoreSecretProvider(),localOwnerId,FINANCE_MIGRATIONS);
       localBusinessProfiles=[...(await localBusinessVaultService.listBusinesses())];
       renderRegisteredBusinessList();
     }
