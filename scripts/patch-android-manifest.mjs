@@ -108,6 +108,7 @@ console.log("PASS: onCreate marker insertion is unconditional and plugin-registr
 const appGradlePath = "android/app/build.gradle";
 let appGradle = await readFile(appGradlePath, "utf8");
 const localFirstBuildConfigField = 'buildConfigField "boolean", "MYFIN_LOCAL_FIRST", (!project.hasProperty("myfinLocalFirst") || project.property("myfinLocalFirst").toString().toBoolean()).toString()';
+const deviceValidationSuffix = 'applicationIdSuffix project.hasProperty("myfinDeviceValidation") && project.property("myfinDeviceValidation").toString().toBoolean() ? ".devicefix" : ""';
 if (!/android\s*\{/.test(appGradle)) throw new Error("Android Gradle block not found.");
 if (!appGradle.includes("buildFeatures { buildConfig true }")) {
   appGradle = appGradle.replace(/android\s*\{/, match => match + "\n    buildFeatures { buildConfig true }");
@@ -117,6 +118,9 @@ if (/buildConfigField\s+"boolean",\s*"MYFIN_LOCAL_FIRST"/.test(appGradle)) {
   appGradle = appGradle.replace(/^[ \t]*buildConfigField\s+"boolean",\s*"MYFIN_LOCAL_FIRST".*$/m, "        " + localFirstBuildConfigField);
 } else {
   appGradle = appGradle.replace(/defaultConfig\s*\{/, match => match + "\n        " + localFirstBuildConfigField);
+}
+if (!appGradle.includes("applicationIdSuffix")) {
+  appGradle = appGradle.replace(/defaultConfig\\s*\\{/, match => match + "\\n        " + deviceValidationSuffix);
 }
 const nativeDependencies = [
   "    implementation 'net.zetetic:sqlcipher-android:4.17.0@aar'",
