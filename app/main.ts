@@ -505,6 +505,13 @@ function applyLanguage(language: "am"|"en") {
     "Your finance data stays on this device. Enter your local password to continue.":"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ቃልዎን ያስገቡ።",
     "Create the owner vault. Your password protects access to the encrypted local finance database.":"የባለቤት ማከማቻውን ይፍጠሩ። የይለፍ ቃልዎ የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ይጠብቃል።"
   });
+  Object.assign(translations,{
+    "Use password instead":"በምትኩ የይለፍ ቃል ይጠቀሙ",
+    "01 · Personal and business finance":"01 · የግል እና የንግድ ፋይናንስ",
+    "02 · Security":"02 · ደህንነት",
+    "03 · Reports and planning":"03 · ሪፖርት እና ዕቅድ",
+    "04 · Your data":"04 · የእርስዎ ውሂብ"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
