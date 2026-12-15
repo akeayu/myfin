@@ -352,8 +352,11 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
                     byte[] salt=Base64.decode(p.getString(PIN_SALT,""),Base64.NO_WRAP);
                     expected=Base64.decode(p.getString(PIN_VERIFIER,""),Base64.NO_WRAP);
                     derived=derivePin(pin,salt);
+                    android.util.Log.i("MYFIN_OWNER_ACCEPTANCE","PIN_TRACE_DERIVE_COMPLETE");
                     actual=protectPinVerifier(derived);
+                    android.util.Log.i("MYFIN_OWNER_ACCEPTANCE","PIN_TRACE_PEPPER_HMAC_COMPLETE");
                     boolean matches=MessageDigest.isEqual(expected,actual);
+                    android.util.Log.i("MYFIN_OWNER_ACCEPTANCE","PIN_TRACE_VERIFIER_"+(matches?"MATCH":"MISMATCH"));
                     if(!matches) {
                         int failures=p.getInt(FAILURES,0)+1;
                         long delay=failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
@@ -362,10 +365,19 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
                         throw new SecurityException("Unable to unlock MYFIN. Check your PIN and try again.");
                     }
                     beginSession(p);
-                    call.resolve(session(p));
+                    JSObject unlockedSession=session(p);
+                    android.util.Log.i("MYFIN_OWNER_ACCEPTANCE","PIN_TRACE_SESSION_ESTABLISHED");
+                    // Deliver the one-shot result on the Android UI thread so the
+                    // Capacitor WebView receives the native PIN result deterministically.
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        android.util.Log.i("MYFIN_OWNER_ACCEPTANCE","PIN_TRACE_RESULT_DELIVERED");
+                        call.resolve(unlockedSession);
+                    });
                 } catch(Exception e) {
+                    android.util.Log.e("MYFIN_OWNER_ACCEPTANCE","PIN_TRACE_REJECT_"+e.getClass().getSimpleName());
                     lockForLifecycle();
-                    call.reject(e.getMessage()==null?"Unable to unlock MYFIN with PIN.":e.getMessage(),e);
+                    new Handler(Looper.getMainLooper()).post(() ->
+                        call.reject(e.getMessage()==null?"Unable to unlock MYFIN with PIN.":e.getMessage(),e));
                 } finally {
                     if(actual!=null)Arrays.fill(actual,(byte)0);
                     if(expected!=null)Arrays.fill(expected,(byte)0);

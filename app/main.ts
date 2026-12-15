@@ -1425,12 +1425,14 @@ async function runLocalOwnerAcceptance() {
       submitLocalOwnerForm("ownerUnlockForm");
       await waitForLocalOwner(()=>{
         if(!$("authError").hidden)throw new Error("OWNER_UNLOCK_UI_"+$("authError").textContent);
-        return !$("application").hidden&&state.ready&&localOwnerVault.isUnlocked();
+        return !$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked();
       },"correct-credential screen unlock",90000);
       await localOwnerVault.recordAcceptanceMarker("CORRECT_PASSPHRASE_UNLOCK_RESULT_EMITTED_PASS");
       await localOwnerVault.setPin("482913");
+      await localOwnerVault.recordAcceptanceMarker("PIN_SETUP_RESULT_EMITTED_PASS");
       await lockLocalWorkspace();
       stage="WRONG_PIN_REJECTION";
+      await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_ATTEMPT_SUBMITTED");
       $<HTMLInputElement>("ownerUnlockPin").value="000000";
       submitLocalOwnerForm("ownerPinUnlockForm");
       await waitForLocalOwner(()=>{
@@ -1439,13 +1441,16 @@ async function runLocalOwnerAcceptance() {
         return $("authError").hidden===false&&!submit.disabled&&input.value==="";
       },"wrong-PIN rejection and completed form-handler cleanup",90000);
       if(await localOwnerVault.isUnlocked())throw new Error("Wrong PIN unlocked the native owner vault.");
+      await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_PASS");
       stage="CORRECT_PIN_UNLOCK";
+      await localOwnerVault.recordAcceptanceMarker("PIN_CORRECT_ATTEMPT_SUBMITTED");
       $<HTMLInputElement>("ownerUnlockPin").value="482913";
       submitLocalOwnerForm("ownerPinUnlockForm");
       await waitForLocalOwner(()=>{
         if(!$("authError").hidden)throw new Error("OWNER_PIN_UNLOCK_UI_"+$("authError").textContent);
-        return !$("application").hidden&&state.ready&&localOwnerVault.isUnlocked();
+        return !$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked();
       },"correct-PIN screen unlock",90000);
+      await localOwnerVault.recordAcceptanceMarker("PIN_CORRECT_UNLOCK_UI_RESTORED_PASS");
       await localOwnerVault.recordAcceptanceMarker("CORRECT_PIN_UNLOCK_RESULT_EMITTED_PASS");
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
       stage="BUSINESS_VAULT_REGISTRATION";
@@ -1526,14 +1531,16 @@ async function runLocalOwnerAcceptance() {
       await localOwnerVault.recordAcceptanceMarker("PROCESS_RESTART_LOCKED_AND_SQLCIPHER_REOPEN_PASS");
     }
   } catch(error) {
-    await localOwnerVault.lock().catch(()=>undefined);
+    // Emit the failing acceptance stage before cleanup, which can itself invoke
+    // native storage and must never hide the primary failure evidence.
     await localOwnerVault.recordAcceptanceMarker("FAIL_STAGE_"+stage).catch(()=>undefined);
+    await localOwnerVault.recordAcceptanceMarker("FAIL").catch(()=>undefined);
+    await localOwnerVault.lock().catch(()=>undefined);
     const rawReason=error instanceof Error?error.message:"UNKNOWN";
     const safeReason=rawReason
       .replace(/MYFIN-CI-owner-passphrase-2026|MYFIN-CI-business-password-2026|ci-owner@example.invalid|\\+251900000001/g,"REDACTED")
       .toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,36)||"UNKNOWN";
     await localOwnerVault.recordAcceptanceMarker("FAIL_CAUSE_"+safeReason).catch(()=>undefined);
-    await localOwnerVault.recordAcceptanceMarker("FAIL");
     console.error("MYFIN_OWNER_ACCEPTANCE:FAIL",error);
   }
 }
