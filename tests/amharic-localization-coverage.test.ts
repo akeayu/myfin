@@ -46,7 +46,16 @@ describe("Amharic static UI localization", () => {
       "Biometric unlock failed. Use your PIN or password.",
       "Your finance data stays on this device. Enter your local password to continue.",
       "Create the owner vault. Your password protects access to the encrypted local finance database.",
-      "Locked · Encrypted local vault"
+      "Locked · Encrypted local vault",
+      "Selected MYFIN backup file has an invalid size.",
+      "Enter the backup decryption key (12–128 characters).",
+      "This backup belongs to a different MYFIN workspace.",
+      "Encrypted personal workspace restored and verified.",
+      "Use a backup key between 12 and 128 characters.",
+      "The backup keys do not match.",
+      "Creating authenticated encrypted backup…",
+      "Encrypted MYFIN backup exported.",
+      "Encrypted backup export failed."
     ];
     expect(required.filter(value => !dictionaryKeys.has(value))).toEqual([]);
   });
