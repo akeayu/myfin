@@ -16,6 +16,15 @@ describe("Android owner-vault lifecycle policy", () => {
     expect(patcher).not.toContain('name === "onPause" || name === "onStop"');
   });
 
+  it("translates form attributes and security settings into Amharic", async () => {
+    const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
+    const html = await readFile(new URL("../app/index.html", import.meta.url), "utf8");
+    expect(app).toContain('"Language":"ቋንቋ"');
+    expect(app).toContain('document.querySelectorAll<HTMLElement>("[placeholder],[title],[aria-label],[alt]")');
+    expect(html).toContain('id="setPinForm"');
+    expect(html).toContain('id="biometricSettingsButton"');
+  });
+
   it("keeps native session expiry independent from the one-minute health poll", async () => {
     const native = await readFile(new URL("../native/android/MyfinOwnerVaultPlugin.java", import.meta.url), "utf8");
     const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
