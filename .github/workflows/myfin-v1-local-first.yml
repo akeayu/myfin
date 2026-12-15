@@ -52,6 +52,7 @@ jobs:
       - name: Build Android application web bundle
         env:
           VITE_MYFIN_LOCAL_FIRST: "1"
+          VITE_MYFIN_API_BASE_URL: ${{ vars.MYFIN_API_BASE_URL }}
         run: npm run build:android-app
 
   android-native-build:
@@ -84,6 +85,7 @@ jobs:
       - name: Build default local-first owner-vault acceptance bundle
         env:
           VITE_MYFIN_OWNER_ACCEPTANCE: "1"
+          VITE_MYFIN_API_BASE_URL: ${{ vars.MYFIN_API_BASE_URL }}
         run: npm run build:android-app
       - name: Sync Capacitor Android project
         run: |
