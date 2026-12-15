@@ -16,6 +16,7 @@ import migration002 from "../migrations/002_outbox_leases.sql?raw";
 import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
 import migration004 from "../migrations/004_account_lifecycle.sql?raw";
 import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
+import migration006 from "../migrations/006_business_vault_registry.sql?raw";
 
 type EntryType = "income" | "expense" | "transfer";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -321,14 +322,14 @@ async function boot() {
     await applyAsyncMigrations(db, [
       {id:"001_finance_and_outbox.sql",sql:migration001},{id:"002_outbox_leases.sql",sql:migration002},
       {id:"003_finance_command_receipts.sql",sql:migration003},{id:"004_account_lifecycle.sql",sql:migration004},
-      {id:"005_budgets_goals_settings.sql",sql:migration005}
+      {id:"005_budgets_goals_settings.sql",sql:migration005},{id:"006_business_vault_registry.sql",sql:migration006}
     ]);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
     await loadSettings();
     state.service = new FinanceService(db);
     state.budgetService = new BudgetService(db);
     const initializeStarted=performance.now();
-    await state.service.initialize(import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? undefined : [state.entity]);
+    await state.service.initialize(import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? ["personal","business"] : [state.entity]);
     console.info("MYFIN_STARTUP_TIMING:chart_initialize_ms",Math.round(performance.now()-initializeStarted));
     const recoveryStarted=performance.now();
     const recovery = await state.service.recoverPendingTransactions();
