@@ -1,4 +1,4 @@
-import { postJournalEntry, sha256Hex } from "../ledger/posting-service.js";
+import { postJournalEntry, sha256Hex, type LedgerRepository } from "../ledger/posting-service.js";
 import type { CalendarSystem, JournalEntryInput, PostedJournalEntry } from "../ledger/ledger.js";
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 import { currencyCode, parseDecimalAmount } from "../domain/money.js";
@@ -350,6 +350,65 @@ export class FinanceService {
     return { processed, failed };
   }
 
+  private ledgerRepository(): LedgerRepository {
+    return {
+      transaction: work => this.db.transaction(async connection => work({
+        findPostedByIdempotencyKey: async (entityId,key) => {
+          const rows=await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",[entityId,key]);
+          return rows[0]?this.readPosted(connection,rows[0]):null;
+        },
+        findPostedById: async id => {
+          const rows=await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND status='posted'",[id]);
+          return rows[0]?this.readPosted(connection,rows[0]):null;
+        },
+        assertAccountsBelongToEntity: async (entityId,lines) => {
+          for(const line of lines){
+            const rows=await connection.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=?",[line.accountId,entityId,line.currency]);
+            if(!rows.length)throw new Error("Account is missing or outside this workspace.");
+          }
+        },
+        insertPostedEntry: async posted => {
+          await connection.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?,?,'draft',NULL,NULL)",
+            [posted.id,posted.entityId,posted.idempotencyKey,posted.effectiveDate,posted.recordedAt,posted.calendarSystem,posted.calendarAlgorithmVersion,posted.sourceReference,posted.reversesEntryId??null]);
+          for(const [index,line] of posted.lines.entries()){
+            await connection.run("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor,memo) VALUES(?,?,?,?,?,?,?,?)",
+              [posted.id+":"+index,posted.id,posted.entityId,line.accountId,line.currency,line.debitMinor,line.creditMinor,line.memo??null]);
+          }
+          const updated=await connection.run("UPDATE journal_entries SET status='posted',posted_at=?,content_hash=? WHERE id=? AND status='draft'",[posted.postedAt,posted.contentHash,posted.id]);
+          if(updated.changes!==1)throw new Error("Journal posting did not commit exactly one entry.");
+        }
+      }))
+    };
+  }
+
+  /** Correct a posted record by adding an immutable, balanced reversal. */
+  async reverseTransaction(entityId:FinanceEntity,entryId:string,effectiveDate:string,idempotencyKey:string):Promise<PostedJournalEntry>{
+    const key=validateIdempotencyKey(idempotencyKey),date=validateEffectiveDate(effectiveDate);
+    const rows=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND entity_id=? AND status='posted'",[entryId,entityId]);
+    if(!rows[0])throw new Error("The selected posted transaction was not found in this workspace.");
+    const original=await this.readPosted(this.db,rows[0]);
+    const replay=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",[entityId,key]);
+    if(replay[0])return this.readPosted(this.db,replay[0]);
+    const prior=await this.db.query<{id:string}>("SELECT id FROM journal_entries WHERE reverses_entry_id=? AND status='posted' LIMIT 1",[entryId]);
+    if(prior.length)throw new Error("This transaction already has a posted correction reversal.");
+    let originalType:"income"|"expense"|"transfer";
+    try{
+      const meta=JSON.parse(original.sourceReference.slice("MYFIN_UI:".length)) as {type:string};
+      if(meta.type!=="income"&&meta.type!=="expense"&&meta.type!=="transfer")throw new Error("Unsupported transaction type.");
+      originalType=meta.type;
+    }catch{throw new Error("Only MYFIN app transactions can be corrected here.");}
+    const reversalType=originalType==="income"?"expense":originalType==="expense"?"income":"transfer";
+    const digest=await sha256Hex(entityId+":"+entryId+":"+key);
+    const reversal:JournalEntryInput={
+      id:"reversal_"+digest.slice(0,48),entityId,idempotencyKey:key,effectiveDate:date,recordedAt:NOW(),
+      calendarSystem:original.calendarSystem,calendarAlgorithmVersion:original.calendarAlgorithmVersion,
+      sourceReference:"MYFIN_UI:"+JSON.stringify({type:reversalType,category:"Correction reversal",note:"Reversal of "+entryId}),
+      reversesEntryId:entryId,
+      lines:original.lines.map(line=>({accountId:line.accountId,currency:line.currency,debitMinor:line.creditMinor,creditMinor:line.debitMinor,memo:"Correction reversal"}))
+    };
+    return (await postJournalEntry(reversal,this.ledgerRepository())).entry;
+  }
+
   private async processStoredCommand(command: FinanceCommandRow): Promise<PostedJournalEntry> {
     const payload = JSON.parse(command.payload_json) as StoredTransactionCommand;
     if (payload.version !== 1 || payload.intent.entityId !== command.entity_id ||
@@ -374,35 +433,7 @@ export class FinanceService {
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
       ]
     };
-    const result = await postJournalEntry(entry, {
-      transaction: work => this.db.transaction(async connection => work({
-        findPostedByIdempotencyKey: async (entityId, key) => {
-          const rows = await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'", [entityId, key]);
-          if (!rows[0]) return null;
-          return this.readPosted(connection, rows[0]);
-        },
-        findPostedById: async id => {
-          const rows = await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND status='posted'", [id]);
-          return rows[0] ? this.readPosted(connection, rows[0]) : null;
-        },
-        assertAccountsBelongToEntity: async (entityId, lines) => {
-          for (const line of lines) {
-            const rows = await connection.query<{ id: string }>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_active=1", [line.accountId, entityId, line.currency]);
-            if (!rows.length) throw new Error("Account is missing, inactive, or outside this workspace.");
-          }
-        },
-        insertPostedEntry: async posted => {
-          await connection.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?,?,'draft',NULL,NULL)",
-            [posted.id,posted.entityId,posted.idempotencyKey,posted.effectiveDate,posted.recordedAt,posted.calendarSystem,posted.calendarAlgorithmVersion,posted.sourceReference,posted.reversesEntryId ?? null]);
-          for (const [index,line] of posted.lines.entries()) {
-            await connection.run("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor,memo) VALUES(?,?,?,?,?,?,?,?)",
-              [posted.id+":"+index,posted.id,posted.entityId,line.accountId,line.currency,line.debitMinor,line.creditMinor,line.memo ?? null]);
-          }
-          const updated = await connection.run("UPDATE journal_entries SET status='posted',posted_at=?,content_hash=? WHERE id=? AND status='draft'", [posted.postedAt,posted.contentHash,posted.id]);
-          if (updated.changes !== 1) throw new Error("Journal posting did not commit exactly one entry.");
-        }
-      }))
-    });
+    const result = await postJournalEntry(entry,this.ledgerRepository());
 
     await this.db.transaction(async connection => {
       const updated = await connection.run(
