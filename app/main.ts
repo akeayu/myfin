@@ -627,8 +627,8 @@ function wireEvents() {
     try{
       if(localFirstBuild){
         if(!localBusinessVaultService||!state.settingsDb)throw new Error("Business registration is not ready.");
-        if(activeBusinessVault){await localBusinessVaultService.closeBusiness(activeBusinessVault);activeBusinessVault=null;}
         if(pendingEntity==="personal"){
+          if(activeBusinessVault){await localBusinessVaultService.closeBusiness(activeBusinessVault);activeBusinessVault=null;}
           state.entity="personal";state.service=new FinanceService(state.settingsDb);state.budgetService=new BudgetService(state.settingsDb);
           $("entityBtn").textContent="👤 ግል ▾";$("settingsEntity").textContent="ግል";
         }else{
@@ -637,8 +637,10 @@ function wireEvents() {
           if(!selected)throw new Error("The selected business workspace is no longer available.");
           const password=selected.passwordMode==="business"?$<HTMLInputElement>("businessUnlockPassword").value:undefined;
           const opened=await localBusinessVaultService.openBusiness(selected.businessId,password);
-          activeBusinessVault=opened;state.entity=opened.profile.entityId;state.service=opened.finance;state.budgetService=opened.budgets;
+          const previous=activeBusinessVault;activeBusinessVault=opened;
+          state.entity=opened.profile.entityId;state.service=opened.finance;state.budgetService=opened.budgets;
           $("entityBtn").textContent="🏢 "+opened.profile.displayName+" ▾";$("settingsEntity").textContent=opened.profile.displayName;
+          if(previous)await localBusinessVaultService.closeBusiness(previous);
         }
       }else{
         state.entity=pendingEntity;
@@ -1113,6 +1115,7 @@ async function openLocalWorkspace(session:import("../src/platform/local-runtime-
   if(!state.ready)throw new Error("The encrypted local finance workspace did not reach the ready state.");
   await refreshLocalSecuritySettings();
   $("authGate").hidden=true;$("application").hidden=false;$("ownerLockButton").hidden=false;
+  scheduleLocalIdleLock();
 }
 async function lockLocalWorkspace() {
   if(localLockInProgress)return;
