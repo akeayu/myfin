@@ -350,7 +350,7 @@ export class FinanceService {
     return { processed, failed };
   }
 
-  private ledgerRepository(): LedgerRepository {
+  private ledgerRepository(allowInactiveAccounts=false): LedgerRepository {
     return {
       transaction: work => this.db.transaction(async connection => work({
         findPostedByIdempotencyKey: async (entityId,key) => {
@@ -363,7 +363,7 @@ export class FinanceService {
         },
         assertAccountsBelongToEntity: async (entityId,lines) => {
           for(const line of lines){
-            const rows=await connection.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=?",[line.accountId,entityId,line.currency]);
+            const rows=await connection.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=?"+(allowInactiveAccounts?"":" AND is_active=1"),[line.accountId,entityId,line.currency]);
             if(!rows.length)throw new Error("Account is missing or outside this workspace.");
           }
         },
@@ -406,7 +406,7 @@ export class FinanceService {
       reversesEntryId:entryId,
       lines:original.lines.map(line=>({accountId:line.accountId,currency:line.currency,debitMinor:line.creditMinor,creditMinor:line.debitMinor,memo:"Correction reversal"}))
     };
-    return (await postJournalEntry(reversal,this.ledgerRepository())).entry;
+    return (await postJournalEntry(reversal,this.ledgerRepository(true))).entry;
   }
 
   private async processStoredCommand(command: FinanceCommandRow): Promise<PostedJournalEntry> {
