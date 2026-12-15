@@ -518,9 +518,15 @@ async function refreshLocalBusinesses(){
 }
 function renderRegisteredBusinessList(){
   const host=$("registeredBusinessList");if(!host)return;
-  host.innerHTML=localBusinessProfiles.length?localBusinessProfiles.map(item=>
-    "<article class='settingsrow'><span><b>"+escapeHtml(item.displayName)+"</b><small>"+escapeHtml(item.legalName)+" · "+escapeHtml(item.passwordMode==="personal"?"Personal password":"Business password")+"</small></span><b>"+escapeHtml(item.status==="active"?"Active":"Setup pending")+"</b></article>"
-  ).join(""):"<p class='muted'>"+localize("No business is registered on this device yet.")+"</p>";
+  host.innerHTML=localBusinessProfiles.length?localBusinessProfiles.map(item=>{
+    const status=item.status==="active"?localize("Active"):localize("Setup pending");
+    const passwordMode=localize(item.passwordMode==="personal"?"Personal password":"Business password");
+    const retry=item.status==="provisioning"?
+      "<div class='business-retry'>"+
+      (item.passwordMode==="business"?"<input id='resumeBusinessPassword_"+escapeHtml(item.businessId)+"' type='password' minlength='10' autocomplete='current-password' placeholder='"+escapeHtml(localize("Business password to retry setup"))+"'>":"")+
+      "<button type='button' class='chip' data-resume-business='"+escapeHtml(item.businessId)+"'>"+escapeHtml(localize("Resume setup"))+"</button></div>":"";
+    return "<article class='settingsrow'><span><b>"+escapeHtml(item.displayName)+"</b><small>"+escapeHtml(item.legalName)+" · "+escapeHtml(passwordMode)+"</small></span><b>"+escapeHtml(status)+"</b>"+retry+"</article>";
+  }).join(""):"<p class='muted'>"+localize("No business is registered on this device yet.")+"</p>";
 }
 function renderBusinessWorkspaceChoices(){
   const host=$("businessWorkspaceChoices");if(!host)return;
@@ -752,6 +758,18 @@ function wireEvents() {
       }
       close("entityModal");await refresh();
     }catch(error){toast(error instanceof Error?error.message:"Workspace could not be opened.");}
+    finally{button.disabled=false;}
+  });
+  $("registeredBusinessList").addEventListener("click",async event=>{
+    const target=event.target;if(!(target instanceof Element))return;
+    const button=target.closest<HTMLButtonElement>("[data-resume-business]");if(!button||!localBusinessVaultService)return;
+    const item=localBusinessProfiles.find(profile=>profile.businessId===button.dataset.resumeBusiness);if(!item||item.status!=="provisioning")return;
+    const password=item.passwordMode==="business"?$<HTMLInputElement>("resumeBusinessPassword_"+item.businessId).value:undefined;
+    button.disabled=true;
+    try{
+      await localBusinessVaultService.resumeProvisioning(item.businessId,password);
+      await refreshLocalBusinesses();toast(localize("Business setup completed."));
+    }catch(error){toast(localize(error instanceof Error?error.message:"Business setup could not be resumed."));}
     finally{button.disabled=false;}
   });
   $("businessPasswordMode").addEventListener("change",()=>{
