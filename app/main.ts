@@ -214,7 +214,7 @@ function applyLanguage(language: "am"|"en") {
     "New PIN":"አዲስ ፒን","Confirm PIN":"ፒኑን ያረጋግጡ","Save local PIN":"የአካባቢ ፒን ያስቀምጡ",
     "Enable biometric unlock":"በባዮሜትሪክ መክፈቻ ያንቁ","Disable biometric unlock":"በባዮሜትሪክ መክፈቻ ያቦዝኑ",
     "Biometric unlock is enabled on this device.":"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።","Biometric unlock is not enabled.":"ባዮሜትሪክ መክፈቻ አልነቃም።",
-    "The PIN entries do not match.":"ያስገቡት ፒን አይዛመድም።","PIN enabled. Your passphrase remains available.":"ፒን ነቅቷል። የይለፍ ሐረጉም እንደ አማራጭ ይቆያል።",
+    "The PIN entries do not match.":"ያስገቡት ፒን አይዛመድም።","PIN enabled. Your password remains available.":"ፒን ነቅቷል። የይለፍ ሐረጉም እንደ አማራጭ ይቆያል።",
     "Local PIN saved securely.":"የአካባቢ ፒኑ በደህንነት ተቀምጧል።","PIN could not be saved.":"ፒኑን ማስቀመጥ አልተቻለም።",
     "Biometric unlock disabled.":"ባዮሜትሪክ መክፈቻ ቦዝኗል።","Biometric unlock enabled securely.":"ባዮሜትሪክ መክፈቻ በደህንነት ነቅቷል።",
     "Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.":"ጠንካራ ባዮሜትሪክ ማረጋገጫ አይገኝም። መጀመሪያ በAndroid ቅንብሮች ውስጥ የሚደገፍ የጣት አሻራ ያስመዝግቡ።",
@@ -468,7 +468,7 @@ function applyLanguage(language: "am"|"en") {
     "Account recovery failed.": "የመለያ መልሶ ማግኛው አልተሳካም።",
     "Local owner enrollment failed.": "የአካባቢ ባለቤት ምዝገባው አልተሳካም።",
     "Unable to unlock MYFIN with PIN.": "MYFIN በPIN መክፈት አልተቻለም።",
-    "Biometric unlock failed. Use your PIN or passphrase.": "በባዮሜትሪክ መክፈት አልተሳካም። PIN ወይም የይለፍ ሐረግዎን ይጠቀሙ።",
+    "Biometric unlock failed. Use your PIN or password.": "በባዮሜትሪክ መክፈት አልተሳካም። PIN ወይም የይለፍ ሐረግዎን ይጠቀሙ።",
     "Biometric settings could not be changed.": "የባዮሜትሪክ ቅንብሮችን መቀየር አልተቻለም።",
     "Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.": "ጠንካራ ባዮሜትሪክ ማረጋገጫ አይገኝም። መጀመሪያ በAndroid ቅንብሮች የሚደገፍ የጣት አሻራ ያስመዝግቡ።",
     "MYFIN authentication requires the native Android application.": "የMYFIN ማረጋገጫ ተወላጅ የAndroid መተግበሪያን ይፈልጋል።",
@@ -482,7 +482,7 @@ function applyLanguage(language: "am"|"en") {
     "Enter a valid Ethiopian date as YYYY-MM-DD.": "ትክክለኛ የኢትዮጵያ ቀንን በYYYY-MM-DD ቅርጸት ያስገቡ።",
     "Enter a valid Gregorian date.": "ትክክለኛ የግሪጎሪያን ቀን ያስገቡ።",
     "Choose an active asset account.": "ንቁ የንብረት ሂሳብ ይምረጡ።",
-    "Your finance data stays on this device. Enter your local passphrase to continue.": "የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ሐረግዎን ያስገቡ።",
+    "Your finance data stays on this device. Enter your local password to continue.": "የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ቃልዎን ያስገቡ።",
     "Create the owner vault. Your passphrase protects access to the encrypted local finance database.": "የባለቤት ማከማቻውን ይፍጠሩ። የይለፍ ሐረግዎ የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ይጠብቃል።",
     "Locked · Encrypted local vault": "ተቆልፏል · የተመሰጠረ የአካባቢ ማከማቻ"
   });
@@ -1151,7 +1151,7 @@ function wireEvents() {
     const credential=$<HTMLInputElement>("ownerEnrollCredential").value;
     const confirmation=$<HTMLInputElement>("ownerEnrollConfirm").value;
     try{
-      if(credential!==confirmation)throw new Error("The passphrases do not match.");
+      if(credential!==confirmation)throw new Error("The passwords do not match.");
       const first=$<HTMLInputElement>("ownerFirstName").value.trim(),father=$<HTMLInputElement>("ownerFatherName").value.trim(),last=$<HTMLInputElement>("ownerLastName").value.trim();
       const email=$<HTMLInputElement>("ownerEmail").value.trim().toLowerCase(),phone=$<HTMLInputElement>("ownerPhone").value.trim(),sex=$<HTMLSelectElement>("ownerSex").value;
       if(!first||!father||!last||!email||!phone||!sex)throw new Error("Complete all required profile fields.");
@@ -1176,7 +1176,7 @@ function wireEvents() {
   $("ownerBiometricUnlock").addEventListener("click",async()=>{
     const button=$<HTMLButtonElement>("ownerBiometricUnlock");button.disabled=true;
     try{const session=await localOwnerVault.unlockWithBiometric();await openLocalWorkspace(session);}
-    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Biometric unlock failed. Use your PIN or passphrase.");}
+    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Biometric unlock failed. Use your PIN or password.");}
     finally{button.disabled=false;}
   });
   $("biometricSettingsButton").addEventListener("click",async()=>{
@@ -1429,7 +1429,7 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   $("ownerEnrollForm").hidden=hasOwner||(!acceptanceMode&&!tutorialSeen);$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
   if(!hasOwner){$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;updateBirthMonthOptions("owner");}
   $("ownerBiometricUnlock").hidden=!hasOwner||!biometric.enabled;
-  $("pinStatus").textContent=hasPin?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ሐረጉም አሁንም ይገኛል።":"PIN unlock is enabled. Your passphrase remains available."):(am?"የአካባቢ ፒን አልተዘጋጀም።":"No local PIN is configured.");
+  $("pinStatus").textContent=hasPin?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ቃሉም አሁንም ይገኛል።":"PIN unlock is enabled. Your password remains available."):(am?"የአካባቢ ፒን አልተዘጋጀም።":"No local PIN is configured.");
   $("biometricSettingsButton").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock"):(am?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
   $("biometricStatus").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።":"Biometric unlock is enabled on this device."):(biometric.available?(am?"ጠንካራ ባዮሜትሪክ ማረጋገጫ ዝግጁ ነው።":"Strong biometrics are available on this device."):(am?"ጠንካራ ባዮሜትሪክ አልተመዘገበም ወይም አይገኝም።":"Strong biometrics are not available or not enrolled."));
   $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የMYFIN መለያ ይፍጠሩ":"Create your MYFIN profile");
@@ -1444,7 +1444,7 @@ async function refreshLocalSecuritySettings() {
   ]);
   const am=document.documentElement.lang==="am";
   $("pinStatus").textContent=hasPin
-    ?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ሐረጉም አሁንም ይገኛል።":"PIN unlock is enabled. Your passphrase remains available.")
+    ?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ቃሉም አሁንም ይገኛል።":"PIN unlock is enabled. Your password remains available.")
     :(am?"የአካባቢ ፒን አልተዘጋጀም።":"No local PIN is configured.");
   $("biometricSettingsButton").textContent=biometric.enabled
     ?(am?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock")
