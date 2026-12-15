@@ -73,7 +73,7 @@ jobs:
           npx cap sync android
           sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.ciacceptance"/' android/app/build.gradle
           grep -q 'applicationId "com.myfin.app.ciacceptance"' android/app/build.gradle
-      - name: Restore verified Gradle artifact and wrapper cache
+      - name: Restore Gradle artifact cache
         id: gradle-cache-restore
         uses: actions/cache/restore@v4
         with:
@@ -82,17 +82,105 @@ jobs:
           key: ${{ runner.os }}-myfin-gradle-artifacts-${{ hashFiles('package-lock.json', 'package.json', 'capacitor.app.config.ts', '**/gradle.lockfile', '**/gradle/verification-metadata.xml', '**/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-myfin-gradle-artifacts-
-      - name: Configure Google-hosted Maven Central mirror as first repository
+      - name: Verify Gradle cache restoration explicitly
+        id: gradle-cache-verify
         shell: bash
         run: |
           set -euo pipefail
-          mirror='maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
-          for file in android/settings.gradle android/build.gradle android/app/build.gradle; do
-            if [ -f "$file" ] && grep -q 'mavenCentral()' "$file"; then
-              sed -i "/mavenCentral()/i\\        $mirror" "$file"
-            fi
-          done
-          grep -R -n 'maven-central.storage-download.googleapis.com/maven2' android/settings.gradle android/build.gradle android/app/build.gradle
+          echo "GRADLE_CACHE_EXACT_HIT=${{ steps.gradle-cache-restore.outputs.cache-hit }}"
+          if [ "${{ steps.gradle-cache-restore.outputs.cache-hit }}" = "true" ]; then
+            echo "GRADLE_CACHE_RESTORE=EXACT_KEY_HIT" | tee artifacts/gradle-cache-restore.txt
+          elif [ -d "$HOME/.gradle/caches/modules-2/files-2.1" ] && find "$HOME/.gradle/caches/modules-2/files-2.1" -type f -print -quit | grep -q .; then
+            echo "GRADLE_CACHE_RESTORE=PREFIX_RESTORE_WITH_ARTIFACTS" | tee artifacts/gradle-cache-restore.txt
+          else
+            echo "GRADLE_CACHE_RESTORE=CACHE_MISS_EMPTY" | tee artifacts/gradle-cache-restore.txt
+          fi
+          if [ -d "$HOME/.gradle/caches/modules-2/files-2.1" ]; then
+            find "$HOME/.gradle/caches/modules-2/files-2.1" -type f | wc -l | tee artifacts/gradle-cache-restored-file-count.txt
+          else
+            echo 0 | tee artifacts/gradle-cache-restored-file-count.txt
+          fi
+      - name: Configure Maven Central mirror at valid Gradle repository scopes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          MIRROR = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
+
+          def block_span(source, label, start=0):
+              token = label + " {"
+              pos = source.find(token, start)
+              if pos < 0:
+                  return None
+              opening = source.find("{", pos)
+              depth = 0
+              for index in range(opening, len(source)):
+                  if source[index] == "{":
+                      depth += 1
+                  elif source[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return pos, index + 1
+              raise SystemExit(f"Unbalanced Gradle block: {label}")
+
+          def add_mirror(source, parent, child="repositories"):
+              parent_span = block_span(source, parent)
+              if not parent_span:
+                  return source, False
+              p0, p1 = parent_span
+              parent_text = source[p0:p1]
+              child_span = block_span(parent_text, child)
+              if not child_span:
+                  return source, False
+              c0, c1 = child_span
+              repo_text = parent_text[c0:c1]
+              if "maven-central.storage-download.googleapis.com/maven2" in repo_text:
+                  return source, True
+              central = repo_text.find("mavenCentral()")
+              if central < 0:
+                  return source, False
+              line_start = repo_text.rfind("\n", 0, central) + 1
+              indent = repo_text[line_start:central]
+              updated_repo = repo_text[:line_start] + indent + MIRROR + "\n" + repo_text[line_start:]
+              updated_parent = parent_text[:c0] + updated_repo + parent_text[c1:]
+              return source[:p0] + updated_parent + source[p1:], True
+
+          settings = Path("android/settings.gradle")
+          root = Path("android/build.gradle")
+          app = Path("android/app/build.gradle")
+          if not settings.is_file() or not root.is_file() or not app.is_file():
+              raise SystemExit("Generated Android Gradle files missing; refusing an unscoped repository edit.")
+
+          settings_text = settings.read_text()
+          if "dependencyResolutionManagement {" in settings_text:
+              settings_text, ok = add_mirror(settings_text, "dependencyResolutionManagement")
+              if not ok:
+                  raise SystemExit("Could not add Maven Central mirror inside settings dependencyResolutionManagement.repositories.")
+              if "repositoriesMode" not in settings_text:
+                  start = settings_text.find("dependencyResolutionManagement {") + len("dependencyResolutionManagement {")
+                  settings_text = settings_text[:start] + "\n    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)" + settings_text[start:]
+              settings.write_text(settings_text)
+          else:
+              root_text = root.read_text()
+              root_text, buildscript_ok = add_mirror(root_text, "buildscript")
+              root_text, allprojects_ok = add_mirror(root_text, "allprojects")
+              if not buildscript_ok and "mavenCentral()" in root_text:
+                  raise SystemExit("Could not add mirror inside buildscript.repositories.")
+              if not allprojects_ok and "mavenCentral()" in root_text:
+                  raise SystemExit("Could not add mirror inside allprojects.repositories.")
+              root.write_text(root_text)
+
+          # Keep pluginManagement and app/build.gradle scopes untouched: the mirror
+          # is for Maven Central project/buildscript resolution, not plugin portal
+          # replacement or arbitrary project-level repository injection.
+          print("MAVEN_CENTRAL_MIRROR_SCOPE=validated")
+          for path in (settings, root, app):
+              for number, line in enumerate(path.read_text().splitlines(), 1):
+                  if "maven-central.storage-download.googleapis.com/maven2" in line:
+                      print(f"{path}:{number}:{line.strip()}")
+          PY
       - name: Assemble exact-SHA local-first owner-vault APK
         id: gradle-assemble
         shell: bash
