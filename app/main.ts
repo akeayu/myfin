@@ -1025,7 +1025,7 @@ function wireEvents() {
     const displayName=[first,father,last].filter(Boolean).join(" ")||$<HTMLInputElement>("profileName").value.trim();
     $<HTMLInputElement>("profileName").value=displayName;
     const phone=$<HTMLInputElement>("profilePhone").value.trim();
-    const first=$<HTMLInputElement>("profileFirstName").value.trim(),father=$<HTMLInputElement>("profileFatherName").value.trim(),last=$<HTMLInputElement>("profileLastName").value.trim(),email=$<HTMLInputElement>("profileEmail").value.trim().toLowerCase(),sex=$<HTMLSelectElement>("profileSex").value;
+    const email=$<HTMLInputElement>("profileEmail").value.trim().toLowerCase(),sex=$<HTMLSelectElement>("profileSex").value;
     const locale=$<HTMLSelectElement>("profileLocale").value as "am-ET"|"en-ET";
     if(displayName.length<2){toast("Enter a display name with at least two characters.");return;}
     if(localFirstBuild){
@@ -1139,7 +1139,7 @@ function wireEvents() {
       const first=$<HTMLInputElement>("ownerFirstName").value.trim(),father=$<HTMLInputElement>("ownerFatherName").value.trim(),last=$<HTMLInputElement>("ownerLastName").value.trim();
       const email=$<HTMLInputElement>("ownerEmail").value.trim().toLowerCase(),phone=$<HTMLInputElement>("ownerPhone").value.trim(),sex=$<HTMLSelectElement>("ownerSex").value;
       if(!first||!father||!last||!email||!phone||!sex)throw new Error("Complete all required profile fields.");
-      if(!/^\\+?[0-9 ()-]{7,24}$/.test(phone))throw new Error("Enter a valid phone number.");
+      if(!/^\+?[0-9 ()-]{7,24}$/.test(phone))throw new Error("Enter a valid phone number.");
       const birth=readBirthDate("owner"),displayName=[first,father,last].join(" ");
       const locale=$<HTMLSelectElement>("ownerLocale").value as "am"|"en";
       const session=await localOwnerVault.enroll({displayName,locale,unlockCredential:credential});
