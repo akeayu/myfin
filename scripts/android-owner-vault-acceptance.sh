@@ -65,6 +65,10 @@ grep -q PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS artifacts/owne
   echo "PIN wrong-credential rejection and correct unlock evidence is missing."
   exit 1
 }
+grep -q BUSINESS_REGISTRATION_ISOLATED_LEDGER_PASS artifacts/owner-vault-first-install.log || {
+  echo "Business registration and isolated-ledger acceptance evidence is missing."
+  exit 1
+}
 
 adb shell am force-stop com.myfin.app
 adb logcat -c
@@ -90,3 +94,7 @@ if [ "$restart_pass" -ne 1 ]; then
 fi
 
 adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-process-restart.log
+grep -q BUSINESS_PASSWORD_LOCKED_AFTER_OWNER_RESTART_PASS artifacts/owner-vault-process-restart.log || {
+  echo "Business-specific password lock and restart evidence is missing."
+  exit 1
+}
