@@ -53,7 +53,7 @@ describe("durable finance accounts and transactions",()=>{
     native=new DatabaseSync(":memory:");
     await migrate(native);
     service=new FinanceService(new AsyncNodeSqlite(native));
-    await service.initialize();
+    await service.initialize(["personal","business"]);
   });
   afterEach(()=>native.close());
 
@@ -71,6 +71,18 @@ describe("durable finance accounts and transactions",()=>{
     if(!cash)throw new Error("personal cash account missing");
     return cash.id;
   }
+
+  it("creates a personal workspace by default and does not provision a business before registration",async()=>{
+    const fresh=new DatabaseSync(":memory:");
+    await migrate(fresh);
+    const personalFirst=new FinanceService(new AsyncNodeSqlite(fresh));
+    await personalFirst.initialize();
+    const entities=fresh.prepare("SELECT id FROM entities ORDER BY id").all() as {id:string}[];
+    expect(entities.map(x=>x.id)).toEqual(["personal"]);
+    expect(await personalFirst.listAccounts("business")).toHaveLength(0);
+    expect((await personalFirst.listAccounts("personal")).length).toBeGreaterThan(0);
+    fresh.close();
+  });
 
   it("seeds distinct personal and business charts while preserving workspace isolation",async()=>{
     const personal=await service.listAccounts("personal");
