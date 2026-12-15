@@ -43,9 +43,9 @@ describe("Amharic static UI localization", () => {
       "Opening encrypted workspace…",
       "Local PIN saved securely.",
       "PIN could not be saved.",
-      "Biometric unlock failed. Use your PIN or passphrase.",
-      "Your finance data stays on this device. Enter your local passphrase to continue.",
-      "Create the owner vault. Your passphrase protects access to the encrypted local finance database.",
+      "Biometric unlock failed. Use your PIN or password.",
+      "Your finance data stays on this device. Enter your local password to continue.",
+      "Create the owner vault. Your password protects access to the encrypted local finance database.",
       "Locked · Encrypted local vault"
     ];
     expect(required.filter(value => !dictionaryKeys.has(value))).toEqual([]);
