@@ -1297,6 +1297,9 @@ async function runLocalOwnerAcceptance() {
     if(!hasOwner) {
       showLocalOwnerGate(false);
       $<HTMLInputElement>("ownerDisplayName").value="MYFIN CI Owner";
+      $<HTMLInputElement>("ownerFirstName").value="MYFIN";$<HTMLInputElement>("ownerFatherName").value="CI";$<HTMLInputElement>("ownerLastName").value="Owner";
+      $<HTMLInputElement>("ownerEmail").value="ci-owner@example.invalid";$<HTMLInputElement>("ownerPhone").value="+251900000001";$<HTMLSelectElement>("ownerSex").value="undisclosed";
+      $<HTMLSelectElement>("ownerBirthCalendar").value="ETHIOPIAN";updateBirthMonthOptions("owner");$<HTMLInputElement>("ownerBirthYear").value="2018";$<HTMLSelectElement>("ownerBirthMonth").value="1";$<HTMLInputElement>("ownerBirthDay").value="1";
       $<HTMLSelectElement>("ownerLocale").value="en";
       $<HTMLInputElement>("ownerEnrollCredential").value=credential;
       $<HTMLInputElement>("ownerEnrollConfirm").value=credential;
