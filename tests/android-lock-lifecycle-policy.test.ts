@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 
 describe("Android owner-vault lifecycle policy", () => {
-  it("does not treat WebView visibility or pagehide as a user lock request", async () => {
+  it("does not treat transient WebView visibility or pagehide events as an immediate lock request", async () => {
     const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
-    expect(app).not.toContain('document.addEventListener("visibilitychange"');
+    expect(app).toContain('document.addEventListener("visibilitychange"');
     expect(app).not.toContain('window.addEventListener("pagehide"');
-    expect(app).toContain("Native MainActivity.onStop handles genuine backgrounding");
+    const visibilityHandler = app.match(/document\\.addEventListener\\("visibilitychange",\\(\\)=>\\{([\\s\\S]*?)\\}\\);/);
+    expect(visibilityHandler?.[1]).not.toContain("lockLocalWorkspace");
   });
 
   it("locks only after the Activity leaves the foreground, not on transient pause", async () => {
@@ -34,6 +35,14 @@ describe("Android owner-vault lifecycle policy", () => {
     expect(app).not.toContain('registerKind');
     expect(html).not.toContain('id="registerKind"');
     expect(html).toContain("Every new user starts with a personal account.");
+  });
+
+  it("locks only after five minutes without foreground interaction", async () => {
+    const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
+    expect(app).toContain("LOCAL_IDLE_LOCK_MS=5*60*1000");
+    for (const eventName of ["pointerdown","keydown","input","touchstart","scroll"]) expect(app).toContain('"'+eventName+'"');
+    expect(app).toContain("localLastActivityAt=Date.now()");
+    expect(app).toContain("Date.now()-localLastActivityAt>=LOCAL_IDLE_LOCK_MS");
   });
 
   it("keeps native session expiry independent from the one-minute health poll", async () => {
