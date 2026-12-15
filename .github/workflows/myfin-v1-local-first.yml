@@ -20,7 +20,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: myfin-v1-local-first-${{ github.event.pull_request.head.ref || github.ref }}
+  group: myfin-v1-local-first-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
   local-first-foundation:
