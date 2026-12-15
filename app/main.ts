@@ -1399,8 +1399,8 @@ async function runLocalOwnerAcceptance() {
       $<HTMLInputElement>("ownerEnrollCredential").value=credential;
       $<HTMLInputElement>("ownerEnrollConfirm").value=credential;
       submitLocalOwnerForm("ownerEnrollForm");
-      await waitForLocalOwner(()=>{
-        if(!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked())return true;
+      await waitForLocalOwner(async()=>{
+        if(!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked())return true;
         if(!$("authError").hidden)throw new Error("OWNER_ENROLLMENT_UI_"+$("authError").textContent);
         return false;
       },"owner enrollment screen to open the local workspace",90000);
@@ -1419,7 +1419,7 @@ async function runLocalOwnerAcceptance() {
       stage="CORRECT_PASSPHRASE_UNLOCK";
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
-      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-credential screen unlock");
+      await waitForLocalOwner(async()=>!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked(),"correct-credential screen unlock",90000);
       await localOwnerVault.setPin("482913");
       await lockLocalWorkspace();
       stage="WRONG_PIN_REJECTION";
