@@ -32,7 +32,7 @@ jobs:
       - name: Run integrated type and unit tests
         run: npm run check
       - name: Build actual MYFIN app with CI-only acceptance harness
-        run: VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
+        run: VITE_MYFIN_LOCAL_FIRST=0 VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
       - name: Select MYFIN app Capacitor configuration
         run: cp capacitor.app.config.ts capacitor.config.ts
       - name: Generate native Android project from full-app target
@@ -73,7 +73,7 @@ jobs:
           for attempt in 1 2 3 4; do
             log="/tmp/myfin-gradle-build-attempt-${attempt}.log"
             echo "===== MYFIN APK BUILD ATTEMPT ${attempt}/4 ====="
-            if ./android/gradlew --init-script /tmp/myfin-maven-mirror.init.gradle -p android app:assembleDebug 2>&1 | tee "$log"; then
+            if ./android/gradlew --init-script /tmp/myfin-maven-mirror.init.gradle -p android app:assembleDebug -PmyfinLocalFirst=false 2>&1 | tee "$log"; then
               test -s android/app/build/outputs/apk/debug/app-debug.apk
               sha256sum android/app/build/outputs/apk/debug/app-debug.apk
               exit 0
