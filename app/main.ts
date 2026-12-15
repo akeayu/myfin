@@ -825,6 +825,16 @@ async function runLocalOwnerAcceptance() {
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
       await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-credential screen unlock");
+      await localOwnerVault.setPin("482913");
+      await lockLocalWorkspace();
+      $<HTMLInputElement>("ownerUnlockPin").value="000000";
+      submitLocalOwnerForm("ownerPinUnlockForm");
+      await waitForLocalOwner(()=>$("authError").hidden===false,"wrong-PIN rejection");
+      if(await localOwnerVault.isUnlocked())throw new Error("Wrong PIN unlocked the native owner vault.");
+      $<HTMLInputElement>("ownerUnlockPin").value="482913";
+      submitLocalOwnerForm("ownerPinUnlockForm");
+      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-PIN screen unlock");
+      await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
       const secret=await keyProvider.getOrCreateSecret("myfin_owner_acceptance");
       if(!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(secret))throw new Error("Native key-vault did not provide a valid key after unlock.");
       const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
