@@ -12,6 +12,7 @@ describe("MYFIN Android acceptance security contract", () => {
     const script = await readFile(new URL("../scripts/android-owner-vault-acceptance.sh", import.meta.url), "utf8");
     expect(script.match(/adb logcat -d/g)).toHaveLength(1);
     expect(script).toContain("MYFIN_OWNER_ACCEPTANCE:I");
+    expect(script).not.toContain("MYFIN_KEYVAULT_TRACE:I");
     expect(script).toContain("*:S");
     expect(script).toContain("[REDACTED_BASE64_SECRET]");
     expect(script).not.toContain("adb logcat -d -s");
