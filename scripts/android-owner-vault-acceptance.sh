@@ -52,9 +52,9 @@ if [ "$install_ok" -ne 1 ]; then
   exit 1
 fi
 
-adb shell pm clear com.myfin.app
+adb shell pm clear com.myfin.app.ciacceptance
 adb logcat -c
-adb shell monkey -p com.myfin.app 1
+adb shell monkey -p com.myfin.app.ciacceptance 1
 
 first_pass=0
 for attempt in $(seq 1 90); do
@@ -93,9 +93,9 @@ grep -q BUSINESS_REGISTRATION_ISOLATED_LEDGER_PASS artifacts/owner-vault-first-i
   exit 1
 }
 
-adb shell am force-stop com.myfin.app
+adb shell am force-stop com.myfin.app.ciacceptance
 adb logcat -c
-adb shell monkey -p com.myfin.app 1
+adb shell monkey -p com.myfin.app.ciacceptance 1
 
 restart_pass=0
 for attempt in $(seq 1 60); do
