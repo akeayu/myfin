@@ -84,6 +84,35 @@ describe("Android local owner bridge", () => {
     await expect(pending).resolves.toEqual(active);
     expect(settled).toBe(true);
   });
+  it("restores the owner session after process restart when native KDF completion is delayed", async () => {
+    const native = fake();
+    let unlocked = false;
+    native.currentSession = vi.fn(async () => ({ session: unlocked ? active : null }));
+    native.isUnlocked = vi.fn(async () => ({ unlocked }));
+    let complete: ((session: LocalOwnerSession) => void) | undefined;
+    native.unlock = vi.fn(() => new Promise<LocalOwnerSession>(resolve => {
+      complete = session => { unlocked = true; resolve(session); };
+    }));
+    const vault = new AndroidLocalOwnerVault(native);
+
+    expect(await vault.currentSession()).toBeNull();
+    expect(await vault.isUnlocked()).toBe(false);
+
+    let settled = false;
+    const pending = vault.unlock({ ownerId: "", unlockCredential: "strong-passphrase" }).then(session => {
+      settled = true;
+      return session;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(native.unlock).toHaveBeenCalledWith({ credential: "strong-passphrase" });
+
+    complete!(active);
+    await expect(pending).resolves.toEqual(active);
+    expect(settled).toBe(true);
+    expect(await vault.currentSession()).toEqual(active);
+    expect(await vault.isUnlocked()).toBe(true);
+  });
   it("waits for a delayed native PIN result before returning a validated session", async () => {
     const native = fake();
     let complete: ((session: LocalOwnerSession) => void) | undefined;
