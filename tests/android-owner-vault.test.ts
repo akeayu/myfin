@@ -12,6 +12,13 @@ function fake(): NativeOwnerVaultPort {
     hasOwner: vi.fn(async () => ({ hasOwner: false })),
     enroll: vi.fn(async () => active),
     unlock: vi.fn(async () => active),
+    hasPin: vi.fn(async () => ({ hasPin: false })),
+    setPin: vi.fn(async () => undefined),
+    unlockWithPin: vi.fn(async () => active),
+    biometricStatus: vi.fn(async () => ({ enabled: false, available: true })),
+    enableBiometric: vi.fn(async () => undefined),
+    unlockWithBiometric: vi.fn(async () => active),
+    disableBiometric: vi.fn(async () => undefined),
     currentSession: vi.fn(async () => ({ session: active })),
     isUnlocked: vi.fn(async () => ({ unlocked: true })),
     lock: vi.fn(async () => ({ locked: true })),
@@ -28,6 +35,22 @@ describe("Android local owner bridge", () => {
     await vault.enroll({ displayName: "Local Owner", locale: "en", unlockCredential: "strong-passphrase" });
     expect(native.enroll).toHaveBeenCalledWith({ displayName: "Local Owner", locale: "en", credential: "strong-passphrase" });
     expect(native.currentSession).not.toHaveBeenCalled();
+  });
+  it("passes PIN setup and unlock directly to native code",async()=>{
+    const native=fake(),vault=new AndroidLocalOwnerVault(native);
+    expect(await vault.hasPin()).toBe(false);
+    await vault.setPin("123456");
+    expect(native.setPin).toHaveBeenCalledWith({pin:"123456"});
+    expect((await vault.unlockWithPin("123456")).owner.ownerId).toBe("owner-1");
+  });
+  it("uses native biometric state and keeps unlock session validation",async()=>{
+    const native=fake(),vault=new AndroidLocalOwnerVault(native);
+    expect(await vault.biometricStatus()).toEqual({enabled:false,available:true});
+    await vault.enableBiometric();
+    expect(native.enableBiometric).toHaveBeenCalledOnce();
+    expect((await vault.unlockWithBiometric()).owner.ownerId).toBe("owner-1");
+    await vault.disableBiometric();
+    expect(native.disableBiometric).toHaveBeenCalledOnce();
   });
   it("rejects a wrong owner identity and immediately locks the native vault", async () => {
     const native = fake();
