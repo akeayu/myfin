@@ -331,13 +331,18 @@ function isAuthenticationRequired(error:unknown):boolean {
 }
 async function showRemoteLogin(action?:()=>Promise<void>) {
   pendingRemoteAction=action??null;
-  try{await ensureRemoteApiClient();}
-  catch(error){toast(error instanceof Error?error.message:"Online sign-in is unavailable.");return;}
   $("application").hidden=true;$("authGate").hidden=false;$("localOwnerPanel").hidden=true;
   document.querySelectorAll<HTMLElement>(".auth-tabs").forEach(node=>node.hidden=false);
   authView("login");
   $("authTitle").textContent="Sign in for online services";
   $("authIntro").textContent="Your encrypted local finance records remain on this device. Sign in only to continue this online action.";
+  try{
+    await ensureRemoteApiClient();
+    $<HTMLButtonElement>("loginSubmit").disabled=false;
+  }catch(error){
+    $<HTMLButtonElement>("loginSubmit").disabled=true;
+    authError(error instanceof Error?error.message:"Online sign-in is unavailable.");
+  }
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 async function withRemoteAuthentication(action:()=>Promise<void>) {
