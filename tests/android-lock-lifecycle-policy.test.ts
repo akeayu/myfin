@@ -13,9 +13,12 @@ describe("Android owner-vault lifecycle policy", () => {
 
   it("locks only after the Activity leaves the foreground, not on transient pause", async () => {
     const patcher = await readFile(new URL("../scripts/patch-android-manifest.mjs", import.meta.url), "utf8");
-    expect(patcher).toContain('const lockCall = name === "onStop" || name === "onDestroy"');
-    expect(patcher).toContain('if ((name === "onStop" || name === "onDestroy")');
-    expect(patcher).not.toContain('name === "onPause" || name === "onStop"');
+    expect(patcher).toContain('const lifecycleCall = name === "onStop" || name === "onDestroy"');
+    expect(patcher).toContain("MyfinOwnerVaultPlugin.scheduleLifecycleLock();");
+    expect(patcher).toContain("MyfinOwnerVaultPlugin.cancelLifecycleLock();");
+    expect(patcher).not.toContain("MyfinOwnerVaultPlugin.lockForLifecycle();");
+    const native = await readFile(new URL("../native/android/MyfinOwnerVaultPlugin.java", import.meta.url), "utf8");
+    expect(native).toContain("LIFECYCLE_LOCK_GRACE_MS = 5L * 60L * 1000L");
   });
 
   it("translates form attributes and security settings into Amharic", async () => {
