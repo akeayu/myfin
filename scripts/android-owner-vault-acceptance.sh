@@ -8,11 +8,11 @@ mkdir -p artifacts
 safe_logcat() {
   local destination="${1:-}"
   local output
-  output="$(adb logcat -d -v brief -s MYFIN_OWNER_ACCEPTANCE:I MYFIN_KEYVAULT_TRACE:I MYFIN_OWNER_KDF_TIMING:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I '*:S' 2>/dev/null | sed -E 's/[A-Za-z0-9+\\/]{40,}={0,2}/[REDACTED_BASE64_SECRET]/g')"
+  output="$(adb logcat -d -v brief -s MYFIN_OWNER_ACCEPTANCE:I MYFIN_KEYVAULT_TRACE:I MYFIN_OWNER_KDF_TIMING:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I '*:S' 2>/dev/null | sed -E 's/[A-Za-z0-9+\/]{40,}={0,2}/[REDACTED_BASE64_SECRET]/g')"
   if [ -n "$destination" ]; then
-    printf '%s\\n' "$output" > "$destination"
+    printf '%s\n' "$output" > "$destination"
   else
-    printf '%s\\n' "$output"
+    printf '%s\n' "$output"
   fi
 }
 
