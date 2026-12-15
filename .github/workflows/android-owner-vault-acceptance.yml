@@ -79,7 +79,6 @@ jobs:
         with:
           path: |
             ~/.gradle/caches/modules-2/files-2.1
-            ~/.gradle/wrapper/dists
           key: ${{ runner.os }}-myfin-gradle-artifacts-${{ hashFiles('package-lock.json', 'package.json', 'capacitor.app.config.ts', '**/gradle.lockfile', '**/gradle/verification-metadata.xml', '**/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-myfin-gradle-artifacts-
@@ -133,7 +132,6 @@ jobs:
         with:
           path: |
             ~/.gradle/caches/modules-2/files-2.1
-            ~/.gradle/wrapper/dists
           key: ${{ runner.os }}-myfin-gradle-artifacts-${{ hashFiles('package-lock.json', 'package.json', 'capacitor.app.config.ts', '**/gradle.lockfile', '**/gradle/verification-metadata.xml', '**/gradle/wrapper/gradle-wrapper.properties') }}
       - name: Verify KVM before emulator acceptance
         shell: bash
