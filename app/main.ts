@@ -1398,7 +1398,11 @@ async function runLocalOwnerAcceptance() {
       $<HTMLInputElement>("ownerEnrollCredential").value=credential;
       $<HTMLInputElement>("ownerEnrollConfirm").value=credential;
       submitLocalOwnerForm("ownerEnrollForm");
-      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"owner enrollment screen to open the local workspace");
+      await waitForLocalOwner(()=>{
+        if(!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked())return true;
+        if(!$("authError").hidden)throw new Error("OWNER_ENROLLMENT_UI_"+$("authError").textContent);
+        return false;
+      },"owner enrollment screen to open the local workspace");
       stage="OWNER_ENROLLMENT_OPENED";
       const enrolled=await localOwnerVault.currentSession();
       if(!enrolled)throw new Error("Enrollment screen did not establish a native owner session.");
@@ -1502,6 +1506,11 @@ async function runLocalOwnerAcceptance() {
   } catch(error) {
     await localOwnerVault.lock().catch(()=>undefined);
     await localOwnerVault.recordAcceptanceMarker("FAIL_STAGE_"+stage).catch(()=>undefined);
+    const rawReason=error instanceof Error?error.message:"UNKNOWN";
+    const safeReason=rawReason
+      .replace(/MYFIN-CI-owner-passphrase-2026|MYFIN-CI-business-password-2026|ci-owner@example.invalid|\\+251900000001/g,"REDACTED")
+      .toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,36)||"UNKNOWN";
+    await localOwnerVault.recordAcceptanceMarker("FAIL_CAUSE_"+safeReason).catch(()=>undefined);
     await localOwnerVault.recordAcceptanceMarker("FAIL");
     console.error("MYFIN_OWNER_ACCEPTANCE:FAIL",error);
   }
