@@ -368,6 +368,7 @@ function renderOrganization(org: {organizationId:string;legalName:string;display
 }
 async function openApplication(profile: PublicProfile) {
   profileToForm(profile);
+  const previousEntity=state.entity;
   state.entity=profile.accountKind==="organization"?"business":"personal";
   $("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";
   $("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";
@@ -383,6 +384,10 @@ async function openApplication(profile: PublicProfile) {
     }catch(error){toast(error instanceof Error?error.message:"Organization list could not be loaded.");}
   }
   if(!applicationBooted){applicationBooted=true;await boot();}
+  else if(state.ready&&state.service&&previousEntity!==state.entity){
+    await state.service.initialize([state.entity]);
+    await refresh();
+  }
 }
 function renderSubscriptionCatalog() {
   const plans=SUBSCRIPTION_CATALOG;
@@ -558,8 +563,27 @@ function wireEvents() {
     });
   });
 
-  $("subscriptionPlans").addEventListener("click", async event => { const target=event.target; if(!(target instanceof Element)) return; const button=target.closest<HTMLButtonElement>("[data-subscribe]"); if(!button||!apiClient)return; button.disabled=true; try { const result=apiMessage(await apiClient.createSubscriptionCheckout(button.dataset.subscribe as "personal_pro"|"business_pro"|"enterprise"|"iroka")); const url=new URL(result.checkoutUrl); if(url.protocol!=="https:")throw new Error("Unsafe checkout URL."); window.location.assign(url.toString()); } catch(error) { toast(error instanceof Error?error.message:"Checkout could not be started."); button.disabled=false; } });
-  $("currentSubscription").addEventListener("click", async event => { const target=event.target; if(!(target instanceof Element))return; const button=target.closest<HTMLButtonElement>("[data-cancel-subscription]"); if(!button||!apiClient)return; button.disabled=true; try { apiMessage(await apiClient.cancelSubscription()); await loadSubscriptions(); toast("Subscription cancellation scheduled."); } catch(error) { toast(error instanceof Error?error.message:"Cancellation failed."); button.disabled=false; } });
+  $("subscriptionPlans").addEventListener("click", async event => {
+    const target=event.target;if(!(target instanceof Element))return;
+    const button=target.closest<HTMLButtonElement>("[data-subscribe]");if(!button)return;
+    button.disabled=true;
+    await withRemoteAuthentication(async()=>{
+      const result=apiMessage(await (await ensureRemoteApiClient()).createSubscriptionCheckout(button.dataset.subscribe as "personal_pro"|"business_pro"|"enterprise"|"iroka"));
+      const url=new URL(result.checkoutUrl);if(url.protocol!=="https:")throw new Error("Unsafe checkout URL.");
+      window.location.assign(url.toString());
+    });
+    button.disabled=false;
+  });
+  $("currentSubscription").addEventListener("click", async event => {
+    const target=event.target;if(!(target instanceof Element))return;
+    const button=target.closest<HTMLButtonElement>("[data-cancel-subscription]");if(!button)return;
+    button.disabled=true;
+    await withRemoteAuthentication(async()=>{
+      apiMessage(await (await ensureRemoteApiClient()).cancelSubscription());
+      await loadSubscriptions();toast("Subscription cancellation scheduled.");
+    });
+    button.disabled=false;
+  });
   $("logoutButton").addEventListener("click",async()=>{
     if(localFirstBuild){await lockLocalWorkspace();return;}
     try{const saved=await sessionVault.read();if(apiClient&&saved)await apiClient.logout(saved.sessionId);else await sessionVault.clear();}
