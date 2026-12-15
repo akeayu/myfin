@@ -19,6 +19,14 @@ import java.text.SimpleDateFormat;
 import java.util.UUID;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.Mac;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.KeyGenerator;
 import javax.crypto.spec.PBEKeySpec;
 import android.security.keystore.KeyGenParameterSpec;
@@ -37,6 +45,10 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     private static final String PIN_SALT = "pin_salt";
     private static final String PIN_VERIFIER = "pin_verifier";
     private static final String PIN_PEPPER_ALIAS = "myfin.owner.pin.pepper.v1";
+    private static final String BIO_ALIAS = "myfin.owner.biometric.v1";
+    private static final String BIO_CIPHERTEXT = "biometric_unlock_ciphertext";
+    private static final String BIO_IV = "biometric_unlock_iv";
+    private static final String BIO_DIGEST = "biometric_unlock_digest";
     private static final String FAILURES = "failed_attempts";
     private static final String LOCKED_UNTIL = "locked_until";
     private static final int ITERATIONS = 600000;
@@ -268,6 +280,107 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             beginSession(p);call.resolve(session(p));
         }catch(Exception e){lockForLifecycle();call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e);}
         finally{if(pin!=null)Arrays.fill(pin,Character.MIN_VALUE);if(derived!=null)Arrays.fill(derived,(byte)0);}
+    }
+
+    private SecretKey biometricKey(boolean create) throws Exception {
+        java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");store.load(null);
+        if(store.containsAlias(BIO_ALIAS))return (SecretKey)store.getKey(BIO_ALIAS,null);
+        if(!create)throw new IllegalStateException("Biometric unlock key is unavailable. Use your passphrase or PIN.");
+        KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+        KeyGenParameterSpec.Builder builder=new KeyGenParameterSpec.Builder(BIO_ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).setUserAuthenticationRequired(true);
+        if(android.os.Build.VERSION.SDK_INT>=30)builder.setUserAuthenticationParameters(0,KeyProperties.AUTH_BIOMETRIC_STRONG);
+        else builder.setUserAuthenticationValidityDurationSeconds(-1);
+        if(android.os.Build.VERSION.SDK_INT>=24)builder.setInvalidatedByBiometricEnrollment(true);
+        generator.init(builder.build());return generator.generateKey();
+    }
+
+    private BiometricPrompt biometricPrompt(PluginCall call, String title, BiometricPrompt.AuthenticationCallback callback) {
+        call.setKeepAlive(true);
+        return new BiometricPrompt((FragmentActivity)getActivity(),ContextCompat.getMainExecutor(getContext()),callback);
+    }
+
+    private BiometricPrompt.PromptInfo biometricPromptInfo(String title) {
+        return new BiometricPrompt.PromptInfo.Builder().setTitle(title)
+            .setSubtitle("Authenticate to unlock your encrypted MYFIN vault")
+            .setNegativeButtonText("Use passphrase or PIN")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).build();
+    }
+
+    @PluginMethod
+    public synchronized void biometricStatus(PluginCall call) {
+        JSObject result=new JSObject();
+        boolean enabled=prefs().contains(BIO_CIPHERTEXT)&&prefs().contains(BIO_IV)&&prefs().contains(BIO_DIGEST);
+        int available=new BiometricManager(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        result.put("enabled",enabled);
+        result.put("available",available==BiometricManager.BIOMETRIC_SUCCESS);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public synchronized void enableBiometric(PluginCall call) {
+        try{
+            if(!isUnlocked())throw new SecurityException("Unlock MYFIN with your passphrase or PIN before enabling biometrics.");
+            int available=new BiometricManager(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+            if(available!=BiometricManager.BIOMETRIC_SUCCESS)throw new IllegalStateException("Strong biometric authentication is not enrolled or available on this device.");
+            java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");store.load(null);if(store.containsAlias(BIO_ALIAS))store.deleteEntry(BIO_ALIAS);
+            SecretKey key=biometricKey(true);Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key);
+            byte[] token=new byte[32];new SecureRandom().nextBytes(token);
+            byte[] digest=MessageDigest.getInstance("SHA-256").digest(token);
+            BiometricPrompt prompt=biometricPrompt(call,"Enable MYFIN biometric unlock",new BiometricPrompt.AuthenticationCallback(){
+                @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
+                    try{
+                        Cipher authorized=result.getCryptoObject().getCipher();byte[] encrypted=authorized.doFinal(token);byte[] iv=authorized.getIV();
+                        boolean saved=prefs().edit().putString(BIO_CIPHERTEXT,Base64.encodeToString(encrypted,Base64.NO_WRAP))
+                            .putString(BIO_IV,Base64.encodeToString(iv,Base64.NO_WRAP)).putString(BIO_DIGEST,Base64.encodeToString(digest,Base64.NO_WRAP)).commit();
+                        if(!saved)throw new IllegalStateException("Unable to save biometric unlock material.");
+                        call.resolve();
+                    }catch(Exception e){call.reject("Unable to enable MYFIN biometric unlock.",e);}
+                    finally{Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);}
+                }
+                @Override public void onAuthenticationError(int code,CharSequence message){Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);call.reject("Biometric setup cancelled or unavailable: "+message);}
+                @Override public void onAuthenticationFailed(){android.util.Log.w("MYFIN_BIOMETRIC","Biometric enrollment attempt not recognized.");}
+            });
+            prompt.authenticate(biometricPromptInfo("Enable MYFIN biometric unlock"),new BiometricPrompt.CryptoObject(cipher));
+        }catch(Exception e){call.reject(e.getMessage()==null?"Unable to enable biometric unlock.":e.getMessage(),e);}
+    }
+
+    @PluginMethod
+    public synchronized void unlockWithBiometric(PluginCall call) {
+        try{
+            SharedPreferences p=prefs();requireCompleteOwner(p);
+            String storedCipher=p.getString(BIO_CIPHERTEXT,null),storedIv=p.getString(BIO_IV,null),storedDigest=p.getString(BIO_DIGEST,null);
+            if(storedCipher==null||storedIv==null||storedDigest==null)throw new IllegalStateException("Biometric unlock is not enabled. Use your passphrase or PIN.");
+            byte[] iv=Base64.decode(storedIv,Base64.NO_WRAP),ciphertext=Base64.decode(storedCipher,Base64.NO_WRAP),expected=Base64.decode(storedDigest,Base64.NO_WRAP);
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,biometricKey(false),new GCMParameterSpec(128,iv));
+            BiometricPrompt prompt=biometricPrompt(call,"Unlock MYFIN",new BiometricPrompt.AuthenticationCallback(){
+                @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
+                    byte[] token=null;
+                    try{
+                        token=result.getCryptoObject().getCipher().doFinal(ciphertext);
+                        byte[] actual=MessageDigest.getInstance("SHA-256").digest(token);
+                        boolean valid=MessageDigest.isEqual(expected,actual);Arrays.fill(actual,(byte)0);
+                        if(!valid)throw new SecurityException("Biometric unlock verification failed.");
+                        beginSession(p);call.resolve(session(p));
+                    }catch(Exception e){lockForLifecycle();call.reject("Biometric unlock failed. Use your passphrase or PIN.",e);}
+                    finally{if(token!=null)Arrays.fill(token,(byte)0);Arrays.fill(expected,(byte)0);Arrays.fill(ciphertext,(byte)0);}
+                }
+                @Override public void onAuthenticationError(int code,CharSequence message){call.reject("Biometric unlock cancelled or unavailable: "+message);}
+                @Override public void onAuthenticationFailed(){android.util.Log.w("MYFIN_BIOMETRIC","Biometric unlock attempt not recognized.");}
+            });
+            prompt.authenticate(biometricPromptInfo("Unlock MYFIN"),new BiometricPrompt.CryptoObject(cipher));
+        }catch(Exception e){call.reject(e.getMessage()==null?"Unable to unlock with biometrics.":e.getMessage(),e);}
+    }
+
+    @PluginMethod
+    public synchronized void disableBiometric(PluginCall call) {
+        try{
+            if(!isUnlocked())throw new SecurityException("Unlock MYFIN before changing biometric settings.");
+            java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");store.load(null);if(store.containsAlias(BIO_ALIAS))store.deleteEntry(BIO_ALIAS);
+            if(!prefs().edit().remove(BIO_CIPHERTEXT).remove(BIO_IV).remove(BIO_DIGEST).commit())throw new IllegalStateException("Unable to remove biometric settings.");
+            call.resolve();
+        }catch(Exception e){call.reject("Unable to disable biometric unlock.",e);}
     }
 
     @PluginMethod
