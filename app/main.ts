@@ -9,7 +9,10 @@ import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction, type FinanceAccountBalance, type FinancialSummary } from "../src/finance/finance-service.js";
 import { BudgetService } from "../src/finance/budget-service.js";
 import { BusinessVaultService, type LocalBusinessProfile, type OpenBusinessVault } from "../src/finance/business-vault.js";
-import { ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
+import { daysInEthiopianMonth, ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
+import { calendarDateToGregorian, calendarMonthNames } from "../src/calendar/ethiopian-locale.js";
+import { compareDailyPractice, compareStrategicObjectives, reportingRange, validateFiveYearPlan, type StrategicPlan } from "../src/reports/reporting-periods.js";
+import { MYFIN_APP_ECOSYSTEM } from "../src/integration/app-ecosystem.js";
 import { SUBSCRIPTION_CATALOG } from "../src/subscriptions/catalog.js";
 import type { CalendarSystem } from "../src/ledger/ledger.js";
 import migration001 from "../migrations/001_finance_and_outbox.sql?raw";
@@ -91,6 +94,9 @@ async function loadSettings() {
   const values = new Map(rows.map(row=>[row.setting_key,row.setting_value]));
   const savedName=values.get("profile.displayName");if(savedName)$<HTMLInputElement>("profileName").value=savedName;
   const savedPhone=values.get("profile.phone");if(savedPhone!==undefined)$<HTMLInputElement>("profilePhone").value=savedPhone;
+  for(const key of ["firstName","fatherName","lastName","email","sex","birthDateCalendar","birthDateYear","birthDateMonth","birthDateDay"]){const value=values.get("profile."+key);const node=document.getElementById("profile"+key.charAt(0).toUpperCase()+key.slice(1)) as HTMLInputElement|HTMLSelectElement|null;if(value!==undefined&&node)node.value=value;}
+  if(values.get("profile.displayName"))$<HTMLInputElement>("profileName").value=values.get("profile.displayName")!;
+  if($("profileBirthCalendar"))updateBirthMonthOptions("profile");
   const savedLocale=values.get("profile.locale");if(savedLocale==="am"||savedLocale==="en")$<HTMLSelectElement>("profileLocale").value=savedLocale==="am"?"am-ET":"en-ET";
   renderProfileAvatar(values.get("profile.avatar.dataUrl"));
   for (const type of ["income","expense"] as const) {
@@ -110,6 +116,27 @@ function renderCategoryOptions(type: "income"|"expense") {
   select.value=state.categories[type].includes(previous)?previous:(state.categories[type][0]??"");
 }
 function formatIsoDate(date: {year:number;month:number;day:number}) { return String(date.year).padStart(4,"0")+"-"+String(date.month).padStart(2,"0")+"-"+String(date.day).padStart(2,"0"); }
+function localTodayIso(): string {
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  return formatIsoDate({year:Number(parts.find(x=>x.type==="year")?.value),month:Number(parts.find(x=>x.type==="month")?.value),day:Number(parts.find(x=>x.type==="day")?.value)});
+}
+function updateBirthMonthOptions(prefix:"owner"|"profile") {
+  const calendar=$<HTMLSelectElement>(prefix+"BirthCalendar").value as "ETHIOPIAN"|"GREGORIAN";
+  const locale=(prefix==="owner"?$<HTMLSelectElement>("onboardingLocale").value:$<HTMLSelectElement>("language").value)==="en"?"en":"am";
+  const select=$<HTMLSelectElement>(prefix+"BirthMonth"), prior=Number(select.value)||1, names=calendarMonthNames(calendar,locale);
+  select.innerHTML=names.map((name,index)=>'<option value="'+(index+1)+'">'+escapeHtml(name)+'</option>').join("");
+  select.value=String(Math.min(prior,names.length));
+  const year=Number($<HTMLInputElement>(prefix+"BirthYear").value),month=Number(select.value);
+  const max=calendar==="ETHIOPIAN"?(year>0?daysInEthiopianMonth(year,month):30):new Date(Date.UTC(year||2000,month,0)).getUTCDate();
+  const day=$<HTMLInputElement>(prefix+"BirthDay");day.max=String(max);if(Number(day.value)>max)day.value=String(max);
+}
+function readBirthDate(prefix:"owner"|"profile") {
+  const calendar=$<HTMLSelectElement>(prefix+"BirthCalendar").value as "ETHIOPIAN"|"GREGORIAN";
+  const year=Number($<HTMLInputElement>(prefix+"BirthYear").value),month=Number($<HTMLSelectElement>(prefix+"BirthMonth").value),day=Number($<HTMLInputElement>(prefix+"BirthDay").value);
+  if(!Number.isSafeInteger(year)||year<1||!Number.isSafeInteger(month)||month<1||!Number.isSafeInteger(day)||day<1)throw new Error("Enter a complete date of birth.");
+  const canonical=calendarDateToGregorian({year,month,day,calendar});
+  return {canonical:formatIsoDate(canonical),calendar,year:String(year),month:String(month),day:String(day)};
+}
 function setEntryDateToday() {
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Addis_Ababa",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const year=Number(parts.find(part=>part.type==="year")?.value),month=Number(parts.find(part=>part.type==="month")?.value),day=Number(parts.find(part=>part.type==="day")?.value);
@@ -457,6 +484,7 @@ function applyLanguage(language: "am"|"en") {
     "Create the owner vault. Your passphrase protects access to the encrypted local finance database.": "የባለቤት ማከማቻውን ይፍጠሩ። የይለፍ ሐረግዎ የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ይጠብቃል።",
     "Locked · Encrypted local vault": "ተቆልፏል · የተመሰጠረ የአካባቢ ማከማቻ"
   });
+    "First name": "የመጀመሪያ ስም","Father name":"የአባት ስም","Last name":"የአያት ስም","Email · ኢሜይል":"ኢሜይል","Phone number · ስልክ ቁጥር":"ስልክ ቁጥር","Sex · ፆታ":"ፆታ","Birth date calendar":"የልደት ቀን አቆጣጠር","Year · ዓመት":"ዓመት","Month · ወር":"ወር","Day · ቀን":"ቀን","Password · የይለፍ ቃል":"የይለፍ ቃል","Confirm password · የይለፍ ቃል ያረጋግጡ":"የይለፍ ቃል ያረጋግጡ","Welcome to MYFIN":"እንኳን ወደ MYFIN በደህና መጡ","Manage personal and business workspaces separately.":"የግልና የንግድ የሥራ ቦታዎችን በተለያየ መንገድ ያስተዳድሩ።","Your financial database is encrypted on this device.":"የፋይናንስ ዳታቤዝዎ በዚህ መሣሪያ ላይ ተመስጥሯል።","Track daily to annual performance and long-term goals.":"ከዕለታዊ እስከ ዓመታዊ አፈጻጸምና የረጅም ጊዜ ግቦችን ይከታተሉ።","Export encrypted backups and restore them with your recovery key.":"የተመሰጠሩ ቅጂዎችን ያውጡ እና በመመለሻ ቁልፍዎ ይመልሱ።","Continue to registration · ወደ ምዝገባ ይቀጥሉ":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial · ትምህርቱን ዝለል":"ትምህርቱን ዝለል","Daily":"በየቀኑ","Weekly":"በየሳምንቱ","Monthly":"በየወሩ","Quarterly":"በየሩብ ዓመቱ","Annual":"በየዓመቱ","Reporting period":"የሪፖርት ጊዜ","Five-year strategic plan · የአምስት ዓመት ስትራቴጂክ ዕቅድ":"የአምስት ዓመት ስትራቴጂክ ዕቅድ","Save five-year plan":"የአምስት ዓመት ዕቅድ ያስቀምጡ","Record daily practice":"የዕለት ተዕለት ልምምድ ይመዝግቡ","Profile & app management":"መገለጫና የመተግበሪያ አስተዳደር","Connected applications · የተገናኙ መተግበሪያዎች":"የተገናኙ መተግበሪያዎች","Lock MYFIN":"MYFIN ቆልፍ",
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
@@ -503,15 +531,20 @@ function renderCharts(income:bigint,expense:bigint){
 }
 
 function renderReports(income: bigint, expense: bigint) {
+  const anchor=localTodayIso(),period=$<HTMLSelectElement>("reportPeriod").value as "daily"|"weekly"|"monthly"|"quarterly"|"annual",calendar=$<HTMLSelectElement>("reportCalendar").value as "ETHIOPIAN"|"GREGORIAN";
+  const range=reportingRange(period,anchor,calendar),entries=state.entries.filter(entry=>entry.effectiveDate>=range.start&&entry.effectiveDate<=range.end);
+  const periodIncome=entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n),periodExpense=entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
+  income=periodIncome;expense=periodExpense;
+  $("reportRange").textContent=range.label+" · "+range.start+" – "+range.end;
   $("reportIncome").textContent = money(income.toString());
   $("reportExpense").textContent = money(expense.toString());
   $("reportNet").textContent = money((income-expense).toString());
-  $("reportCount").textContent = String(state.entries.length);
+  $("reportCount").textContent = String(entries.length);
   const max = income > expense ? income : expense;
   $("incomeBar").style.width = (max === 0n ? 0 : Number(income * 100n / max)) + "%";
   $("expenseBar").style.width = (max === 0n ? 0 : Number(expense * 100n / max)) + "%";
   const groups = new Map<string,bigint>();
-  for (const entry of state.entries) groups.set(entry.category, (groups.get(entry.category) ?? 0n) + BigInt(entry.amountMinor) * (entry.type === "expense" ? -1n : 1n));
+  for (const entry of entries) groups.set(entry.category, (groups.get(entry.category) ?? 0n) + BigInt(entry.amountMinor) * (entry.type === "expense" ? -1n : 1n));
   $("categoryReport").innerHTML = [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,value]) => "<div class='settingsrow'><span>"+escapeHtml(name)+"</span><b>"+money(value.toString())+"</b></div>").join("") || "<p class='muted'>No posted transactions are available for this workspace.</p>";
   renderCharts(income,expense);
 }
@@ -589,6 +622,8 @@ async function boot() {
     ]);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
     await loadSettings();
+    await renderStrategicPlan();
+    renderEcosystemApps();
     if(localFirstBuild && localOwnerId){
       localBusinessVaultService=new BusinessVaultService(db,new AndroidKeystoreSecretProvider(),localOwnerId,FINANCE_MIGRATIONS);
       localBusinessProfiles=[...(await localBusinessVaultService.listBusinesses())];
@@ -773,6 +808,19 @@ async function openApplication(profile: PublicProfile) {
     await refresh();
   }
 }
+async function renderStrategicPlan() {
+  if(!state.settingsDb)return;
+  const rows=await state.settingsDb.query<{setting_key:string;setting_value:string}>("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN (?,?)",["strategy.plan","strategy.dailyPractice"]);
+  const values=new Map(rows.map(x=>[x.setting_key,x.setting_value]));
+  const planRaw=values.get("strategy.plan"),practiceRaw=values.get("strategy.dailyPractice");
+  const summary=$("strategyPlanSummary");
+  if(planRaw){try{const plan=JSON.parse(planRaw) as StrategicPlan;const objective=plan.objectives[0];if(objective){const comparisons=compareStrategicObjectives(plan,[{objectiveId:objective.id,actual:objective.baseline}]);const item=comparisons[0]!;summary.innerHTML="<article class=\"plan-card\"><h3>"+escapeHtml(plan.title)+"</h3><p>"+escapeHtml(objective.title)+" · "+objective.baseline+" → "+objective.target+" "+escapeHtml(objective.unit)+"</p><div class=\"progress-track\"><div class=\"progress-fill\" style=\"width:"+item.progressPercent+"%\"></div></div><small>Five-year objective saved · actual updates are user-entered in this phase.</small></article>";}}catch{summary.textContent="Saved strategic plan could not be read.";}}
+  if(practiceRaw){try{const p=JSON.parse(practiceRaw) as {planned:number;completed:number};const result=compareDailyPractice(p.planned,p.completed);$("dailyPracticeSummary").textContent=result.completed+" / "+result.planned+" completed · "+Math.round(result.completionPercent)+"%";}catch{/* ignore malformed optional setting */}}
+}
+function renderEcosystemApps(){
+  const labels:Record<string,string>={"contract-ready":"Contract ready · connection pending",planned:"Planned · not yet available",external:"External integration · review required"};
+  $("ecosystemApps").innerHTML=MYFIN_APP_ECOSYSTEM.map(app=>"<article class=\"settingsrow\"><span><b>"+escapeHtml(app.name)+"</b><small style=\"display:block\">"+escapeHtml(app.description)+"</small></span><small>"+escapeHtml(labels[app.availability])+"</small></article>").join("");
+}
 function renderSubscriptionCatalog() {
   const plans=SUBSCRIPTION_CATALOG;
   $("subscriptionPlans").innerHTML=plans.map(plan=>"<article class='plan-card'><h3>"+escapeHtml(plan.name)+"</h3><p>"+escapeHtml(plan.audience)+" · "+(plan.price?escapeHtml(plan.price.amountMinor+" "+plan.price.currency+" / "+plan.price.interval):"ዋጋ ገና አልተወሰነም · Price not configured")+"</p><ul>"+plan.features.map(feature=>"<li>"+escapeHtml(feature)+"</li>").join("")+"</ul><small>Limits: "+Object.entries(plan.limits).map(([key,value])=>escapeHtml(key.replace(/[A-Z]/g,m=>" "+m.toLowerCase())+": "+(value===null?"Unlimited":String(value)))).join(" · ")+"</small>"+(plan.mode==="free"?"":"<p class='muted'>Checkout is disabled until a billing provider and verified prices are configured.</p>")+"</article>").join("");
@@ -802,6 +850,14 @@ async function loadSubscriptions() {
 }
 function wireEvents() {
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
+  const completeTutorial=()=>{try{localStorage.setItem("myfin:onboarding:tutorial:v1","complete");}catch{/* onboarding still proceeds if storage is unavailable */}$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;$("welcomeTutorial").hidden=true;$("authTitle").hidden=false;$("authIntro").hidden=false;$("ownerEnrollForm").hidden=false;applyLanguage($<HTMLSelectElement>("onboardingLocale").value==="en"?"en":"am");updateBirthMonthOptions("owner");};
+  $("onboardingContinue").addEventListener("click",completeTutorial);$("onboardingSkip").addEventListener("click",completeTutorial);
+  $("onboardingLocale").addEventListener("change",()=>{const locale=$<HTMLSelectElement>("onboardingLocale").value as "am"|"en";$<HTMLSelectElement>("ownerLocale").value=locale;applyLanguage(locale);updateBirthMonthOptions("owner");});
+  for(const prefix of ["owner","profile"] as const){$<HTMLSelectElement>(prefix+"BirthCalendar").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLInputElement>(prefix+"BirthYear").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLSelectElement>(prefix+"BirthMonth").addEventListener("change",()=>updateBirthMonthOptions(prefix));}
+  $("reportPeriod").addEventListener("change",()=>renderReports(0n,0n));$("reportCalendar").addEventListener("change",()=>renderReports(0n,0n));
+  $("strategyPlanForm").addEventListener("submit",async event=>{event.preventDefault();try{const plan:StrategicPlan={id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyTitle").value.trim(),startDate:$<HTMLInputElement>("strategyStart").value,endDate:$<HTMLInputElement>("strategyEnd").value,objectives:[{id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyObjective").value.trim(),metric:"user-defined",baseline:Number($<HTMLInputElement>("strategyBaseline").value),target:Number($<HTMLInputElement>("strategyTarget").value),unit:"user-defined"}]};validateFiveYearPlan(plan);await saveSetting("strategy.plan",JSON.stringify(plan));await renderStrategicPlan();toast("Five-year strategic plan saved securely.");}catch(error){toast(error instanceof Error?error.message:"Strategic plan could not be saved.");}});
+  $("dailyPracticeForm").addEventListener("submit",async event=>{event.preventDefault();try{const planned=Number($<HTMLInputElement>("practicePlanned").value),completed=Number($<HTMLInputElement>("practiceCompleted").value),comparison=compareDailyPractice(planned,completed);await saveSetting("strategy.dailyPractice",JSON.stringify({date:localTodayIso(),planned,completed}));$("dailyPracticeSummary").textContent=comparison.completed+" / "+comparison.planned+" · "+Math.round(comparison.completionPercent)+"%";}catch(error){toast(error instanceof Error?error.message:"Daily practice could not be recorded.");}});
+  renderEcosystemApps();
   document.querySelectorAll<HTMLElement>("[data-add]").forEach(b=>b.addEventListener("click",()=>{const type=b.dataset.add;if(type==="income"||type==="expense"||type==="transfer")openEntry(type);}));
   document.querySelectorAll<HTMLElement>("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter!;document.querySelectorAll("[data-filter]").forEach(x=>x.classList.toggle("selected",x===b));render();}));
   $("entryType").addEventListener("change",()=>{const type=$<HTMLSelectElement>("entryType").value as EntryType;$("transferAccountField").hidden=type!=="transfer";if(type!=="transfer")renderCategoryOptions(type);});
@@ -963,11 +1019,15 @@ function wireEvents() {
   $("saveProfile").addEventListener("click",async()=>{
     const displayName=$<HTMLInputElement>("profileName").value.trim();
     const phone=$<HTMLInputElement>("profilePhone").value.trim();
+    const first=$<HTMLInputElement>("profileFirstName").value.trim(),father=$<HTMLInputElement>("profileFatherName").value.trim(),last=$<HTMLInputElement>("profileLastName").value.trim(),email=$<HTMLInputElement>("profileEmail").value.trim().toLowerCase(),sex=$<HTMLSelectElement>("profileSex").value;
     const locale=$<HTMLSelectElement>("profileLocale").value as "am-ET"|"en-ET";
     if(displayName.length<2){toast("Enter a display name with at least two characters.");return;}
     if(localFirstBuild){
       try{
+        const birth=readBirthDate("profile");
         await saveSetting("profile.displayName",displayName);
+        await saveSetting("profile.firstName",first);await saveSetting("profile.fatherName",father);await saveSetting("profile.lastName",last);await saveSetting("profile.email",email);await saveSetting("profile.sex",sex);
+        await saveSetting("profile.birthDate",birth.canonical);await saveSetting("profile.birthDateCalendar",birth.calendar);await saveSetting("profile.birthDateYear",birth.year);await saveSetting("profile.birthDateMonth",birth.month);await saveSetting("profile.birthDateDay",birth.day);
         await saveSetting("profile.phone",phone);
         await saveSetting("profile.locale",locale==="am-ET"?"am":"en");
         $<HTMLSelectElement>("language").value=locale==="am-ET"?"am":"en";
@@ -1070,13 +1130,17 @@ function wireEvents() {
     const confirmation=$<HTMLInputElement>("ownerEnrollConfirm").value;
     try{
       if(credential!==confirmation)throw new Error("The passphrases do not match.");
-      const session=await localOwnerVault.enroll({
-        displayName:$<HTMLInputElement>("ownerDisplayName").value.trim(),
-        locale:$<HTMLSelectElement>("ownerLocale").value as "am"|"en",
-        unlockCredential:credential
-      });
-      $("ownerEnrollForm").reset();
+      const first=$<HTMLInputElement>("ownerFirstName").value.trim(),father=$<HTMLInputElement>("ownerFatherName").value.trim(),last=$<HTMLInputElement>("ownerLastName").value.trim();
+      const email=$<HTMLInputElement>("ownerEmail").value.trim().toLowerCase(),phone=$<HTMLInputElement>("ownerPhone").value.trim(),sex=$<HTMLSelectElement>("ownerSex").value;
+      if(!first||!father||!last||!email||!phone||!sex)throw new Error("Complete all required profile fields.");
+      if(!/^\\+?[0-9 ()-]{7,24}$/.test(phone))throw new Error("Enter a valid phone number.");
+      const birth=readBirthDate("owner"),displayName=[first,father,last].join(" ");
+      const locale=$<HTMLSelectElement>("ownerLocale").value as "am"|"en";
+      const session=await localOwnerVault.enroll({displayName,locale,unlockCredential:credential});
       await openLocalWorkspace(session);
+      for(const [key,value] of Object.entries({firstName:first,fatherName:father,lastName:last,displayName,email,phone,sex,birthDate:birth.canonical,birthDateCalendar:birth.calendar,birthDateYear:birth.year,birthDateMonth:birth.month,birthDateDay:birth.day,locale}))await saveSetting("profile."+key,value);
+      $<HTMLInputElement>("profileName").value=displayName;$<HTMLInputElement>("profileEmail").value=email;$<HTMLInputElement>("profilePhone").value=phone;$<HTMLInputElement>("profileFirstName").value=first;$<HTMLInputElement>("profileFatherName").value=father;$<HTMLInputElement>("profileLastName").value=last;$<HTMLSelectElement>("profileSex").value=sex;$<HTMLSelectElement>("profileBirthCalendar").value=birth.calendar;$<HTMLInputElement>("profileBirthYear").value=birth.year;updateBirthMonthOptions("profile");$<HTMLSelectElement>("profileBirthMonth").value=birth.month;$<HTMLInputElement>("profileBirthDay").value=birth.day;
+      $("ownerEnrollForm").reset();
     }catch(error){authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
     finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";}
   });
@@ -1334,13 +1398,17 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
   const [hasPin,biometric]=hasOwner?await Promise.all([localOwnerVault.hasPin().catch(()=>false),localOwnerVault.biometricStatus().catch(()=>({enabled:false,available:false}))]):[false,{enabled:false,available:false}];
   const am=document.documentElement.lang==="am";
-  $("ownerEnrollForm").hidden=hasOwner;$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
+  const acceptanceMode=import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_ACCEPTANCE==="1";let tutorialSeen=false;try{tutorialSeen=localStorage.getItem("myfin:onboarding:tutorial:v1")==="complete";}catch{/* treat as first launch */}
+  $("welcomeTutorial").hidden=hasOwner||acceptanceMode||tutorialSeen;
+  $("authTitle").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;$("authIntro").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;
+  $("ownerEnrollForm").hidden=hasOwner||(!acceptanceMode&&!tutorialSeen);$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
+  if(!hasOwner){$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;updateBirthMonthOptions("owner");}
   $("ownerBiometricUnlock").hidden=!hasOwner||!biometric.enabled;
   $("pinStatus").textContent=hasPin?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ሐረጉም አሁንም ይገኛል።":"PIN unlock is enabled. Your passphrase remains available."):(am?"የአካባቢ ፒን አልተዘጋጀም።":"No local PIN is configured.");
   $("biometricSettingsButton").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock"):(am?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
   $("biometricStatus").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።":"Biometric unlock is enabled on this device."):(biometric.available?(am?"ጠንካራ ባዮሜትሪክ ማረጋገጫ ዝግጁ ነው።":"Strong biometrics are available on this device."):(am?"ጠንካራ ባዮሜትሪክ አልተመዘገበም ወይም አይገኝም።":"Strong biometrics are not available or not enrolled."));
-  $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የአካባቢ MYFIN ማከማቻ ይፍጠሩ":"Create your local MYFIN vault");
-  $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ሐረግዎን ያስገቡ።":"Your finance data stays on this device. Enter your local passphrase to continue."):(am?"የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ለመጠበቅ የባለቤት ማከማቻን ይፍጠሩ።":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.");
+  $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የMYFIN መለያ ይፍጠሩ":"Create your MYFIN profile");
+  $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የይለፍ ቃልዎን ያስገቡ።":"Your finance data stays on this device. Enter your password to continue."):(am?"የግል መረጃዎን ያስገቡ እና የተመሰጠረ የMYFIN ማከማቻ ይፍጠሩ።":"Enter your profile details and create your encrypted MYFIN vault.");
   clearAuthError();
 }
 async function refreshLocalSecuritySettings() {
