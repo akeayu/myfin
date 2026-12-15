@@ -199,6 +199,26 @@ function applyLanguage(language: "am"|"en") {
     "Members":"አባላት","No members are listed.":"ምንም አባላት አልተዘረዘሩም።",
     "owner":"ባለቤት","admin":"አስተዳዳሪ","finance_manager":"የፋይናንስ አስተዳዳሪ","viewer":"ተመልካች"
   });
+  Object.assign(translations,{
+    "Register a business":"ንግድ ይመዝግቡ","No business is registered on this device yet.":"በዚህ መሣሪያ ላይ ገና ንግድ አልተመዘገበም።",
+    "Register a business to add a business workspace.":"የንግድ የሥራ ቦታ ለመጨመር ንግድዎን ይመዝግቡ።",
+    "Business registration is available after local owner setup.":"የንግድ ምዝገባ የአካባቢ ባለቤት ማዋቀር ከተጠናቀቀ በኋላ ይገኛል።",
+    "Business registration was not found for this owner.":"የንግድ ምዝገባው ለዚህ ባለቤት አልተገኘም።",
+    "This business workspace is suspended.":"ይህ የንግድ የሥራ ቦታ ታግዷል።",
+    "Enter the business-specific password to resume registration.":"ምዝገባውን ለመቀጠል የንግድ ልዩ የይለፍ ቃል ያስገቡ።",
+    "This business requires its business-specific password.":"ይህ ንግድ የራሱን የይለፍ ቃል ይፈልጋል።",
+    "This business workspace is not active for the current owner.":"ይህ የንግድ የሥራ ቦታ ለአሁኑ ባለቤት ንቁ አይደለም።",
+    "Business vault setup is incomplete but its registration record was preserved. Retry setup; no existing finance data was deleted. ":"የንግድ ማከማቻ ማዋቀር አልተጠናቀቀም፤ የምዝገባ መዝገቡ ተጠብቋል። እንደገና ይሞክሩ፤ ያለ የፋይናንስ ውሂብ አልተሰረዘም። ",
+    "Business workspace registered and encrypted.":"የንግድ የሥራ ቦታ ተመዝግቦ ተመስጥሯል።",
+    "Legal business name":"ሕጋዊ የንግድ ስም","Display name":"መጠሪያ ስም",
+    "Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)","Base currency":"መሠረታዊ ገንዘብ",
+    "Business password (10–128 characters)":"የንግድ የይለፍ ቃል (10–128 ቁምፊ)",
+    "Confirm business password":"የንግድ የይለፍ ቃል ያረጋግጡ",
+    "Use my personal MYFIN password":"የግል MYFIN የይለፍ ቃሌን ተጠቀም",
+    "Use a separate business password":"የተለየ የንግድ የይለፍ ቃል ተጠቀም",
+    "Register business and create encrypted workspace":"ንግድ ይመዝግቡ እና የተመሰጠረ የሥራ ቦታ ይፍጠሩ",
+    "Business registration failed.":"የንግድ ምዝገባ አልተሳካም።"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
@@ -1111,6 +1131,7 @@ async function startAuthentication() {
   }catch(error){authView("login");authError(error instanceof Error?error.message:"Unable to verify the saved MYFIN session.");}
 }
 wireEvents();
+$("localBusinessPanel").hidden=!localFirstBuild;
 const LOCAL_IDLE_LOCK_MS=5*60*1000;
 let localIdleLockTimer:number|undefined;
 let localLastActivityAt=Date.now();
