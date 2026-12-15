@@ -11,7 +11,6 @@ const marker=registerPlugin<SmokeMarker>("MyfinSmokeMarker");
 const status=document.querySelector<HTMLPreElement>("#status");
 async function emit(message:string):Promise<void>{
   if(status)status.textContent=message;
-  console.log(message);
   await marker.emit({message});
 }
 async function fail(message:string):Promise<never>{
