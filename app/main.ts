@@ -655,6 +655,24 @@ function wireEvents() {
     finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockPin").value="";}
   });
   $("useOwnerPassphrase").addEventListener("click",()=>{$("ownerPinUnlockForm").hidden=true;$("ownerUnlockForm").hidden=false;$<HTMLInputElement>("ownerUnlockCredential").focus();});
+  $("ownerBiometricUnlock").addEventListener("click",async()=>{
+    const button=$<HTMLButtonElement>("ownerBiometricUnlock");button.disabled=true;
+    try{const session=await localOwnerVault.unlockWithBiometric();await openLocalWorkspace(session);}
+    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Biometric unlock failed. Use your PIN or passphrase.");}
+    finally{button.disabled=false;}
+  });
+  $("biometricSettingsButton").addEventListener("click",async()=>{
+    const button=$<HTMLButtonElement>("biometricSettingsButton");button.disabled=true;
+    try{
+      const status=await localOwnerVault.biometricStatus();
+      if(status.enabled){await localOwnerVault.disableBiometric();toast("Biometric unlock disabled.");}
+      else{if(!status.available)throw new Error("Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.");await localOwnerVault.enableBiometric();toast("Biometric unlock enabled securely.");}
+      const next=await localOwnerVault.biometricStatus();
+      button.textContent=next.enabled?"Disable biometric unlock":"Enable biometric unlock";
+      $("biometricStatus").textContent=next.enabled?"Biometric unlock is enabled on this device.":"Biometric unlock is not enabled.";
+    }catch(error){toast(error instanceof Error?error.message:"Biometric settings could not be changed.");}
+    finally{button.disabled=false;}
+  });
   $("setPinForm").addEventListener("submit",async event=>{
     event.preventDefault();const pin=$<HTMLInputElement>("newOwnerPin").value,confirm=$<HTMLInputElement>("confirmOwnerPin").value;
     if(pin!==confirm){toast("The PIN entries do not match.");return;}
@@ -840,9 +858,12 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   $("authGate").hidden=false;$("application").hidden=true;
   $("localOwnerPanel").hidden=false;
   document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
-  const hasPin=hasOwner?await localOwnerVault.hasPin().catch(()=>false):false;
+  const [hasPin,biometric]=hasOwner?await Promise.all([localOwnerVault.hasPin().catch(()=>false),localOwnerVault.biometricStatus().catch(()=>({enabled:false,available:false}))]):[false,{enabled:false,available:false}];
   $("ownerEnrollForm").hidden=hasOwner;$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
+  $("ownerBiometricUnlock").hidden=!hasOwner||!biometric.enabled;
   $("pinStatus").textContent=hasPin?"PIN unlock is enabled. Your passphrase remains available.":"No local PIN is configured.";
+  $("biometricSettingsButton").textContent=biometric.enabled?"Disable biometric unlock":"Enable biometric unlock";
+  $("biometricStatus").textContent=biometric.enabled?"Biometric unlock is enabled.":biometric.available?"Strong biometrics are available on this device.":"Strong biometrics are not available or not enrolled.";
   const am=document.documentElement.lang==="am";
   $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የአካባቢ MYFIN ማከማቻ ይፍጠሩ":"Create your local MYFIN vault");
   $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ሐረግዎን ያስገቡ።":"Your finance data stays on this device. Enter your local passphrase to continue."):(am?"የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ለመጠበቅ የባለቤት ማከማቻን ይፍጠሩ።":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.");
