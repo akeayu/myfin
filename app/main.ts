@@ -1,6 +1,8 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
+import { MyfinEncryptedBackupService, type SqliteBackupPort } from "../src/security/encrypted-backup.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
 import { resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
@@ -24,6 +26,19 @@ import migration006 from "../migrations/006_business_vault_registry.sql?raw";
 
 type MyfinSmokeMarker = { emit(options: { message: string }): Promise<void> };
 const myfinSmokeMarker = registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker");
+const LOCAL_PERSONAL_DATABASE = "myfin_finance_v2";
+function createEncryptedBackupService(){return new MyfinEncryptedBackupService(CapacitorSQLite as unknown as SqliteBackupPort,new AndroidKeystoreSecretProvider());}
+async function restoreSelectedBackup(prefix:"owner"|"ownerUnlock"):Promise<boolean>{
+  const file=$<HTMLInputElement>(prefix==="owner"?"ownerBackupFile":"ownerUnlockBackupFile").files?.[0];
+  if(!file)return false;
+  if(file.size<64||file.size>100000000)throw new Error("Selected MYFIN backup file has an invalid size.");
+  const key=$<HTMLInputElement>(prefix==="owner"?"ownerBackupKey":"ownerUnlockBackupKey").value;
+  if(key.length<12||key.length>128)throw new Error("Enter the backup decryption key (12–128 characters).");
+  const serialized=await file.text();
+  const restored=await createEncryptedBackupService().restoreBackup(serialized,key,LOCAL_PERSONAL_DATABASE);
+  if(restored.database!==LOCAL_PERSONAL_DATABASE)throw new Error("The backup did not restore the personal MYFIN workspace.");
+  return true;
+}
 async function emitAcceptanceMarker(message: "MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:FAIL"): Promise<void> {
   try { await myfinSmokeMarker.emit({ message }); } catch { /* CI marker failure is reported by the bounded acceptance timeout. */ }
 }
@@ -640,7 +655,7 @@ async function boot() {
   try {
     if (localFirstBuild && !(await localOwnerVault.isUnlocked())) throw new Error("Unlock MYFIN before opening the encrypted finance database.");
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
-    const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : import.meta.env.VITE_MYFIN_PREVIEW === "1" ? "myfin_finance_preview" : "myfin_finance_v2", encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
+    const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : import.meta.env.VITE_MYFIN_PREVIEW === "1" ? "myfin_finance_preview" : LOCAL_PERSONAL_DATABASE, encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
     state.settingsDb=db;
     console.info("MYFIN_STARTUP_TIMING:database_open_ms",Math.round(performance.now()-bootStarted));
     const migrationStarted=performance.now();
@@ -895,6 +910,8 @@ function wireEvents() {
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
   const completeTutorial=()=>{try{localStorage.setItem("myfin:onboarding:tutorial:v1","complete");}catch{/* onboarding still proceeds if storage is unavailable */}$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;$("welcomeTutorial").hidden=true;$("authTitle").hidden=false;$("authIntro").hidden=false;$("ownerEnrollForm").hidden=false;applyLanguage($<HTMLSelectElement>("onboardingLocale").value==="en"?"en":"am");updateBirthMonthOptions("owner");};
   $("onboardingContinue").addEventListener("click",completeTutorial);$("onboardingSkip").addEventListener("click",completeTutorial);
+  for(const [id,statusId] of [["ownerBackupFile","ownerBackupStatus"],["ownerUnlockBackupFile","ownerUnlockBackupStatus"]] as const){$(id).addEventListener("change",()=>{const file=$<HTMLInputElement>(id).files?.[0];$(statusId).textContent=file?file.name+" · "+Math.ceil(file.size/1024)+" KB":"No backup selected.";});}
+  $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted MYFIN backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
   $("onboardingLocale").addEventListener("change",()=>{const locale=$<HTMLSelectElement>("onboardingLocale").value as "am"|"en";$<HTMLSelectElement>("ownerLocale").value=locale;applyLanguage(locale);updateBirthMonthOptions("owner");});
   for(const prefix of ["owner","profile"] as const){$<HTMLSelectElement>(prefix+"BirthCalendar").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLInputElement>(prefix+"BirthYear").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLSelectElement>(prefix+"BirthMonth").addEventListener("change",()=>updateBirthMonthOptions(prefix));}
   $("reportPeriod").addEventListener("change",()=>renderReports(0n,0n));$("reportCalendar").addEventListener("change",()=>renderReports(0n,0n));
@@ -1183,12 +1200,14 @@ function wireEvents() {
       const birth=readBirthDate("owner"),displayName=[first,father,last].join(" ");
       const locale=$<HTMLSelectElement>("ownerLocale").value as "am"|"en";
       const session=await localOwnerVault.enroll({displayName,locale,unlockCredential:credential});
+      const restored=await restoreSelectedBackup("owner");
       await openLocalWorkspace(session);
+      if(restored)toast("Encrypted personal workspace restored and verified.");
       for(const [key,value] of Object.entries({firstName:first,fatherName:father,lastName:last,displayName,email,phone,sex,birthDate:birth.canonical,birthDateCalendar:birth.calendar,birthDateYear:birth.year,birthDateMonth:birth.month,birthDateDay:birth.day,locale}))await saveSetting("profile."+key,value);
       $<HTMLInputElement>("profileName").value=displayName;$<HTMLInputElement>("profileEmail").value=email;$<HTMLInputElement>("profilePhone").value=phone;$<HTMLInputElement>("profileFirstName").value=first;$<HTMLInputElement>("profileFatherName").value=father;$<HTMLInputElement>("profileLastName").value=last;$<HTMLSelectElement>("profileSex").value=sex;$<HTMLSelectElement>("profileBirthCalendar").value=birth.calendar;$<HTMLInputElement>("profileBirthYear").value=birth.year;updateBirthMonthOptions("profile");$<HTMLSelectElement>("profileBirthMonth").value=birth.month;$<HTMLInputElement>("profileBirthDay").value=birth.day;
       $("ownerEnrollForm").reset();
-    }catch(error){authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
-    finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";}
+    }catch(error){try{if(await localOwnerVault.hasOwner()){await localOwnerVault.lock();await showLocalOwnerGate(true);}}catch{/* preserve the original enrollment or restore failure */}authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
+    finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";$<HTMLInputElement>("ownerBackupKey").value="";}
   });
   $("ownerPinUnlockForm").addEventListener("submit",async event=>{
     event.preventDefault();clearAuthError();const button=$<HTMLButtonElement>("ownerPinUnlockSubmit");button.disabled=true;
@@ -1230,11 +1249,14 @@ function wireEvents() {
       const nativeStarted=performance.now();
       const session=await localOwnerVault.unlock({ownerId:"",unlockCredential:credential});
       console.info("MYFIN_STARTUP_TIMING:native_owner_unlock_ms",Math.round(performance.now()-nativeStarted));
+      const restored=await restoreSelectedBackup("ownerUnlock");
       $("ownerUnlockForm").reset();
       $("authIntro").textContent="Opening encrypted workspace…";
       await openLocalWorkspace(session);
+      if(restored)toast("Encrypted personal workspace restored and verified.");
       console.info("MYFIN_STARTUP_TIMING:unlock_to_workspace_ms",Math.round(performance.now()-started));
     }catch(error){
+      await localOwnerVault.lock().catch(()=>undefined);
       await showLocalOwnerGate(true);
       authError(error instanceof Error?error.message:"Unable to unlock MYFIN.");
       console.error("MYFIN_OWNER_UNLOCK:FAIL",error);
