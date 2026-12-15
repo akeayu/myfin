@@ -84,7 +84,9 @@ jobs:
           cp "$apk" artifacts/app-debug.apk
           sha256sum "$apk" | tee artifacts/apk-sha256.txt
           printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" >> artifacts/apk-sha256.txt
-          unzip -p "$apk" assets/public/index.html | grep -q 'Create your MYFIN profile'
+          unzip -p "$apk" assets/public/index.html | grep -q 'id="welcomeTutorial"'
+          unzip -p "$apk" assets/public/index.html | grep -q 'id="ownerEnrollForm"'
+          unzip -l "$apk" | grep -q 'assets/public/index.html'
       - name: Verify KVM before emulator acceptance
         shell: bash
         run: |
