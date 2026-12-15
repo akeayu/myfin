@@ -4,17 +4,6 @@ on:
     branches:
       - feat/onboarding-ethiopian-profile-reports-integrations
       - fix/a3-exact-sha-gradle-full-app-acceptance
-    paths:
-      - 'app/**'
-      - 'src/**'
-      - 'native/android/**'
-      - 'scripts/**'
-      - 'migrations/**'
-      - 'tests/**'
-      - 'capacitor*.ts'
-      - 'vite*.ts'
-      - 'package.json'
-      - '.github/workflows/android-owner-vault-acceptance.yml'
   workflow_dispatch:
     inputs:
       target_sha:
