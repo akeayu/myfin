@@ -5,6 +5,7 @@ on:
       - feat/a3-financial-calendar-offline-iroka-foundation
       - fix/a3-keystore-fail-closed-sidecar
       - feat/a3-complete-product-foundation
+      - feat/onboarding-ethiopian-profile-reports-integrations
   pull_request:
     branches:
       - main
