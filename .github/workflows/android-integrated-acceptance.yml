@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/a3-integrated-full-app-account-transactions
+      - feat/onboarding-ethiopian-profile-reports-integrations
 permissions:
   contents: read
 jobs:
