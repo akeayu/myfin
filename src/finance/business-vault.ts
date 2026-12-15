@@ -2,11 +2,6 @@ import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqliteDatabase
 import { AndroidKeystoreSecretProvider } from "../security/android-keystore.js";
 import { FinanceService, type FinanceEntity } from "./finance-service.js";
 import { BudgetService } from "./budget-service.js";
-import migration001 from "../../migrations/001_finance_and_outbox.sql?raw";
-import migration002 from "../../migrations/002_outbox_leases.sql?raw";
-import migration003 from "../../migrations/003_finance_command_receipts.sql?raw";
-import migration004 from "../../migrations/004_account_lifecycle.sql?raw";
-import migration005 from "../../migrations/005_budgets_goals_settings.sql?raw";
 
 export type BusinessPasswordMode = "personal" | "business";
 export interface LocalBusinessProfile {
@@ -44,13 +39,6 @@ interface BusinessRegistryRow {
   country_code: string; base_currency: string; password_mode: BusinessPasswordMode;
   status: "provisioning" | "active" | "suspended"; created_at: string;
 }
-const FINANCE_MIGRATIONS = [
-  { id: "001_finance_and_outbox.sql", sql: migration001 },
-  { id: "002_outbox_leases.sql", sql: migration002 },
-  { id: "003_finance_command_receipts.sql", sql: migration003 },
-  { id: "004_account_lifecycle.sql", sql: migration004 },
-  { id: "005_budgets_goals_settings.sql", sql: migration005 }
-] as const;
 function profile(row: BusinessRegistryRow): LocalBusinessProfile {
   return Object.freeze({
     businessId: row.business_id, ownerId: row.owner_id, entityId: row.entity_id,
@@ -69,7 +57,8 @@ export class BusinessVaultService {
   constructor(
     private readonly registry: AsyncSqliteDatabase,
     private readonly keyProvider: AndroidKeystoreSecretProvider,
-    private readonly ownerId: string
+    private readonly ownerId: string,
+    private readonly migrations: readonly import("../storage/capacitor.js").AsyncSqlMigration[]
   ) {
     if (!ownerId.trim()) throw new Error("A local owner identity is required to register a business.");
   }
@@ -130,7 +119,7 @@ export class BusinessVaultService {
       database = await CapacitorSqliteDatabase.open({
         database:item.database_name, encrypted:true, encryptionSecretProvider:this.keyProvider, version:1
       });
-      await applyAsyncMigrations(database,FINANCE_MIGRATIONS);
+      await applyAsyncMigrations(database,this.migrations);
       const finance = new FinanceService(database);
       await finance.initialize([item.entity_id]);
       await this.registry.run(
