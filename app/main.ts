@@ -292,6 +292,33 @@ function applyLanguage(language: "am"|"en") {
     "Financial records are encrypted on the Android device. Account identity and organization access are verified by the MYFIN API. Account password recovery does not replace the encrypted local database key.":"የፋይናንስ መዝገቦች በAndroid መሣሪያ ላይ ይመሰጠራሉ። የመለያ ማንነትና የድርጅት መዳረሻ በMYFIN API ይረጋገጣሉ። የይለፍ ቃል ማግኛ የአካባቢያዊ የተመሰጠረ ዳታቤዝ ቁልፍን አይተካም።",
     "Back to profile":"ወደ መገለጫ ተመለስ"
   });
+  Object.assign(translations,{
+    "MYFIN — የገንዘብ አስተዳደር":"MYFIN — የገንዘብ አስተዳደር",
+    "UI preview build · Empty encrypted workspace. The listed chart-of-accounts entries are system setup, not sample transactions. Do not enter real financial records. · የቅድመ እይታ ግንባታ ነው፤ የሒሳብ መዝገቦቹ መነሻ የሂሳብ መዋቅር ናቸው።":"የቅድመ እይታ ስሪት ነው። የታዩት የሂሳብ መዋቅሮች የስርዓት መነሻ ቅንብሮች ናቸው እንጂ የሙከራ ግብይቶች አይደሉም። እውነተኛ የፋይናንስ መዝገቦችን አያስገቡ።",
+    "Financial pulse · የፋይናንስ ሁኔታ":"የፋይናንስ ሁኔታ",
+    "Spending mix · የወጪ ድርሻ":"የወጪ ድርሻ",
+    "ቋንቋ · Language":"ቋንቋ",
+    "የቀን አቆጣጠር · Calendar":"የቀን አቆጣጠር",
+    "የኢትዮጵያ · Ethiopian":"ኢትዮጵያዊ",
+    "ገጽታ · Appearance":"ገጽታ",
+    "Light · ብርሃን":"ብርሃን",
+    "Dark · ጨለማ":"ጨለማ",
+    "ETB · ብር":"ብር (ETB)",
+    "የንግድ መለያ ይመዝግቡ · Register a business":"የንግድ መለያ ይመዝግቡ",
+    "ሕጋዊ የንግድ ስም · Legal business name":"ሕጋዊ የንግድ ስም",
+    "የንግድ መጠሪያ ስም · Display name":"የንግድ መጠሪያ ስም",
+    "የምዝገባ ቁጥር · Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)",
+    "መሠረታዊ ገንዘብ · Base currency":"መሠረታዊ ገንዘብ",
+    "የንግድ መክፈቻ ዘዴ · Business unlock method":"የንግድ መክፈቻ ዘዴ",
+    "የተመዘገቡ ንግዶች · Registered businesses":"የተመዘገቡ ንግዶች",
+    "የግብይት ቀን · Date":"የግብይት ቀን",
+    "ምድብ · Category":"ምድብ",
+    "＋ አዲስ ምድብ ጨምር / Add new":"＋ አዲስ ምድብ ጨምር",
+    "ግብይቱ በSQLCipher የተመሰጠረ ዳታቤዝ ውስጥ በdouble-entry ledger ይመዘገባል።":"ግብይቱ በSQLCipher የተመሰጠረ ዳታቤዝ ውስጥ በድርብ ግቤት የሒሳብ መዝገብ ይመዘገባል።",
+    "የንግድ የይለፍ ቃል · Business password":"የንግድ የይለፍ ቃል",
+    "የምድብ ስም · Category name":"የምድብ ስም",
+    "Plan comparison · የእቅድ ንጽጽር":"የእቅድ ንጽጽር"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
