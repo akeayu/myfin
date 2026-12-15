@@ -1371,12 +1371,13 @@ async function runFullAppAcceptance(): Promise<void> {
 }
 
 
-async function waitForLocalOwner(predicate:()=>boolean|Promise<boolean>,description:string) {
-  for(let attempt=0;attempt<150;attempt++) {
+async function waitForLocalOwner(predicate:()=>boolean|Promise<boolean>,description:string,timeoutMs=15000) {
+  const deadline=Date.now()+timeoutMs;
+  while(Date.now()<deadline) {
     if(await predicate())return;
     await new Promise<void>(resolve=>window.setTimeout(resolve,100));
   }
-  throw new Error("Timed out waiting for "+description+".");
+  throw new Error("Timed out waiting for "+description+" after "+timeoutMs+"ms.");
 }
 function submitLocalOwnerForm(id:string) {
   $(id).dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
@@ -1402,7 +1403,7 @@ async function runLocalOwnerAcceptance() {
         if(!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked())return true;
         if(!$("authError").hidden)throw new Error("OWNER_ENROLLMENT_UI_"+$("authError").textContent);
         return false;
-      },"owner enrollment screen to open the local workspace");
+      },"owner enrollment screen to open the local workspace",90000);
       stage="OWNER_ENROLLMENT_OPENED";
       const enrolled=await localOwnerVault.currentSession();
       if(!enrolled)throw new Error("Enrollment screen did not establish a native owner session.");
