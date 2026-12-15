@@ -489,6 +489,22 @@ function applyLanguage(language: "am"|"en") {
   Object.assign(translations,{
     "First name": "የመጀመሪያ ስም","Father name":"የአባት ስም","Last name":"የአያት ስም","Email · ኢሜይል":"ኢሜይል","Phone number · ስልክ ቁጥር":"ስልክ ቁጥር","Sex · ፆታ":"ፆታ","Birth date calendar":"የልደት ቀን አቆጣጠር","Year · ዓመት":"ዓመት","Month · ወር":"ወር","Day · ቀን":"ቀን","Password · የይለፍ ቃል":"የይለፍ ቃል","Confirm password · የይለፍ ቃል ያረጋግጡ":"የይለፍ ቃል ያረጋግጡ","Welcome to MYFIN":"እንኳን ወደ MYFIN በደህና መጡ","Manage personal and business workspaces separately.":"የግልና የንግድ የሥራ ቦታዎችን በተለያየ መንገድ ያስተዳድሩ።","Your financial database is encrypted on this device.":"የፋይናንስ ዳታቤዝዎ በዚህ መሣሪያ ላይ ተመስጥሯል።","Track daily to annual performance and long-term goals.":"ከዕለታዊ እስከ ዓመታዊ አፈጻጸምና የረጅም ጊዜ ግቦችን ይከታተሉ።","Export encrypted backups and restore them with your recovery key.":"የተመሰጠሩ ቅጂዎችን ያውጡ እና በመመለሻ ቁልፍዎ ይመልሱ።","Continue to registration · ወደ ምዝገባ ይቀጥሉ":"ወደ ምዝገባ ይቀጥሉ","Skip tutorial · ትምህርቱን ዝለል":"ትምህርቱን ዝለል","Daily":"በየቀኑ","Weekly":"በየሳምንቱ","Monthly":"በየወሩ","Quarterly":"በየሩብ ዓመቱ","Annual":"በየዓመቱ","Reporting period":"የሪፖርት ጊዜ","Five-year strategic plan · የአምስት ዓመት ስትራቴጂክ ዕቅድ":"የአምስት ዓመት ስትራቴጂክ ዕቅድ","Save five-year plan":"የአምስት ዓመት ዕቅድ ያስቀምጡ","Record daily practice":"የዕለት ተዕለት ልምምድ ይመዝግቡ","Profile & app management":"መገለጫና የመተግበሪያ አስተዳደር","Connected applications · የተገናኙ መተግበሪያዎች":"የተገናኙ መተግበሪያዎች","Lock MYFIN":"MYFIN ቆልፍ",
   });
+  Object.assign(translations,{
+    "WELCOME TO MYFIN":"እንኳን ወደ MYFIN በደህና መጡ","እንኳን ወደ MYFIN በደህና መጡ":"Welcome to MYFIN",
+    "Choose your language · ቋንቋ ይምረጡ":"ቋንቋ ይምረጡ","First name · የመጀመሪያ ስም":"የመጀመሪያ ስም","Father name · የአባት ስም":"የአባት ስም","Last name · የአያት ስም":"የአያት ስም",
+    "Choose · ይምረጡ":"ይምረጡ","Female · ሴት":"ሴት","Male · ወንድ":"ወንድ","Other · ሌላ":"ሌላ","Prefer not to say · መግለጽ አልፈልግም":"መግለጽ አልፈልግም",
+    "This local password protects your encrypted MYFIN database. It is not sent to a server and cannot be recovered by MYFIN.":"ይህ የአካባቢ የይለፍ ቃል የተመሰጠረውን MYFIN ዳታቤዝ ይጠብቃል። ወደ ሰርቨር አይላክም፤ MYFIN ሊያገግመውም አይችልም።",
+    "Daily · በየቀኑ":"በየቀኑ","Weekly · በየሳምንቱ":"በየሳምንቱ","Monthly · በየወሩ":"በየወሩ","Quarterly · በየሩብ ዓመቱ":"በየሩብ ዓመቱ","Annual · በየዓመቱ":"በየዓመቱ",
+    "Calendar":"የቀን አቆጣጠር","Current Ethiopian month":"የአሁኑ የኢትዮጵያ ወር","Plan title":"የዕቅድ ርዕስ","Start date · G.C.":"የመጀመሪያ ቀን · ግ.አ.","End date · G.C.":"የመጨረሻ ቀን · ግ.አ.",
+    "First measurable objective":"የመጀመሪያ መለኪያ ያለው ግብ","Baseline":"መነሻ መጠን","Five-year target":"የአምስት ዓመት ዒላማ","Current measured result":"የአሁኑ የተለካ ውጤት","Update strategic progress":"የስትራቴጂ እድገትን አዘምን",
+    "Daily practice review · የዕለት ተዕለት ልምምድ":"የዕለት ተዕለት ልምምድ ግምገማ","Planned practices":"የታቀዱ ልምምዶች","Completed today":"ዛሬ የተጠናቀቁ",
+    "Sex":"ፆታ","Female":"ሴት","Male":"ወንድ","Other":"ሌላ","Prefer not to say":"መግለጽ አልፈልግም","Birth year":"የትውልድ ዓመት","Birth month":"የትውልድ ወር","Birth day":"የትውልድ ቀን",
+    "Connect only trusted applications and grant the minimum required access.":"የታመኑ መተግበሪያዎችን ብቻ ያገናኙ፤ አስፈላጊውን ዝቅተኛ ፈቃድ ይስጡ።",
+    "Encrypted backup and restore":"የተመሰጠረ ቅጂ ማውጣትና መመለስ","Portable backup and restore require your personal decryption key. A wrong key must never create an accessible database.":"ተንቀሳቃሽ ቅጂ ለማውጣትና ለመመለስ የግል መፍቻ ቁልፍዎ ያስፈልጋል። የተሳሳተ ቁልፍ ዳታቤዝን መክፈት የለበትም።",
+    "Encrypted backup UI integration is being prepared; the existing cryptographic service remains the foundation.":"የተመሰጠረ ቅጂ የመጠቀሚያ ማያ ገጽ እየተዘጋጀ ነው፤ ነባሩ የምስጠራ አገልግሎት መሠረቱ ሆኖ ይቆያል።",
+    "Your finance data stays on this device. Enter your local password to continue.":"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ቃልዎን ያስገቡ።",
+    "Create the owner vault. Your password protects access to the encrypted local finance database.":"የባለቤት ማከማቻውን ይፍጠሩ። የይለፍ ቃልዎ የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ይጠብቃል።"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
