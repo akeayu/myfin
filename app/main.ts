@@ -637,7 +637,7 @@ function renderCharts(income:bigint,expense:bigint){
  $("cashFlowLine").innerHTML='<svg viewBox="0 0 320 132" role="img" aria-label="'+(am?"የስድስት ወር የገንዘብ ፍሰት አዝማሚያ":"Six month cash flow trend")+'"><path d="M18 104H302" stroke="#61758a" fill="none"/><polyline points="'+line("income")+'" stroke="#55d6b2" stroke-width="3" fill="none"/><polyline points="'+line("expense")+'" stroke="#e27d89" stroke-width="3" fill="none"/>'+ticks+'</svg>';
 }
 function csvCell(value:string,protectFormula=true):string {
-  const safe=protectFormula&&/^[\\s]*[=+@-]/.test(value)?"'"+value:value;
+  const safe=protectFormula&&/^\s*[=+@-]/.test(value)?"'"+value:value;
   return '"'+safe.replaceAll('"','""')+'"';
 }
 async function exportCurrentReport():Promise<void> {
@@ -709,7 +709,7 @@ function render() {
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
-  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx tx-clickable" role="button" tabindex="0" data-open-transaction="'+escapeHtml(e.id)+'"><div class="txicon">'+appIcon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
+  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx-row-wrap"><div class="tx tx-clickable" role="button" tabindex="0" data-open-transaction="'+escapeHtml(e.id)+'"><div class="txicon">'+appIcon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div></div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
   const sorted = [...state.entries];
   $("recent").innerHTML = sorted.length ? sorted.slice(0,4).map(row).join("") : '<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);

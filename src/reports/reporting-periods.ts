@@ -64,7 +64,7 @@ export function trailingReportingMonths(anchorIso:string,calendar:ReportingCalen
     });
   }
   return Array.from({length:count},(_,index)=>{
-    const date=new Date(Date.UTC(gregorian.year,gregorian.month-count+1+index,1)),year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
+    const date=new Date(Date.UTC(gregorian.year,gregorian.month-count+index,1)),year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
     return {key:String(year)+"-"+String(month).padStart(2,"0"),start:iso(date),end:iso(lastOfGregorianMonth(year,month)),label:calendarMonthNames("GREGORIAN",locale)[month-1]!+" "+year};
   });
 }
