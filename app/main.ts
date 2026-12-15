@@ -181,6 +181,9 @@ function applyLanguage(language: "am"|"en") {
     "LIVE":"ቀጥታ","double-entry ledger":"ድርብ ግቤት የሒሳብ መዝገብ",
     "Save organization profile":"የድርጅት መገለጫ ያስቀምጡ","Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)"
   });
+  Object.assign(translations,{
+    "Every new user starts with a personal account. Register a business separately after signing in.":"እያንዳንዱ አዲስ ተጠቃሚ በግል ሂሳብ ይጀምራል። ከገቡ በኋላ ንግድዎን በተለየ ሂደት ያስመዝግቡ።"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
