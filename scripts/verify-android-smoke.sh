@@ -49,7 +49,7 @@ timeout 60s adb logcat -c
 timeout 120s adb shell am start -W -n org.myfin.webviewcontrol/.MainActivity
 control_seen=0
 for attempt in $(seq 1 60); do
-  control_log="$(timeout 20s adb logcat -d -t 3000 2>/dev/null || true)"
+  control_log="$(timeout 20s adb logcat -b main -d -v brief -s WEBVIEW_CONTROL:I -t 1000 2>/dev/null || true)"
   if grep -Fq "MYFIN_WEBVIEW_CONTROL_JS_EXECUTED" <<<"$control_log"; then
     control_seen=1
     break
