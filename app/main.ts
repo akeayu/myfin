@@ -163,6 +163,26 @@ function navigate(page: string) {
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(node => node.classList.toggle("active", node.dataset.go === page));
   if (page === "subscriptions") void loadSubscriptions();
 }
+
+const ICON_PATHS:Record<string,string>={income:"M4 17l7-7 5 5 8-9M16 6h8v8",expense:"M4 7l7 7 5-5 8 9M16 18h8v-8",transfer:"M4 8h15l-4-4m5 12H5l4 4",cash:"M3 7h18v12H3zM3 10h18M7 15h3",bank:"M3 9l9-6 9 6M5 10v8m5-8v8m4-8v8m5-8v8M3 21h18",asset:"M4 19V5m0 14h17M8 15l4-5 3 3 5-7",liability:"M12 3l9 4v6c0 4-3.5 7-9 8-5.5-1-9-4-9-8V7zM12 8v5m0 3h.01",equity:"M4 19h16M6 16l4-5 3 3 5-7",wallet:"M4 6h16v14H4zM4 9h16M16 14h.01",budget:"M12 3v9l6 3M21 12a9 9 0 1 1-9-9",profile:"M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8",shield:"M12 3l8 3v6c0 5-3 8-8 10-5-2-8-5-8-10V6zM8 12l3 3 5-6",category:"M4 4h7v7H4zM15 4h5v5h-5zM15 13h5v7h-5zM4 15h7v5H4z",trend:"M3 18l6-6 4 3 8-9m-6 0h6v6",receipt:"M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"};
+function appIcon(name:string){return '<svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(ICON_PATHS[name]??ICON_PATHS.category)+'"/></svg>';}
+const CHART_COLORS=["#55d6b2","#64a9df","#e7b75a","#c38de6","#e27d89","#7bc7d1"];
+function renderCharts(income:bigint,expense:bigint){
+ const max=income>expense?income:expense,scale=max===0n?0:108/Number(max),a=Math.min(108,Number(income)*scale),b=Math.min(108,Number(expense)*scale);
+ $("dashboardChart").innerHTML='<svg viewBox="0 0 320 142" role="img" aria-label="Income and expense bar chart"><path d="M28 12V120H306" stroke="#61758a" fill="none"/><rect x="70" y="'+(120-a)+'" width="64" height="'+a+'" rx="8" fill="#55d6b2"/><rect x="190" y="'+(120-b)+'" width="64" height="'+b+'" rx="8" fill="#e27d89"/><g fill="#9fb1c3" font-size="11" text-anchor="middle"><text x="102" y="137">Income</text><text x="222" y="137">Expense</text></g></svg>';
+ const groups=new Map<string,bigint>();for(const e of state.entries)if(e.type==="expense")groups.set(e.category,(groups.get(e.category)??0n)+BigInt(e.amountMinor));
+ const rows=[...groups.entries()].filter(([,v])=>v>0n).sort((x,y)=>x[0].localeCompare(y[0])).slice(0,6),total=rows.reduce((n,[,v])=>n+v,0n),r=43,circ=2*Math.PI*r;let offset=0;
+ const ring=rows.map(([name,value],i)=>{const len=Number(value)*circ/Number(total),color=CHART_COLORS[i%CHART_COLORS.length],part='<circle cx="60" cy="60" r="43" fill="none" stroke="'+color+'" stroke-width="17" stroke-dasharray="'+len+' '+(circ-len)+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 60 60)"/>';offset+=len;return part;}).join("");
+ const legend=rows.map(([name,value],i)=>'<span><i class="chart-dot" style="background:'+CHART_COLORS[i%CHART_COLORS.length]+'"></i>'+escapeHtml(name)+' · '+Math.round(Number(value)*100/Number(total))+'%</span>').join("");
+ $("expenseDonut").innerHTML=total>0n?'<svg viewBox="0 0 120 120" role="img" aria-label="Expense category donut chart">'+ring+'<text x="60" y="57" fill="#e9f0f7" font-size="12" text-anchor="middle">'+rows.length+'</text><text x="60" y="70" fill="#9fb1c3" font-size="7" text-anchor="middle">CATEGORIES</text></svg><div class="chart-legend">'+legend+'</div>':'<p class="muted">No expense data yet.</p>';
+ const all=income+expense,split=all===0n?0:Number(income)*Math.PI*2/Number(all),pie=(start:number,end:number)=>{const pt=(v:number)=>[60+48*Math.cos(v),60+48*Math.sin(v)],p=pt(start),q=pt(end);return 'M60 60 L'+p[0]+' '+p[1]+' A48 48 0 '+(end-start>Math.PI?1:0)+' 1 '+q[0]+' '+q[1]+' Z';};
+ $("incomePie").innerHTML=all===0n?'<p class="muted">No posted activity yet.</p>':'<svg viewBox="0 0 120 120" role="img" aria-label="Income and expense pie chart"><path d="'+pie(-Math.PI/2,-Math.PI/2+split)+'" fill="#55d6b2"/><path d="'+pie(-Math.PI/2+split,Math.PI*1.5)+'" fill="#e27d89"/></svg><div class="chart-legend"><span>Income '+Math.round(Number(income)*100/Number(all))+'%</span><span>Expense '+Math.round(Number(expense)*100/Number(all))+'%</span></div>';
+ const now=new Date(),months=Array.from({length:6},(_,i)=>new Date(now.getFullYear(),now.getMonth()-5+i,1)),data=months.map(d=>({label:new Intl.DateTimeFormat("en",{month:"short"}).format(d),income:0,expense:0}));
+ for(const e of state.entries){const date=new Date(e.effectiveDate+"T00:00:00"),idx=months.findIndex(d=>d.getFullYear()===date.getFullYear()&&d.getMonth()===date.getMonth());if(idx>=0&&e.type!=="transfer")data[idx]![e.type]+=Number(e.amountMinor)/100;}
+ const peak=Math.max(1,...data.flatMap(x=>[x.income,x.expense])),line=(key:"income"|"expense")=>data.map((x,i)=>(28+i*53)+","+(104-x[key]/peak*82)).join(" "),ticks=data.map((x,i)=>'<text x="'+(28+i*53)+'" y="124" fill="#9fb1c3" font-size="9" text-anchor="middle">'+x.label+'</text>').join("");
+ $("cashFlowLine").innerHTML='<svg viewBox="0 0 320 132" role="img" aria-label="Six month cash flow trend"><path d="M18 104H302" stroke="#61758a" fill="none"/><polyline points="'+line("income")+'" stroke="#55d6b2" stroke-width="3" fill="none"/><polyline points="'+line("expense")+'" stroke="#e27d89" stroke-width="3" fill="none"/>'+ticks+'</svg>';
+}
+
 function renderReports(income: bigint, expense: bigint) {
   $("reportIncome").textContent = money(income.toString());
   $("reportExpense").textContent = money(expense.toString());
@@ -174,6 +194,7 @@ function renderReports(income: bigint, expense: bigint) {
   const groups = new Map<string,bigint>();
   for (const entry of state.entries) groups.set(entry.category, (groups.get(entry.category) ?? 0n) + BigInt(entry.amountMinor) * (entry.type === "expense" ? -1n : 1n));
   $("categoryReport").innerHTML = [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,value]) => "<div class='settingsrow'><span>"+escapeHtml(name)+"</span><b>"+money(value.toString())+"</b></div>").join("") || "<p class='muted'>No posted transactions are available for this workspace.</p>";
+  renderCharts(income,expense);
 }
 async function refreshBudgets() {
   if (!state.budgetService || !state.ready) return;
@@ -208,14 +229,14 @@ function render() {
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
-  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
+  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx"><div class="txicon">'+appIcon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
   const sorted = [...state.entries];
   $("recent").innerHTML = sorted.length ? sorted.slice(0,4).map(row).join("") : '<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);
   $("allTransactions").innerHTML = filtered.length ? filtered.map(entry=>row(entry,true)).join("") : '<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
   const accountGroups: readonly FinanceAccountType[]=["asset","liability","equity","income","expense"];
   const accountTitles: Record<FinanceAccountType,string>={asset:"ንብረቶች · ASSETS",liability:"ዕዳዎች · LIABILITIES",equity:"ካፒታል · EQUITY",income:"ገቢ · INCOME",expense:"ወጪ · EXPENSES"};
-  $("accountList").innerHTML=accountGroups.map(type=>{const accounts=state.accounts.filter(a=>a.accountType===type);if(!accounts.length)return "";return "<section class='account-group'><h3>"+accountTitles[type]+"</h3>"+accounts.map(a=>{const item=state.accountBalances.find(balance=>balance.accountId===a.id);const raw=item?.balanceMinor??"0";const value=a.currency==="ETB"?money(raw):a.currency+" "+raw;return '<div class="tx"><div class="txicon">▤</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.currency)+'</small></div><b>'+escapeHtml(value)+'</b><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>';}).join("")+"</section>";}).join("") || '<div class="empty">ሂሳብ የለም።</div>';
+  $("accountList").innerHTML=accountGroups.map(type=>{const accounts=state.accounts.filter(a=>a.accountType===type);if(!accounts.length)return "";return "<section class='account-group'><h3>"+accountTitles[type]+"</h3>"+accounts.map(a=>{const item=state.accountBalances.find(balance=>balance.accountId===a.id);const raw=item?.balanceMinor??"0";const value=a.currency==="ETB"?money(raw):a.currency+" "+raw;return '<div class="tx"><div class="txicon">'+appIcon(a.accountType)+'</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.currency)+'</small></div><b>'+escapeHtml(value)+'</b><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>';}).join("")+"</section>";}).join("") || '<div class="empty">ሂሳብ የለም።</div>';
   const assetAccounts = state.accounts.filter(a=>a.accountType==="asset");
   $("entryAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
   $("entryTargetAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
