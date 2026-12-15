@@ -65,15 +65,22 @@ export class FinanceService {
   constructor(private readonly db: AsyncSqliteDatabase) {}
 
   /** Seeds only requested finance entities atomically; new users start personal-only. */
-  async initialize(entities: readonly FinanceEntity[] = ["personal"]): Promise<void> {
+  async initialize(entities: readonly FinanceEntity[] = ["personal"], options: { entityProfiles?: Readonly<Record<string, { displayName?: string; baseCurrency?: string }>> } = {}): Promise<void> {
     await this.db.transaction(async connection => {
       for (const entityId of [...new Set(entities)]) {
         if (!/^[a-zA-Z0-9:_-]{2,96}$/.test(entityId)) throw new Error("Invalid finance entity identifier.");
-        const entityName = entityId === "personal" ? "የግል ፋይናንስ" : "የንግድ ፋይናንስ";
+        const entityProfile = options.entityProfiles?.[entityId];
+        const entityName = entityProfile?.displayName ?? (entityId === "personal" ? "የግል ፋይናንስ" : "የንግድ ፋይናንስ");
+        const entityCurrency = currencyCode(entityProfile?.baseCurrency ?? "ETB");
         const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entityId]);
         if (!existing.length) {
           await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
-            [entityId, entityName, "ETB", NOW()]);
+            [entityId, entityName, entityCurrency, NOW()]);
+        } else if (entityProfile) {
+          // Entity presentation/base currency may be corrected during provisioning;
+          // account identities and posted ledger history remain immutable.
+          await connection.run("UPDATE entities SET display_name=?,base_currency=? WHERE id=?",
+            [entityName, entityCurrency, entityId]);
         }
         // Personal and business ledgers receive separate chart templates. Existing
         // account IDs and posted journal history are never deleted or rewritten.
@@ -138,12 +145,15 @@ export class FinanceService {
           ["5800","የባንክና የክፍያ ክፍያዎች · Bank and payment fees","ETB","expense"]
         ];
         const defaults = entityId === "personal" ? personalDefaults : businessDefaults;
-        for (const [code,name,currency,type] of defaults) {
+        for (const [defaultCode,name,defaultCurrency,type] of defaults) {
+          // Never rewrite immutable account currency on a partially provisioned vault.
+          // Add distinct currency-specific seed rows when the registered currency differs.
+          const currency = entityProfile ? entityCurrency : defaultCurrency;
+          const code = currency === defaultCurrency ? defaultCode : defaultCode + "-" + currency;
           const existingAccount=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entityId,code]);
           if(!existingAccount.length) await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
             [ID(),entityId,code,name,type,currency,NOW()]);
-          // Existing account identity is immutable, including unused seed rows.
-          // Workspace-specific additions use new codes and never rewrite history.
+          // Existing account identities and posted journal history are never rewritten.
         }
       }
     });
