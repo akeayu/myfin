@@ -1,5 +1,6 @@
 import { gregorianToEthiopian, ethiopianToGregorian, type GregorianDate } from "../calendar/ethiopian.js";
 import { daysInEthiopianMonth } from "../calendar/ethiopian.js";
+import { formatCalendarDate, formatEthiopianDate } from "../calendar/ethiopian-locale.js";
 
 export type ReportingPeriod = "daily" | "weekly" | "monthly" | "quarterly" | "annual";
 export type ReportingCalendar = "ETHIOPIAN" | "GREGORIAN";
@@ -60,7 +61,7 @@ export function reportingRange(period: ReportingPeriod, anchorIso: string, calen
     if (period === "monthly") {
       const start = ethiopianToGregorian({ year: ec.year, month: ec.month, day: 1 });
       const end = ethiopianToGregorian({ year: ec.year, month: ec.month, day: daysInEthiopianMonth(ec.year, ec.month) });
-      return { start: iso(new Date(Date.UTC(start.year, start.month - 1, start.day))), end: iso(new Date(Date.UTC(end.year, end.month - 1, end.day))), label: `${ec.year} · ${ec.month}` };
+      return { start: iso(new Date(Date.UTC(start.year, start.month - 1, start.day))), end: iso(new Date(Date.UTC(end.year, end.month - 1, end.day))), label: formatEthiopianDate({ year: ec.year, month: ec.month, day: 1 }, "am") };
     }
     if (period === "quarterly") {
       const firstMonth = Math.floor((ec.month - 1) / 3) * 3 + 1;
@@ -73,7 +74,7 @@ export function reportingRange(period: ReportingPeriod, anchorIso: string, calen
     const end = ethiopianToGregorian({ year: ec.year, month: 13, day: daysInEthiopianMonth(ec.year, 13) });
     return { start: iso(new Date(Date.UTC(start.year, start.month - 1, start.day))), end: iso(new Date(Date.UTC(end.year, end.month - 1, end.day))), label: `${ec.year} ዓ.ም.` };
   }
-  if (period === "monthly") return { start: iso(firstOfGregorianMonth(g.year, g.month)), end: iso(lastOfGregorianMonth(g.year, g.month)), label: `${g.year}-${String(g.month).padStart(2, "0")}` };
+  if (period === "monthly") return { start: iso(firstOfGregorianMonth(g.year, g.month)), end: iso(lastOfGregorianMonth(g.year, g.month)), label: formatCalendarDate({ year: g.year, month: g.month, day: 1 }, "GREGORIAN", "am") };
   if (period === "quarterly") {
     const firstMonth = Math.floor((g.month - 1) / 3) * 3 + 1;
     return { start: iso(firstOfGregorianMonth(g.year, firstMonth)), end: iso(lastOfGregorianMonth(g.year, firstMonth + 2)), label: `Q${Math.ceil(g.month / 3)} · ${g.year}` };
