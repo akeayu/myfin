@@ -104,7 +104,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          python3 - <<'PY' | tee artifacts/gradle-repository-scope.txt
           from pathlib import Path
 
           MIRROR = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
@@ -247,6 +247,24 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/android-owner-vault-acceptance.sh
+      - name: Enforce complete owner-vault lifecycle evidence
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat artifacts/source-sha.txt)" = "MYFIN_SOURCE_SHA=$MYFIN_TARGET_SHA"
+          test -s artifacts/app-debug.apk
+          grep -Fq "MYFIN_SOURCE_SHA=$MYFIN_TARGET_SHA" artifacts/apk-sha256.txt
+          grep -q "GRADLE_CACHE_RESTORE=" artifacts/gradle-cache-restore.txt
+          test -s artifacts/gradle-cache-restored-file-count.txt
+          grep -q "MAVEN_CENTRAL_MIRROR_SCOPE=validated" artifacts/gradle-repository-scope.txt
+          grep -q "BUILD SUCCESSFUL" artifacts/gradle-assemble-attempt-*.log
+          grep -Fq "FIRST_INSTALL_WRONG_CREDENTIAL_AND_LOCK_PASS" artifacts/owner-vault-first-install.log
+          grep -Fq "PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS" artifacts/owner-vault-first-install.log
+          grep -Fq "BUSINESS_REGISTRATION_ISOLATED_LEDGER_PASS" artifacts/owner-vault-first-install.log
+          grep -Fq "PROCESS_RESTART_LOCKED_AND_SQLCIPHER_REOPEN_PASS" artifacts/owner-vault-process-restart.log
+          grep -Fq "BUSINESS_PASSWORD_LOCKED_AFTER_OWNER_RESTART_PASS" artifacts/owner-vault-process-restart.log
+          echo "MYFIN_OWNER_VAULT_ACCEPTANCE=PASS" | tee artifacts/owner-vault-acceptance.txt
       - name: Upload owner-vault APK and redacted acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
