@@ -18,7 +18,11 @@ import java.util.TimeZone;
 import java.text.SimpleDateFormat;
 import java.util.UUID;
 import javax.crypto.SecretKeyFactory;
+import javax.crypto.Mac;
+import javax.crypto.KeyGenerator;
 import javax.crypto.spec.PBEKeySpec;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 
 /** Native, process-scoped owner authorization. No credential or verifier is returned to JavaScript. */
 @CapacitorPlugin(name = "MyfinOwnerVault")
@@ -30,6 +34,9 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     private static final String CREATED_AT = "created_at";
     private static final String SALT = "credential_salt";
     private static final String VERIFIER = "credential_verifier";
+    private static final String PIN_SALT = "pin_salt";
+    private static final String PIN_VERIFIER = "pin_verifier";
+    private static final String PIN_PEPPER_ALIAS = "myfin.owner.pin.pepper.v1";
     private static final String FAILURES = "failed_attempts";
     private static final String LOCKED_UNTIL = "locked_until";
     private static final int ITERATIONS = 600000;
@@ -82,6 +89,25 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         if (value.length()<8 || value.length()>128)
             throw new IllegalArgumentException("Use an unlock passphrase between 8 and 128 characters.");
         return value.toCharArray();
+    }
+
+    private static byte[] derivePin(char[] pin, byte[] salt) throws Exception {
+        PBEKeySpec spec=new PBEKeySpec(pin,salt,ITERATIONS,VERIFIER_BYTES*8);
+        try { return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(); }
+        finally { spec.clearPassword(); }
+    }
+
+    private byte[] protectPinVerifier(byte[] derived) throws Exception {
+        java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        java.security.Key key=store.getKey(PIN_PEPPER_ALIAS,null);
+        if(key==null){
+            KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256,"AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(PIN_PEPPER_ALIAS,KeyProperties.PURPOSE_SIGN)
+                .setDigests(KeyProperties.DIGEST_SHA256).build());
+            key=generator.generateKey();
+        }
+        Mac mac=Mac.getInstance("HmacSHA256");mac.init(key);return mac.doFinal(derived);
     }
 
     private static byte[] derive(char[] credential, byte[] salt) throws Exception {
@@ -193,6 +219,55 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             call.resolve(session(p));
         } catch(Exception e) { lockForLifecycle(); call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e); }
         finally { if(secret!=null) Arrays.fill(secret,Character.MIN_VALUE); }
+    }
+
+    @PluginMethod
+    public synchronized void hasPin(PluginCall call) {
+        JSObject result=new JSObject();result.put("hasPin",prefs().contains(PIN_SALT)&&prefs().contains(PIN_VERIFIER));call.resolve(result);
+    }
+
+    @PluginMethod
+    public synchronized void setPin(PluginCall call) {
+        char[] pin=null;byte[] derived=null;
+        try{
+            if(!isUnlocked())throw new SecurityException("Unlock MYFIN with your passphrase before setting a PIN.");
+            String value=call.getString("pin","");
+            if(!value.matches("[0-9]{6,12}"))throw new IllegalArgumentException("Use a 6 to 12 digit PIN.");
+            pin=value.toCharArray();byte[] salt=new byte[SALT_BYTES];new SecureRandom().nextBytes(salt);
+            derived=derivePin(pin,salt);byte[] verifier=protectPinVerifier(derived);
+            if(!prefs().edit().putString(PIN_SALT,Base64.encodeToString(salt,Base64.NO_WRAP))
+                .putString(PIN_VERIFIER,Base64.encodeToString(verifier,Base64.NO_WRAP)).commit())
+                throw new IllegalStateException("Unable to save the local PIN.");
+            Arrays.fill(verifier,(byte)0);call.resolve();
+        }catch(Exception e){call.reject(e.getMessage()==null?"Unable to set MYFIN PIN.":e.getMessage(),e);}
+        finally{if(pin!=null)Arrays.fill(pin,Character.MIN_VALUE);if(derived!=null)Arrays.fill(derived,(byte)0);}
+    }
+
+    @PluginMethod
+    public synchronized void unlockWithPin(PluginCall call) {
+        char[] pin=null;byte[] derived=null;
+        try{
+            SharedPreferences p=prefs();requireCompleteOwner(p);
+            if(!p.contains(PIN_SALT)||!p.contains(PIN_VERIFIER))throw new IllegalStateException("A local PIN has not been configured. Use your passphrase.");
+            long now=System.currentTimeMillis(),until=p.getLong(LOCKED_UNTIL,0L);
+            if(now<until)throw new IllegalStateException("Unlock is temporarily unavailable. Wait and try again.");
+            String value=call.getString("pin","");
+            if(!value.matches("[0-9]{6,12}"))throw new IllegalArgumentException("Enter your 6 to 12 digit PIN.");
+            pin=value.toCharArray();
+            byte[] salt=Base64.decode(p.getString(PIN_SALT,""),Base64.NO_WRAP);
+            byte[] expected=Base64.decode(p.getString(PIN_VERIFIER,""),Base64.NO_WRAP);
+            derived=derivePin(pin,salt);byte[] actual=protectPinVerifier(derived);
+            boolean matches=MessageDigest.isEqual(expected,actual);Arrays.fill(actual,(byte)0);
+            if(!matches){
+                int failures=p.getInt(FAILURES,0)+1;
+                long delay=failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
+                if(!p.edit().putInt(FAILURES,failures).putLong(LOCKED_UNTIL,delay==0?0L:now+delay).commit())
+                    throw new IllegalStateException("Unable to persist the MYFIN unlock throttle state.");
+                lockForLifecycle();throw new SecurityException("Unable to unlock MYFIN. Check your PIN and try again.");
+            }
+            beginSession(p);call.resolve(session(p));
+        }catch(Exception e){lockForLifecycle();call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e);}
+        finally{if(pin!=null)Arrays.fill(pin,Character.MIN_VALUE);if(derived!=null)Arrays.fill(derived,(byte)0);}
     }
 
     @PluginMethod
