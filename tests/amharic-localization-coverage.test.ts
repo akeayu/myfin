@@ -11,7 +11,7 @@ describe("Amharic static UI localization", () => {
     const exempt = new Set(["MYFIN","English","USD","EUR","GBP","ETB","0.00 ETB","com.myfin.app","MY","SQLCipher + Android Keystore"]);
     const visibleText = [...html.matchAll(/>([^<>]+)</g)]
       .map(match => match[1].trim())
-      .filter(value => /[A-Za-z]{2,}/.test(value) && !/[\u1200-\u137F]/.test(value) && !exempt.has(value));
+      .filter(value => /[A-Za-z]{2,}/.test(value) && !exempt.has(value));
     const missing = [...new Set(visibleText)].filter(value => !dictionaryKeys.has(value));
     expect(missing).toEqual([]);
   });
