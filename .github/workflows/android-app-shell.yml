@@ -6,6 +6,7 @@ on:
       - feat/a3-complete-product-foundation
       - feat/a3-complete-ui-calendar-accounting
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
     paths:
       - 'app/**'
       - 'src/**'
