@@ -73,16 +73,29 @@ jobs:
           npx cap sync android
           sed -i 's/applicationId "com.myfin.app"/applicationId "com.myfin.app.ciacceptance"/' android/app/build.gradle
           grep -q 'applicationId "com.myfin.app.ciacceptance"' android/app/build.gradle
-      - name: Cache Gradle wrapper and dependency artifacts
-        uses: actions/cache@v4
+      - name: Restore verified Gradle artifact and wrapper cache
+        id: gradle-cache-restore
+        uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.gradle/caches
+            ~/.gradle/caches/modules-2/files-2.1
             ~/.gradle/wrapper/dists
-          key: ${{ runner.os }}-myfin-gradle-${{ hashFiles('package-lock.json', 'package.json', 'capacitor.app.config.ts') }}
+          key: ${{ runner.os }}-myfin-gradle-artifacts-${{ hashFiles('package-lock.json', 'package.json', 'capacitor.app.config.ts', '**/gradle.lockfile', '**/gradle/verification-metadata.xml', '**/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-myfin-gradle-
+            ${{ runner.os }}-myfin-gradle-artifacts-
+      - name: Configure Google-hosted Maven Central mirror as first repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          mirror='maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
+          for file in android/settings.gradle android/build.gradle android/app/build.gradle; do
+            if [ -f "$file" ] && grep -q 'mavenCentral()' "$file"; then
+              sed -i "/mavenCentral()/i\\        $mirror" "$file"
+            fi
+          done
+          grep -R -n 'maven-central.storage-download.googleapis.com/maven2' android/settings.gradle android/build.gradle android/app/build.gradle
       - name: Assemble exact-SHA local-first owner-vault APK
+        id: gradle-assemble
         shell: bash
         run: |
           set -euo pipefail
@@ -114,6 +127,14 @@ jobs:
           unzip -p "$apk" assets/public/index.html | grep -q 'id="welcomeTutorial"'
           unzip -p "$apk" assets/public/index.html | grep -q 'id="ownerEnrollForm"'
           unzip -l "$apk" | grep -q 'assets/public/index.html'
+      - name: Save safely downloaded Gradle artifacts even after assembly failure
+        if: always() && steps.gradle-assemble.outcome != 'skipped'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/wrapper/dists
+          key: ${{ runner.os }}-myfin-gradle-artifacts-${{ hashFiles('package-lock.json', 'package.json', 'capacitor.app.config.ts', '**/gradle.lockfile', '**/gradle/verification-metadata.xml', '**/gradle/wrapper/gradle-wrapper.properties') }}
       - name: Verify KVM before emulator acceptance
         shell: bash
         run: |
