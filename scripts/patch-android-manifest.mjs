@@ -80,10 +80,10 @@ for (const [name, marker] of lifecycle) {
     // onPause is not an inactivity signal. Activity stops receive a five-minute
     // grace period; onStart/onResume cancel it when the app returns.
     const lifecycleCall = name === "onStop" || name === "onDestroy"
-      ? "        MyfinOwnerVaultPlugin.scheduleLifecycleLock();\\n"
+      ? "        MyfinOwnerVaultPlugin.scheduleLifecycleLock();\n"
       : name === "onStart" || name === "onResume"
         ? "        MyfinOwnerVaultPlugin.cancelLifecycleLock();\\n" : "";
-    const callback = "        super." + name + "();\\n" + lifecycleCall + "        " + marker;
+    const callback = "        super." + name + "();\n" + lifecycleCall + "        " + marker;
     const method = "    @Override\n    public void " + name + "() {\n" + callback + "\n    }";
     const classClose = activity.lastIndexOf("}");
     if (classClose < 0) throw new Error("MainActivity closing brace not found.");
