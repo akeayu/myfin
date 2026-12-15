@@ -179,7 +179,7 @@ function applyLanguage(language: "am"|"en") {
     "Language":"ቋንቋ","Registration number":"የምዝገባ ቁጥር","Save organization profile":"የድርጅት መገለጫ ያስቀምጡ",
     "Close":"ዝጋ","MYFIN splash screen":"የMYFIN መክፈቻ ማያ","MYFIN logo":"የMYFIN አርማ",
     "LIVE":"ቀጥታ","double-entry ledger":"ድርብ ግቤት የሒሳብ መዝገብ",
-    "Save organization profile":"የድርጅት መገለጫ ያስቀምጡ","Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)"
+    "Registration number (optional)":"የምዝገባ ቁጥር (አማራጭ)"
   });
   Object.assign(translations,{
     "Every new user starts with a personal account. Register a business separately after signing in.":"እያንዳንዱ አዲስ ተጠቃሚ በግል ሂሳብ ይጀምራል። ከገቡ በኋላ ንግድዎን በተለየ ሂደት ያስመዝግቡ።"
