@@ -3,6 +3,7 @@ import { CapacitorSqliteDatabase, applyAsyncMigrations } from "../src/storage/ca
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
+import { resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
 import type { HttpMyfinApiClient } from "../src/platform/http-client.js";
 import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction, type FinanceAccountBalance, type FinancialSummary } from "../src/finance/finance-service.js";
@@ -29,7 +30,7 @@ let pendingCategoryType: "income" | "expense" = "income";
 let apiClient: HttpMyfinApiClient | null = null;
 const sessionVault = new AndroidSecureSessionVault();
 const localOwnerVault = new AndroidLocalOwnerVault();
-const localFirstBuild = import.meta.env.VITE_MYFIN_LOCAL_FIRST === "1";
+const localFirstBuild = resolveMyfinStartupMode(import.meta.env.VITE_MYFIN_LOCAL_FIRST) === "local-first";
 let applicationBooted = false;
 let localLockInProgress = false;
 
@@ -239,6 +240,25 @@ async function boot() {
   } catch(error) {
     state.ready = false;
     const message = error instanceof Error ? error.message : "የውሂብ ማከማቻ ስህተት።";
+    if (localFirstBuild) {
+      const failedDb = state.settingsDb;
+      state.settingsDb = null;
+      state.service = null;
+      state.budgetService = null;
+      state.accounts = [];
+      state.accountBalances = [];
+      state.financialSummary = [];
+      state.entries = [];
+      applicationBooted = false;
+      if (failedDb) await failedDb.close().catch(() => undefined);
+      await localOwnerVault.lock().catch(() => undefined);
+      $("application").hidden = true;
+      $("ownerLockButton").hidden = true;
+      showLocalOwnerGate(true);
+      authError("Unable to open the encrypted local finance workspace: " + message);
+      console.error("MYFIN_LOCAL_FIRST_STARTUP:FAIL_CLOSED", error);
+      return;
+    }
     if (import.meta.env.VITE_MYFIN_ACCEPTANCE === "1") console.error("MYFIN_FULL_APP_ACCEPTANCE:FAIL",error);
     $("dataStatus").textContent = "የተመሰጠረ ማከማቻ አልተከፈተም";
     $("dataStatus").classList.remove("green");
