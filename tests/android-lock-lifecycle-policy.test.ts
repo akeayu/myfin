@@ -25,6 +25,15 @@ describe("Android owner-vault lifecycle policy", () => {
     expect(html).toContain('id="biometricSettingsButton"');
   });
 
+  it("creates personal accounts first and removes organization-at-signup controls", async () => {
+    const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
+    const html = await readFile(new URL("../app/index.html", import.meta.url), "utf8");
+    expect(app).toContain('accountKind:"personal" as const');
+    expect(app).not.toContain('registerKind');
+    expect(html).not.toContain('id="registerKind"');
+    expect(html).toContain("Every new user starts with a personal account.");
+  });
+
   it("keeps native session expiry independent from the one-minute health poll", async () => {
     const native = await readFile(new URL("../native/android/MyfinOwnerVaultPlugin.java", import.meta.url), "utf8");
     const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
