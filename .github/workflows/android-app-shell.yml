@@ -72,7 +72,7 @@ jobs:
       - name: Run typecheck and unit tests
         run: npm run check
       - name: Build full MYFIN app with CI-only acceptance entrypoint
-        run: VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
+        run: VITE_MYFIN_LOCAL_FIRST=0 VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
       - name: Generate native Android project and register protected storage plugins
         shell: bash
         run: |
@@ -88,7 +88,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon -p android app:assembleDebug
+          ./android/gradlew --no-daemon -p android app:assembleDebug -PmyfinLocalFirst=false
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           mkdir -p evidence
@@ -156,6 +156,7 @@ jobs:
       - name: Build separate normal-auth MYFIN APK (no acceptance data or login bypass)
         shell: bash
         env:
+          VITE_MYFIN_LOCAL_FIRST: "0"
           VITE_MYFIN_API_BASE_URL: ${{ vars.MYFIN_API_BASE_URL }}
         run: |
           set -euo pipefail
@@ -180,7 +181,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf android
-          VITE_MYFIN_PREVIEW=1 npm run build:android-app
+          VITE_MYFIN_LOCAL_FIRST=0 VITE_MYFIN_PREVIEW=1 npm run build:android-app
           cp capacitor.app.config.ts capacitor.config.ts
           npx cap add android
           node scripts/patch-android-manifest.mjs
