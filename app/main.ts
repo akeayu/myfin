@@ -208,7 +208,7 @@ function render() {
   const stats = document.querySelectorAll(".stats strong");
   if (stats[0]) stats[0].textContent = "+ " + money(income.toString());
   if (stats[1]) stats[1].textContent = "− " + money(expense.toString());
-  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
+  const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx"><div class="txicon">'+(e.type==="income"?"↙":e.type==="expense"?"↗":"⇄")+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
   const sorted = [...state.entries];
   $("recent").innerHTML = sorted.length ? sorted.slice(0,4).map(row).join("") : '<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
   const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);
@@ -338,6 +338,7 @@ async function showRemoteLogin(action?:()=>Promise<void>) {
   authView("login");
   $("authTitle").textContent="Sign in for online services";
   $("authIntro").textContent="Your encrypted local finance records remain on this device. Sign in only to continue this online action.";
+  applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 async function withRemoteAuthentication(action:()=>Promise<void>) {
   try{
