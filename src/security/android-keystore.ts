@@ -14,6 +14,10 @@ export interface RecoveryEnvelopeV1 {
 
 interface NativeKeyVault {
   getOrCreateDatabaseKey(options: { database: string }): Promise<{ secret: string }>;
+  configureBusinessPassword(options: { database: string; mode: "personal" | "business"; password?: string }): Promise<void>;
+  unlockBusinessDatabase(options: { database: string; password: string }): Promise<{ unlocked: boolean }>;
+  lockBusinessDatabase(options: { database: string }): Promise<{ locked: boolean }>;
+  businessVaultStatus(options: { database: string }): Promise<{ mode: "unconfigured" | "personal" | "business"; unlocked: boolean }>;
   verifyMissingKeyFailsClosed(options: { database: string }): Promise<{ protected: boolean }>;
   verifyKeystoreAliasLossFailsClosed(options: { database: string }): Promise<{ protected: boolean; aliasAbsent: boolean; wrappedKeyPreserved: boolean }>;
   getKeystoreDiagnostics(): Promise<{ insideSecureHardware: boolean; securityLevel: string; strongBoxBacked: boolean; androidApi: number; deviceModel: string }>;
@@ -72,6 +76,36 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
       throw new Error("Android Keystore returned an invalid database key encoding.");
     }
     return result.secret;
+  }
+
+  async configureBusinessPassword(database: string, mode: "personal" | "business", password?: string): Promise<void> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    if (mode === "business" && (!password || password.length < 10 || password.length > 128)) {
+      throw new Error("Use a business password between 10 and 128 characters.");
+    }
+    await nativeVault.configureBusinessPassword({ database, mode, ...(password ? { password } : {}) });
+  }
+
+  async unlockBusinessDatabase(database: string, password: string): Promise<void> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    if (password.length < 10 || password.length > 128) throw new Error("Enter the business password.");
+    const result = await nativeVault.unlockBusinessDatabase({ database, password });
+    if (result.unlocked !== true) throw new Error("Business vault did not confirm unlock.");
+  }
+
+  async lockBusinessDatabase(database: string): Promise<void> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    const result = await nativeVault.lockBusinessDatabase({ database });
+    if (result.locked !== true) throw new Error("Business vault did not confirm lock.");
+  }
+
+  async businessVaultStatus(database: string): Promise<{ mode: "unconfigured" | "personal" | "business"; unlocked: boolean }> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    return nativeVault.businessVaultStatus({ database });
   }
 
   async exportRecoveryEnvelope(passphrase: string, database: string): Promise<RecoveryEnvelopeV1> {
