@@ -669,10 +669,10 @@ function wireEvents() {
     const button=$<HTMLButtonElement>("biometricSettingsButton");button.disabled=true;
     try{
       const status=await localOwnerVault.biometricStatus();
-      if(status.enabled){await localOwnerVault.disableBiometric();toast("Biometric unlock disabled.");}
-      else{if(!status.available)throw new Error("Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.");await localOwnerVault.enableBiometric();toast("Biometric unlock enabled securely.");}
+      if(status.enabled){await localOwnerVault.disableBiometric();toast(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ ቦዝኗል።":"Biometric unlock disabled.");}
+      else{if(!status.available)throw new Error("Strong biometric authentication is not available. Enroll a supported fingerprint in Android settings first.");await localOwnerVault.enableBiometric();toast(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ በደህንነት ነቅቷል።":"Biometric unlock enabled securely.");}
       const next=await localOwnerVault.biometricStatus();
-      button.textContent=next.enabled?"Disable biometric unlock":"Enable biometric unlock";
+      button.textContent=next.enabled?(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock"):(document.documentElement.lang==="am"?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
       $("biometricStatus").textContent=next.enabled?"Biometric unlock is enabled on this device.":"Biometric unlock is not enabled.";
     }catch(error){toast(error instanceof Error?error.message:"Biometric settings could not be changed.");}
     finally{button.disabled=false;}
@@ -680,7 +680,7 @@ function wireEvents() {
   $("setPinForm").addEventListener("submit",async event=>{
     event.preventDefault();const pin=$<HTMLInputElement>("newOwnerPin").value,confirm=$<HTMLInputElement>("confirmOwnerPin").value;
     if(pin!==confirm){toast("The PIN entries do not match.");return;}
-    try{await localOwnerVault.setPin(pin);$("setPinForm").reset();$("pinStatus").textContent="PIN enabled. Your passphrase remains available.";toast("Local PIN saved securely.");}
+    try{await localOwnerVault.setPin(pin);$("setPinForm").reset();$("pinStatus").textContent=document.documentElement.lang==="am"?"ፒን ነቅቷል። የይለፍ ሐረጉም ይቆያል።":"PIN enabled. Your passphrase remains available.";toast(document.documentElement.lang==="am"?"የአካባቢ ፒን በደህንነት ተቀምጧል።":"Local PIN saved securely.");}
     catch(error){toast(error instanceof Error?error.message:"PIN could not be saved.");}
   });
   $("ownerUnlockForm").addEventListener("submit",async event=>{
@@ -873,12 +873,12 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   $("localOwnerPanel").hidden=false;
   document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
   const [hasPin,biometric]=hasOwner?await Promise.all([localOwnerVault.hasPin().catch(()=>false),localOwnerVault.biometricStatus().catch(()=>({enabled:false,available:false}))]):[false,{enabled:false,available:false}];
+  const am=document.documentElement.lang==="am";
   $("ownerEnrollForm").hidden=hasOwner;$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
   $("ownerBiometricUnlock").hidden=!hasOwner||!biometric.enabled;
-  $("pinStatus").textContent=hasPin?"PIN unlock is enabled. Your passphrase remains available.":"No local PIN is configured.";
-  $("biometricSettingsButton").textContent=biometric.enabled?"Disable biometric unlock":"Enable biometric unlock";
-  $("biometricStatus").textContent=biometric.enabled?"Biometric unlock is enabled.":biometric.available?"Strong biometrics are available on this device.":"Strong biometrics are not available or not enrolled.";
-  const am=document.documentElement.lang==="am";
+  $("pinStatus").textContent=hasPin?(am?"የፒን መክፈቻ ነቅቷል። የይለፍ ሐረጉም አሁንም ይገኛል።":"PIN unlock is enabled. Your passphrase remains available."):(am?"የአካባቢ ፒን አልተዘጋጀም።":"No local PIN is configured.");
+  $("biometricSettingsButton").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻን ያቦዝኑ":"Disable biometric unlock"):(am?"ባዮሜትሪክ መክፈቻ ያንቁ":"Enable biometric unlock");
+  $("biometricStatus").textContent=biometric.enabled?(am?"ባዮሜትሪክ መክፈቻ በዚህ መሣሪያ ነቅቷል።":"Biometric unlock is enabled on this device."):(biometric.available?(am?"ጠንካራ ባዮሜትሪክ ማረጋገጫ ዝግጁ ነው።":"Strong biometrics are available on this device."):(am?"ጠንካራ ባዮሜትሪክ አልተመዘገበም ወይም አይገኝም።":"Strong biometrics are not available or not enrolled."));
   $("authTitle").textContent=hasOwner?(am?"MYFIN ይክፈቱ":"Unlock MYFIN"):(am?"የአካባቢ MYFIN ማከማቻ ይፍጠሩ":"Create your local MYFIN vault");
   $("authIntro").textContent=hasOwner?(am?"የፋይናንስ ውሂብዎ በዚህ መሣሪያ ላይ ይቆያል። ለመቀጠል የአካባቢ የይለፍ ሐረግዎን ያስገቡ።":"Your finance data stays on this device. Enter your local passphrase to continue."):(am?"የተመሰጠረውን የአካባቢ የፋይናንስ ዳታቤዝ ለመጠበቅ የባለቤት ማከማቻን ይፍጠሩ።":"Create the owner vault. Your passphrase protects access to the encrypted local finance database.");
   clearAuthError();
