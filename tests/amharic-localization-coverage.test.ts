@@ -55,7 +55,14 @@ describe("Amharic static UI localization", () => {
       "The backup keys do not match.",
       "Creating authenticated encrypted backup…",
       "Encrypted MYFIN backup exported.",
-      "Encrypted backup export failed."
+      "Encrypted backup export failed.",
+      "INTELLIGENCE",
+      "BEYOND",
+      "ACCOUNTING",
+      "◈ PRIVATE FINANCIAL SYSTEM",
+      "MATRIX / FINANCE OS",
+      "PERSONAL FINANCE INTELLIGENCE",
+      "SYS / 001"
     ];
     expect(required.filter(value => !dictionaryKeys.has(value))).toEqual([]);
   });
