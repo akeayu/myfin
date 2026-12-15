@@ -343,7 +343,11 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
                     }catch(Exception e){call.reject("Unable to enable MYFIN biometric unlock.",e);}
                     finally{Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);}
                 }
-                @Override public void onAuthenticationError(int code,CharSequence message){Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);call.reject("Biometric setup cancelled or unavailable: "+message);}
+                @Override public void onAuthenticationError(int code,CharSequence message){
+                    Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);
+                    try{beginSession(prefs());}catch(Exception restoreError){android.util.Log.e("MYFIN_BIOMETRIC","Unable to restore owner session after cancelled setup.",restoreError);}
+                    call.reject("Biometric setup cancelled or unavailable: "+message);
+                }
                 @Override public void onAuthenticationFailed(){android.util.Log.w("MYFIN_BIOMETRIC","Biometric enrollment attempt not recognized.");}
             });
             prompt.authenticate(biometricPromptInfo("Enable MYFIN biometric unlock"),new BiometricPrompt.CryptoObject(cipher));
