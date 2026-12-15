@@ -72,6 +72,20 @@ describe("durable finance accounts and transactions",()=>{
     return cash.id;
   }
 
+  it("seeds distinct personal and business charts while preserving workspace isolation",async()=>{
+    const personal=await service.listAccounts("personal");
+    const business=await service.listAccounts("business");
+    expect(personal.some(account=>account.code==="1030"&&account.name.includes("Digital wallet"))).toBe(true);
+    expect(business.some(account=>account.code==="1110"&&account.name.includes("Raw materials"))).toBe(true);
+    expect(business.some(account=>account.code==="2110"&&account.name.includes("VAT payable"))).toBe(true);
+    expect(personal.some(account=>account.code==="2110")).toBe(false);
+    expect(business.some(account=>account.code==="1030")).toBe(false);
+    expect(personal.map(account=>account.code+":"+account.name)).not.toEqual(business.map(account=>account.code+":"+account.name));
+    await service.initialize();
+    expect((await service.listAccounts("personal")).length).toBe(personal.length);
+    expect((await service.listAccounts("business")).length).toBe(business.length);
+  });
+
   it("seeds entities and default charts atomically and safely retries after interruption",async()=>{
     const fresh=new DatabaseSync(":memory:");
     await migrate(fresh);
