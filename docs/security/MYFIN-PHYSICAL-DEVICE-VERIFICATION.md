@@ -2,7 +2,7 @@
 
 ## Recommended build
 
-Use the **empty-data UI preview APK** for layout review only. For v1.0 behavior verification, use a normal local-first APK built with the default startup mode (unset `VITE_MYFIN_LOCAL_FIRST` or set it to `1`) and native `MYFIN_LOCAL_FIRST=true`. Its application ID is `com.myfin.app.preview` and its encrypted database is `myfin_finance_preview`. It bypasses the login gate only for preview testing and does not insert synthetic transactions.
+Use the **empty-data UI preview APK** for layout review only. It uses application ID `com.myfin.app.preview` and encrypted database `myfin_finance_preview`; it bypasses the login gate and does not insert synthetic transactions. Do not use the preview package for real financial records. For v1.0 behavior verification, use a normal local-first APK built with the default startup mode (unset `VITE_MYFIN_LOCAL_FIRST` or set it to `1`) and native `MYFIN_LOCAL_FIRST=true`.
 
 The preview creates the standard zero-balance chart of accounts (Assets, Liabilities, Equity, Income and Expenses) so the finance UI can be tested. These system accounts are expected and are not sample transactions. Do not enter real financial records into a debug preview build.
 
