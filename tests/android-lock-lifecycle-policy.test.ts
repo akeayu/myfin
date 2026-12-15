@@ -7,7 +7,8 @@ describe("Android owner-vault lifecycle policy", () => {
     expect(app).toContain('document.addEventListener("visibilitychange"');
     expect(app).not.toContain('window.addEventListener("pagehide"');
     const visibilityHandler = app.match(/document\\.addEventListener\\("visibilitychange",\\(\\)=>\\{([\\s\\S]*?)\\}\\);/);
-    expect(visibilityHandler?.[1]).not.toContain("lockLocalWorkspace");
+    expect(visibilityHandler?.[1]).toContain("localOwnerVault.isUnlocked()");
+    expect(visibilityHandler?.[1]).not.toContain("document.visibilityState===\"hidden\"");
   });
 
   it("locks only after the Activity leaves the foreground, not on transient pause", async () => {
