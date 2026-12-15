@@ -24,7 +24,7 @@ describe("ledger reporting periods", () => {
   it("uses Ethiopian month and year boundaries by default", () => {
     const month = reportingRange("monthly", "2026-09-15");
     expect(month.start).toMatch(/^2026-09-/);
-    expect(month.label).toContain("·");
+    expect(month.label).toContain("መስከረም");
     expect(reportingRange("annual", "2026-09-15").label).toContain("ዓ.ም.");
   });
   it("validates five-year strategy horizons and compares objective outcomes", () => {
