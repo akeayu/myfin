@@ -77,14 +77,13 @@ const lifecycle = [
 for (const [name, marker] of lifecycle) {
   const signature = new RegExp("public\\s+void\\s+" + name + "\\s*\\(");
   if (!signature.test(activity)) {
-    // onPause is not an inactivity signal: Android may pause the Activity for
-    // system UI, permission prompts, biometric dialogs, and transient overlays.
-    // Lock only after the Activity actually leaves the foreground.
-    const lockCall = name === "onStop" || name === "onDestroy"
-      ? "        MyfinOwnerVaultPlugin.lockForLifecycle();\n" : "";
-    const callback = name === "onStart" || name === "onResume"
-      ? "        super." + name + "();\n        " + marker
-      : lockCall + "        " + marker + "\n        super." + name + "();";
+    // onPause is not an inactivity signal. Activity stops receive a five-minute
+    // grace period; onStart/onResume cancel it when the app returns.
+    const lifecycleCall = name === "onStop" || name === "onDestroy"
+      ? "        MyfinOwnerVaultPlugin.scheduleLifecycleLock();\\n"
+      : name === "onStart" || name === "onResume"
+        ? "        MyfinOwnerVaultPlugin.cancelLifecycleLock();\\n" : "";
+    const callback = "        super." + name + "();\\n" + lifecycleCall + "        " + marker;
     const method = "    @Override\n    public void " + name + "() {\n" + callback + "\n    }";
     const classClose = activity.lastIndexOf("}");
     if (classClose < 0) throw new Error("MainActivity closing brace not found.");
@@ -97,8 +96,12 @@ for (const [name, marker] of lifecycle) {
     const methodEnd = activity.indexOf("}", openBrace);
     const methodBody = activity.slice(openBrace, methodEnd < 0 ? activity.length : methodEnd);
     if ((name === "onStop" || name === "onDestroy") &&
-        !methodBody.includes("MyfinOwnerVaultPlugin.lockForLifecycle();")) {
-      insertions.push("MyfinOwnerVaultPlugin.lockForLifecycle();");
+        !methodBody.includes("MyfinOwnerVaultPlugin.scheduleLifecycleLock();")) {
+      insertions.push("MyfinOwnerVaultPlugin.scheduleLifecycleLock();");
+    }
+    if ((name === "onStart" || name === "onResume") &&
+        !methodBody.includes("MyfinOwnerVaultPlugin.cancelLifecycleLock();")) {
+      insertions.push("MyfinOwnerVaultPlugin.cancelLifecycleLock();");
     }
     if (insertions.length) activity = activity.slice(0, openBrace) + "\n        " + insertions.join("\n        ") + activity.slice(openBrace);
   }
