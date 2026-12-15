@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - build/android-local-first-device-apk
+      - fix/android-local-first-device-feedback
 permissions:
   contents: read
 concurrency:
