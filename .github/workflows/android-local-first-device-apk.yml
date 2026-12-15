@@ -54,7 +54,7 @@ jobs:
       - name: Assemble normal local-first debug APK
         run: |
           cd android
-          ./gradlew --no-daemon assembleDebug -PmyfinLocalFirst=true
+          ./gradlew --no-daemon assembleDebug -PmyfinLocalFirst=true -PmyfinDeviceValidation=true
       - name: Verify APK and local-first native configuration
         shell: bash
         run: |
@@ -62,12 +62,15 @@ jobs:
           grep -R 'MYFIN_LOCAL_FIRST = true' android/app/build/generated/source/buildConfig || grep -R 'MYFIN_LOCAL_FIRST, true' android/app/build/generated/source/buildConfig
           grep -R 'registerPlugin(MyfinOwnerVaultPlugin.class)' android/app/src/main/java/com/myfin/app/MainActivity.java
           test -s android/app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging android/app/build/outputs/apk/debug/app-debug.apk | grep -m1 "package: name='com.myfin.app.devicefix'"
           sha256sum android/app/build/outputs/apk/debug/app-debug.apk | tee android/app/build/outputs/apk/debug/app-debug.apk.sha256
           echo "Acceptance harness flag was not supplied; this is the normal app build."
       - name: Upload physical-device validation APK
         uses: actions/upload-artifact@v4
         with:
-          name: myfin-local-first-device-debug-${{ github.sha }}
+          name: myfin-local-first-device-validation-debug-${{ github.sha }}
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk.sha256
