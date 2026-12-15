@@ -1433,12 +1433,20 @@ async function runLocalOwnerAcceptance() {
       stage="WRONG_PIN_REJECTION";
       $<HTMLInputElement>("ownerUnlockPin").value="000000";
       submitLocalOwnerForm("ownerPinUnlockForm");
-      await waitForLocalOwner(()=>$("authError").hidden===false,"wrong-PIN rejection");
+      await waitForLocalOwner(()=>{
+        const submit=$<HTMLButtonElement>("ownerPinUnlockSubmit");
+        const input=$<HTMLInputElement>("ownerUnlockPin");
+        return $("authError").hidden===false&&!submit.disabled&&input.value==="";
+      },"wrong-PIN rejection and completed form-handler cleanup",90000);
       if(await localOwnerVault.isUnlocked())throw new Error("Wrong PIN unlocked the native owner vault.");
       stage="CORRECT_PIN_UNLOCK";
       $<HTMLInputElement>("ownerUnlockPin").value="482913";
       submitLocalOwnerForm("ownerPinUnlockForm");
-      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-PIN screen unlock");
+      await waitForLocalOwner(()=>{
+        if(!$("authError").hidden)throw new Error("OWNER_PIN_UNLOCK_UI_"+$("authError").textContent);
+        return !$("application").hidden&&state.ready&&localOwnerVault.isUnlocked();
+      },"correct-PIN screen unlock",90000);
+      await localOwnerVault.recordAcceptanceMarker("CORRECT_PIN_UNLOCK_RESULT_EMITTED_PASS");
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
       stage="BUSINESS_VAULT_REGISTRATION";
       if(!localBusinessVaultService||!state.service)throw new Error("Business vault acceptance requires the personal registry and finance service.");

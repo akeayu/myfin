@@ -84,6 +84,23 @@ describe("Android local owner bridge", () => {
     await expect(pending).resolves.toEqual(active);
     expect(settled).toBe(true);
   });
+  it("waits for a delayed native PIN result before returning a validated session", async () => {
+    const native = fake();
+    let complete: ((session: LocalOwnerSession) => void) | undefined;
+    native.unlockWithPin = vi.fn(() => new Promise<LocalOwnerSession>(resolve => { complete = resolve; }));
+    const vault = new AndroidLocalOwnerVault(native);
+    let settled = false;
+    const pending = vault.unlockWithPin("482913").then(session => {
+      settled = true;
+      return session;
+    });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(native.unlockWithPin).toHaveBeenCalledOnce();
+    complete!(active);
+    await expect(pending).resolves.toEqual(active);
+    expect(settled).toBe(true);
+  });
   it("requires unlock again after process restart and clears session on explicit lock", async () => {
     const native = fake();
     native.currentSession = vi.fn(async () => ({ session: null }));

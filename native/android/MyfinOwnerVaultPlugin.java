@@ -140,9 +140,14 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     }
 
     private static byte[] derivePin(char[] pin, byte[] salt) throws Exception {
+        long started=android.os.SystemClock.elapsedRealtime();
         PBEKeySpec spec=new PBEKeySpec(pin,salt,ITERATIONS,VERIFIER_BYTES*8);
         try { return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(); }
-        finally { spec.clearPassword(); }
+        finally {
+            spec.clearPassword();
+            android.util.Log.i("MYFIN_OWNER_KDF_TIMING","PBKDF2WithHmacSHA256 purpose=pin iterations="+ITERATIONS+
+                " elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-started));
+        }
     }
 
     private byte[] protectPinVerifier(byte[] derived) throws Exception {
@@ -323,30 +328,56 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     }
 
     @PluginMethod
-    public synchronized void unlockWithPin(PluginCall call) {
-        char[] pin=null;byte[] derived=null;
-        try{
-            SharedPreferences p=prefs();requireCompleteOwner(p);
-            if(!p.contains(PIN_SALT)||!p.contains(PIN_VERIFIER))throw new IllegalStateException("A local PIN has not been configured. Use your passphrase.");
-            long now=System.currentTimeMillis(),until=p.getLong(LOCKED_UNTIL,0L);
-            if(now<until)throw new IllegalStateException("Unlock is temporarily unavailable. Wait and try again.");
+    public void unlockWithPin(PluginCall call) {
+        final char[] pin;
+        try {
             String value=call.getString("pin","");
             if(!value.matches("[0-9]{6,12}"))throw new IllegalArgumentException("Enter your 6 to 12 digit PIN.");
             pin=value.toCharArray();
-            byte[] salt=Base64.decode(p.getString(PIN_SALT,""),Base64.NO_WRAP);
-            byte[] expected=Base64.decode(p.getString(PIN_VERIFIER,""),Base64.NO_WRAP);
-            derived=derivePin(pin,salt);byte[] actual=protectPinVerifier(derived);
-            boolean matches=MessageDigest.isEqual(expected,actual);Arrays.fill(actual,(byte)0);Arrays.fill(expected,(byte)0);
-            if(!matches){
-                int failures=p.getInt(FAILURES,0)+1;
-                long delay=failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
-                if(!p.edit().putInt(FAILURES,failures).putLong(LOCKED_UNTIL,delay==0?0L:now+delay).commit())
-                    throw new IllegalStateException("Unable to persist the MYFIN unlock throttle state.");
-                lockForLifecycle();throw new SecurityException("Unable to unlock MYFIN. Check your PIN and try again.");
-            }
-            beginSession(p);call.resolve(session(p));
-        }catch(Exception e){lockForLifecycle();call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e);}
-        finally{if(pin!=null)Arrays.fill(pin,Character.MIN_VALUE);if(derived!=null)Arrays.fill(derived,(byte)0);}
+        } catch(Exception e) {
+            lockForLifecycle();
+            call.reject(e.getMessage()==null?"Unable to unlock MYFIN with PIN.":e.getMessage(),e);
+            return;
+        }
+        try {
+            OWNER_KDF_EXECUTOR.execute(() -> {
+                byte[] derived=null, expected=null, actual=null;
+                try {
+                    SharedPreferences p=prefs();
+                    requireCompleteOwner(p);
+                    if(!p.contains(PIN_SALT)||!p.contains(PIN_VERIFIER))
+                        throw new IllegalStateException("A local PIN has not been configured. Use your passphrase.");
+                    long now=System.currentTimeMillis(), until=p.getLong(LOCKED_UNTIL,0L);
+                    if(now<until)throw new IllegalStateException("Unlock is temporarily unavailable. Wait and try again.");
+                    byte[] salt=Base64.decode(p.getString(PIN_SALT,""),Base64.NO_WRAP);
+                    expected=Base64.decode(p.getString(PIN_VERIFIER,""),Base64.NO_WRAP);
+                    derived=derivePin(pin,salt);
+                    actual=protectPinVerifier(derived);
+                    boolean matches=MessageDigest.isEqual(expected,actual);
+                    if(!matches) {
+                        int failures=p.getInt(FAILURES,0)+1;
+                        long delay=failures<MAX_FAILURES?0L:Math.min(15*60*1000L,BASE_LOCK_MS*(1L<<Math.min(8,failures-MAX_FAILURES)));
+                        if(!p.edit().putInt(FAILURES,failures).putLong(LOCKED_UNTIL,delay==0?0L:now+delay).commit())
+                            throw new IllegalStateException("Unable to persist the MYFIN unlock throttle state.");
+                        throw new SecurityException("Unable to unlock MYFIN. Check your PIN and try again.");
+                    }
+                    beginSession(p);
+                    call.resolve(session(p));
+                } catch(Exception e) {
+                    lockForLifecycle();
+                    call.reject(e.getMessage()==null?"Unable to unlock MYFIN with PIN.":e.getMessage(),e);
+                } finally {
+                    if(actual!=null)Arrays.fill(actual,(byte)0);
+                    if(expected!=null)Arrays.fill(expected,(byte)0);
+                    if(derived!=null)Arrays.fill(derived,(byte)0);
+                    Arrays.fill(pin,Character.MIN_VALUE);
+                }
+            });
+        } catch(RejectedExecutionException e) {
+            Arrays.fill(pin,Character.MIN_VALUE);
+            lockForLifecycle();
+            call.reject("MYFIN PIN unlock is busy. Try again.",e);
+        }
     }
 
     private SecretKey biometricKey(boolean create) throws Exception {
