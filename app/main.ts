@@ -122,8 +122,7 @@ async function loadSettings() {
   if(calendar==="ETHIOPIAN"||calendar==="GREGORIAN")state.calendarSystem=calendar;
   const language=values.get("ui.language");
   if(language==="am"||language==="en")$<HTMLSelectElement>("language").value=language;
-  const theme=values.get("ui.theme");
-  if(theme==="light"||theme==="dark"){document.documentElement.dataset.theme=theme;$<HTMLSelectElement>("theme").value=theme;}
+  document.documentElement.dataset.theme="matrix";
   $<HTMLSelectElement>("settingsCalendar").value=state.calendarSystem;
 }
 function renderCategoryOptions(type: "income"|"expense") {
@@ -659,7 +658,9 @@ function render() {
   $("entryTargetAccount").disabled = assetAccounts.length < 2;
   $("dataStatus").textContent = "SQLCipher የተመሰጠረ ማከማቻ · ንቁ";
   $("dataStatus").classList.add("green");
-  $("today").textContent = new Intl.DateTimeFormat("am-ET",{dateStyle:"full"}).format(new Date()) + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
+  const todayParts=localTodayIso().split("-").map(Number);
+  const ethiopianToday=gregorianToEthiopian({year:todayParts[0]!,month:todayParts[1]!,day:todayParts[2]!});
+  $("today").textContent = formatEthiopianDate(ethiopianToday,$<HTMLSelectElement>("language").value==="en"?"en":"am") + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
   $("workspaceContext").textContent=state.entity==="personal"?"የግል የሥራ ቦታ":(activeBusinessVault?.profile.displayName??"የንግድ የሥራ ቦታ");
   renderReports(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
@@ -929,8 +930,9 @@ async function loadSubscriptions() {
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
 function wireEvents() {
+  document.querySelectorAll<HTMLButtonElement>("[data-password-toggle]").forEach(button=>button.addEventListener("click",()=>{const targetId=button.dataset.passwordToggle;if(!targetId)return;const input=$<HTMLInputElement>(targetId);const reveal=input.type==="password";input.type=reveal?"text":"password";button.textContent=reveal?"HIDE":"SHOW";button.setAttribute("aria-label",reveal?"Hide password":"Show password");button.setAttribute("aria-pressed",String(reveal));}));
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go!)));
-  const completeTutorial=()=>{try{localStorage.setItem("myfin:onboarding:tutorial:v1","complete");}catch{/* onboarding still proceeds if storage is unavailable */}$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;$("welcomeTutorial").hidden=true;$("authTitle").hidden=false;$("authIntro").hidden=false;$("ownerEnrollForm").hidden=false;applyLanguage($<HTMLSelectElement>("onboardingLocale").value==="en"?"en":"am");updateBirthMonthOptions("owner");};
+  const completeTutorial=()=>{try{localStorage.setItem("myfin:onboarding:tutorial:v2","complete");}catch{/* onboarding still proceeds if storage is unavailable */}$<HTMLSelectElement>("ownerLocale").value=$<HTMLSelectElement>("onboardingLocale").value;$("welcomeTutorial").hidden=true;$("authTitle").hidden=false;$("authIntro").hidden=false;$("ownerEnrollForm").hidden=false;applyLanguage($<HTMLSelectElement>("onboardingLocale").value==="en"?"en":"am");updateBirthMonthOptions("owner");};
   $("onboardingContinue").addEventListener("click",completeTutorial);$("onboardingSkip").addEventListener("click",completeTutorial);
   for(const [id,statusId] of [["ownerBackupFile","ownerBackupStatus"],["ownerUnlockBackupFile","ownerUnlockBackupStatus"]] as const){$(id).addEventListener("change",()=>{const file=$<HTMLInputElement>(id).files?.[0];$(statusId).textContent=file?file.name+" · "+Math.ceil(file.size/1024)+" KB":"No backup selected.";});}
   $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted MYFIN backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
@@ -1325,7 +1327,7 @@ function wireEvents() {
     catch(error){authError(error instanceof Error?error.message:"Account recovery failed.");}
   });
   $("language").addEventListener("change",async()=>{const language=($<HTMLSelectElement>("language").value==="en"?"en":"am") as "am"|"en";applyLanguage(language);await saveSetting("ui.language",language);});
-  $("theme").addEventListener("change",async()=>{const theme=$<HTMLSelectElement>("theme").value==="dark"?"dark":"light";document.documentElement.dataset.theme=theme;await saveSetting("ui.theme",theme);});
+  document.documentElement.dataset.theme="matrix";
   document.querySelectorAll<HTMLElement>("[data-go='subscriptions']").forEach(button=>button.addEventListener("click",()=>void loadSubscriptions()));
 }
 async function runFullAppAcceptance(): Promise<void> {
@@ -1494,7 +1496,7 @@ async function showLocalOwnerGate(hasOwner:boolean) {
   document.querySelectorAll<HTMLElement>(".auth-tabs,#loginForm,#registerForm,#verifyEmailForm,#recoveryStartForm,#recoveryCompleteForm").forEach(node=>(node as HTMLElement).hidden=true);
   const [hasPin,biometric]=hasOwner?await Promise.all([localOwnerVault.hasPin().catch(()=>false),localOwnerVault.biometricStatus().catch(()=>({enabled:false,available:false}))]):[false,{enabled:false,available:false}];
   const am=document.documentElement.lang==="am";
-  const acceptanceMode=import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_ACCEPTANCE==="1";let tutorialSeen=false;try{tutorialSeen=localStorage.getItem("myfin:onboarding:tutorial:v1")==="complete";}catch{/* treat as first launch */}
+  const acceptanceMode=import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_ACCEPTANCE==="1";let tutorialSeen=false;try{tutorialSeen=localStorage.getItem("myfin:onboarding:tutorial:v2")==="complete";}catch{/* treat as first launch */}
   $("welcomeTutorial").hidden=hasOwner||acceptanceMode||tutorialSeen;
   $("authTitle").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;$("authIntro").hidden=!hasOwner&&!acceptanceMode&&!tutorialSeen;
   $("ownerEnrollForm").hidden=hasOwner||(!acceptanceMode&&!tutorialSeen);$("ownerUnlockForm").hidden=!hasOwner||hasPin;$("ownerPinUnlockForm").hidden=!hasOwner||!hasPin;
