@@ -171,6 +171,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
     private static final java.util.Set<String> UNLOCKED_BUSINESS_DATABASES =
         java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final int BUSINESS_PASSWORD_ITERATIONS = 600000;
+    private static final int BUSINESS_MAX_FAILURES = 5;
+    private static final long BUSINESS_BASE_LOCK_MS = 30000L;
 
     private void requireOwnerUnlocked() {
         if (BuildConfig.MYFIN_LOCAL_FIRST && !MyfinOwnerVaultPlugin.isUnlocked()) {
@@ -293,8 +295,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             if (!valid) {
                 String failuresKey = businessPreference("failures", database);
                 int failures = prefs().getInt(failuresKey, 0) + 1;
-                long delay = failures < MAX_FAILURES ? 0L :
-                    Math.min(15 * 60 * 1000L, BASE_LOCK_MS * (1L << Math.min(8, failures - MAX_FAILURES)));
+                long delay = failures < BUSINESS_MAX_FAILURES ? 0L :
+                    Math.min(15 * 60 * 1000L, BUSINESS_BASE_LOCK_MS * (1L << Math.min(8, failures - BUSINESS_MAX_FAILURES)));
                 if (!prefs().edit().putInt(failuresKey, failures).putLong(lockedKey, delay == 0L ? 0L : now + delay).commit())
                     throw new IllegalStateException("Unable to persist business unlock throttle state.");
                 throw new SecurityException("Incorrect business password.");
@@ -563,7 +565,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String database = call.getString("database", "");
             String pendingPref = pendingPreference(database);
             String pendingIdPref = pendingIdPreference(database);
-            if (prefs().getString(pendingPref, null) != null) throw new IllegalStateException("A database-key rotation is already pending.");
+            if (prefs().getString(pendingPref, null) != null || (!database.startsWith("myfin_business_") && prefs().getString(PENDING, null) != null)) throw new IllegalStateException("A database-key rotation is already pending.");
             byte[] oldKey = activeKey(database);
             byte[] newKey = new byte[KEY_BYTES];
             new SecureRandom().nextBytes(newKey);
@@ -586,6 +588,10 @@ public class MyfinKeyVaultPlugin extends Plugin {
         try {
             String database = call.getString("database", "");
             String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            if (pendingDatabase == null && !database.startsWith("myfin_business_") && prefs().getString(PENDING, null) != null) {
+                pendingDatabase = database;
+                prefs().edit().putString("pending_rotation_database", database).commit();
+            }
             String pending = database.equals(pendingDatabase) ? prefs().getString(pendingPreference(database), null) : null;
             JSObject ret = new JSObject();
             ret.put("pending", pending != null);
