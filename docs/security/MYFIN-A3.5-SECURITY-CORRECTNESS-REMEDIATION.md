@@ -25,6 +25,20 @@ The Android acceptance script previously emitted unrestricted adb logcat output 
 
 ### Required follow-up audit
 
+### Repository-wide audit findings — additional P0 work remains
+
+The initial containment in this commit is limited to the owner-vault acceptance script. A read-only scan of 16 shell/workflow files found additional diagnostic paths that must be remediated before running their workflows against secrets or using their artifacts as release evidence:
+
+- scripts/verify-android-full-app-acceptance.sh — captures the full Logcat stream to first-install and process-restart artifacts and captures the crash buffer.
+- scripts/verify-android-smoke.sh — emits crash-buffer and broad all-buffer snapshots; its continuous capture includes Capacitor console output and verbose key-vault trace tags.
+- scripts/verify-webview-control-only.sh — captures unfiltered Logcat and broad crash/all-buffer diagnostics.
+- scripts/verify-android-finance-persistence.sh — captures the crash buffer on failure; its main-buffer capture is tag-filtered.
+- scripts/build-webview-control.sh — forwards arbitrary WebView console messages to Android Logcat; verify that no sensitive app payloads are ever loaded into this standalone control.
+
+Relevant workflows: android-app-shell.yml, android-integrated-acceptance.yml, android-sqlcipher.yml and android-finance-persistence.yml. These are not cleared by the owner-vault script fix.
+
+The follow-up must either emit only fixed, non-secret native acceptance markers through dedicated tags or use an explicit safe allowlist. Do not include complete Capacitor/Console streams, unrestricted crash buffers or arbitrary WebView console payloads in CI artifacts. Keep the current owner-vault acceptance script's safe capture as the required pattern, and extend the regression test to cover every acceptance script once each script is remediated.
+
 - Inspect every native Log.*, JavaScript console.*, Gradle task output, shell trace, workflow artifact and crash diagnostic.
 - Review the historical failed run and determine precisely which emitted line contained test key material. Do not reproduce the value in issues, commits, reports or new artifacts.
 - Treat previously exposed test key material as compromised. Confirm it was ephemeral acceptance-only material; if any persistent or production key was exposed, rotate/revoke through a separately validated recovery process.
