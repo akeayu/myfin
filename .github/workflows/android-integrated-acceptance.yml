@@ -93,6 +93,17 @@ jobs:
             echo "Maven Central HTTP 429; retrying after ${delay}s."
             sleep "$delay"
           done
+      - name: Prepare exact-SHA APK evidence for emulator acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          mkdir -p evidence
+          cp "$apk" evidence/myfin-candidate.apk
+          cmp --silent "$apk" evidence/myfin-candidate.apk
+          sha256sum "$apk" | tee evidence/prepared-apk-sha256.txt
+          echo "MYFIN_SOURCE_SHA=${{ github.sha }}" | tee evidence/prepared-source-sha.txt
       - name: Verify KVM access and Android emulator tooling
         shell: bash
         run: |
@@ -125,6 +136,8 @@ jobs:
           echo "PASS: KVM read/write and Android emulator SDK tooling verified."
       - name: Run full-app encrypted-storage and lifecycle acceptance on Android emulator
         timeout-minutes: 35
+        env:
+          MYFIN_TARGET_SHA: ${{ github.sha }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
