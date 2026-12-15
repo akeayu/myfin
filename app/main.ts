@@ -1475,10 +1475,10 @@ async function runLocalOwnerAcceptance() {
       try { await keyProvider.getOrCreateSecret("myfin_owner_acceptance"); } catch { restartKeyDenied=true; }
       if(!restartKeyDenied)throw new Error("SQLCipher key access was available after process restart without unlock.");
       stage="PROCESS_RESTART_OWNER_UNLOCK";
-      showLocalOwnerGate(true);
+      await showLocalOwnerGate(true);
       $<HTMLInputElement>("ownerUnlockCredential").value=credential;
       submitLocalOwnerForm("ownerUnlockForm");
-      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"owner unlock screen after process restart");
+      await waitForLocalOwner(async()=>!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked(),"owner unlock screen after process restart",90000);
       stage="PROCESS_RESTART_BUSINESS_VAULT_REOPEN";
       if(!localBusinessVaultService)throw new Error("Business vault registry was not restored after owner unlock.");
       const registeredBusinesses=await localBusinessVaultService.listBusinesses();
