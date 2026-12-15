@@ -58,6 +58,14 @@ if [ "$first_pass" -ne 1 ]; then
   exit 1
 fi
 
+# Preserve the first-install evidence before clearing Logcat for restart checks.
+mkdir -p artifacts
+adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-first-install.log
+grep -q PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS artifacts/owner-vault-first-install.log || {
+  echo "PIN wrong-credential rejection and correct unlock evidence is missing."
+  exit 1
+}
+
 adb shell am force-stop com.myfin.app
 adb logcat -c
 adb shell monkey -p com.myfin.app 1
@@ -81,4 +89,4 @@ if [ "$restart_pass" -ne 1 ]; then
   exit 1
 fi
 
-adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S'
+adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-process-restart.log
