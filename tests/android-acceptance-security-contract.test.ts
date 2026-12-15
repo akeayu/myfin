@@ -66,6 +66,11 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(workflow).toContain("Download CI-only owner-vault acceptance APK");
     expect(workflow).toContain("MYFIN-CI-owner-passphrase-2026");
     expect(workflow).toContain("installable APK contains no CI-only enrollment credentials");
+    const manifestPatcher = await readRepoFile("scripts/patch-android-manifest.mjs");
+    const emulatorScript = await readRepoFile("scripts/android-owner-vault-acceptance.sh");
+    expect(manifestPatcher).toContain('".ciacceptance"');
+    expect(emulatorScript).toContain("com.myfin.app.ciacceptance");
+    expect(emulatorScript).not.toContain("com.myfin.app\\n");
   });
 
   it("limits the standalone WebView console bridge to its one fixed marker", async () => {
