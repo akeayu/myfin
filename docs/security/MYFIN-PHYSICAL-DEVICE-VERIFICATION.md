@@ -34,3 +34,8 @@ Record handset model, Android version, build SHA, APK SHA-256, date and test out
 ## Current status
 
 CI emulator acceptance does not replace this handset test. Physical-device validation remains **pending** until the handset model, Android version and actual results are recorded. Remote login, email recovery and subscription checkout are optional compatibility/online features and are not prerequisites for the local-first ledger.
+
+
+## Side-by-side correction validation
+
+The physical-device correction APK is built with application ID `com.myfin.app.devicefix`. Install it alongside the existing `com.myfin.app` application; do not uninstall, clear storage, or overwrite the existing installation. The validation package has a separate Android app sandbox, SQLCipher database and Keystore namespace, so it does not automatically contain the existing finance records. Use synthetic test records in this side-by-side build. A same-package update requires a stable signing certificate matching the installed APK and is not authorized by this validation workflow.
