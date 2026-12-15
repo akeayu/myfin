@@ -17,6 +17,7 @@ on:
       - 'vite*.ts'
       - 'package.json'
       - '.github/workflows/android-app-shell.yml'
+      - '.github/workflows/android-owner-vault-acceptance.yml'
   pull_request:
     branches:
       - feat/a3-integrated-full-app-account-transactions
@@ -30,6 +31,7 @@ on:
       - 'vite*.ts'
       - 'package.json'
       - '.github/workflows/android-app-shell.yml'
+      - '.github/workflows/android-owner-vault-acceptance.yml'
   workflow_dispatch:
     inputs:
       target_sha:

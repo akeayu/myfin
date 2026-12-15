@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: myfin-owner-vault-acceptance
+  group: myfin-owner-vault-acceptance-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 jobs:
   owner-vault-acceptance:
