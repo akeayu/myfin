@@ -128,6 +128,18 @@ jobs:
             sleep "$delay_seconds"
             delay_seconds=$((delay_seconds * 2))
           done
+      - name: Assert CI acceptance APK native build flag and plugin registration
+        shell: bash
+        run: |
+          grep -R 'MYFIN_LOCAL_FIRST = true' android/app/build/generated/source/buildConfig || grep -R 'MYFIN_LOCAL_FIRST, true' android/app/build/generated/source/buildConfig
+          grep -R 'registerPlugin(MyfinOwnerVaultPlugin.class)' android/app/src/main/java/com/myfin/app/MainActivity.java
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload CI-only owner-vault acceptance APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-ci-only-owner-vault-acceptance-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
       - name: Build installable local-first owner-enrollment bundle
         env:
           VITE_MYFIN_LOCAL_FIRST: "1"
@@ -182,18 +194,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: myfin-local-first-device-debug-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-      - name: Assert local-first native build flag and plugin registration
-        shell: bash
-        run: |
-          grep -R 'MYFIN_LOCAL_FIRST = true' android/app/build/generated/source/buildConfig || grep -R 'MYFIN_LOCAL_FIRST, true' android/app/build/generated/source/buildConfig
-          grep -R 'registerPlugin(MyfinOwnerVaultPlugin.class)' android/app/src/main/java/com/myfin/app/MainActivity.java
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload exact-SHA Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: myfin-ci-only-owner-vault-acceptance-debug-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
