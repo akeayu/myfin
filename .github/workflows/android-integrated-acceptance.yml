@@ -112,7 +112,7 @@ jobs:
           mkdir -p evidence
           cp "$apk" evidence/myfin-candidate.apk
           sha256sum "$apk" | tee evidence/apk-sha256.txt
-          printf 'MYFIN_SOURCE_SHA=%s\\n' "$MYFIN_TARGET_SHA" | tee evidence/source-sha.txt
+          printf 'MYFIN_SOURCE_SHA=%s\n' "$MYFIN_TARGET_SHA" | tee evidence/source-sha.txt
           cmp --silent "$apk" evidence/myfin-candidate.apk
       - name: Verify KVM access and Android emulator tooling
         shell: bash
