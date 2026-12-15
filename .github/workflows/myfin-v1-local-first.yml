@@ -109,7 +109,7 @@ jobs:
           for attempt in $(seq 1 "$max_attempts"); do
             log_file="$RUNNER_TEMP/myfin-gradle-build-attempt-$attempt.log"
             echo "Gradle APK build attempt $attempt/$max_attempts"
-            ./gradlew --no-daemon --stacktrace assembleDebug -PmyfinLocalFirst=true >"$log_file" 2>&1
+            ./gradlew --no-daemon --stacktrace assembleDebug -PmyfinLocalFirst=true -PmyfinCiAcceptance=true >"$log_file" 2>&1
             build_status=$?
             cat "$log_file"
             if [ "$build_status" -eq 0 ]; then
