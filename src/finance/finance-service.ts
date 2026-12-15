@@ -79,30 +79,81 @@ export class FinanceService {
           await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
             [entity.id, entity.name, "ETB", NOW()]);
         }
-        const defaults: readonly [string,string,string,FinanceAccountType][] = [
-          ["1000", "ጥሬ ገንዘብ", "ETB", "asset"],
-          ["1010", "የባንክ ሂሳብ · Bank account", "ETB", "asset"],
-          ["1100", "የሚሰበሰብ ሂሳብ · Accounts receivable", "ETB", "asset"],
-          ["1200", "ዕቃ ክምችት · Inventory", "ETB", "asset"],
-          ["1500", "ቋሚ ንብረት · Equipment", "ETB", "asset"],
-          ["2000", "የሚከፈል ሂሳብ · Accounts payable", "ETB", "liability"],
-          ["2100", "የብድር ዕዳ · Loans payable", "ETB", "liability"],
-          ["3000", "የባለቤት ካፒታል · Owner capital", "ETB", "equity"],
-          ["3100", "የተያዘ ትርፍ · Retained earnings", "ETB", "equity"],
-          ["4000", "የሽያጭ ገቢ · Sales revenue", "ETB", "income"],
-          ["4100", "የአገልግሎት ገቢ · Service income", "ETB", "income"],
-          ["4200", "ሌሎች ገቢዎች · Other income", "ETB", "income"],
-          ["5000", "የሽያጭ ወጪ · Cost of sales", "ETB", "expense"],
-          ["5100", "ደመወዝ · Salaries", "ETB", "expense"],
-          ["5200", "ኪራይ · Rent", "ETB", "expense"],
-          ["5300", "የመገልገያ ክፍያ · Utilities", "ETB", "expense"],
-          ["5400", "ትራንስፖርት · Transport", "ETB", "expense"],
-          ["5900", "ሌሎች ወጪዎች · Other expenses", "ETB", "expense"]
+        // Personal and business ledgers receive separate chart templates. Existing
+        // account IDs and posted journal history are never deleted or rewritten.
+        const personalDefaults: readonly [string,string,string,FinanceAccountType][] = [
+          ["1000","ጥሬ ገንዘብ · Cash on hand","ETB","asset"],
+          ["1010","የግል ባንክ ቁጠባ · Personal bank savings","ETB","asset"],
+          ["1100","የሚሰበሰብ የግል ሂሳብ · Personal receivables","ETB","asset"],
+          ["1200","የግል ቁጠባ · Savings","ETB","asset"],
+          ["1500","የግል ቋሚ ንብረት · Personal property","ETB","asset"],
+          ["2000","የግል ብድር · Personal loans payable","ETB","liability"],
+          ["2100","የክሬዲት ካርድ ዕዳ · Credit card payable","ETB","liability"],
+          ["3000","የግል ካፒታል · Personal capital","ETB","equity"],
+          ["3100","የተጠራቀመ የግል ሀብት · Personal reserves","ETB","equity"],
+          ["4000","ደመወዝ · Salary income","ETB","income"],
+          ["4100","የኢንቨስትመንት ገቢ · Investment income","ETB","income"],
+          ["4200","ሌሎች የግል ገቢዎች · Other personal income","ETB","income"],
+          ["5000","የቤተሰብ ወጪ · Household expenses","ETB","expense"],
+          ["5100","ምግብ · Food","ETB","expense"],
+          ["5200","መኖሪያ · Housing","ETB","expense"],
+          ["5300","ጤና · Healthcare","ETB","expense"],
+          ["5400","ትምህርት · Education","ETB","expense"],
+          ["5900","ሌሎች የግል ወጪዎች · Other personal expenses","ETB","expense"],
+          ["1020","የግል ኢንቨስትመንቶች · Investments","ETB","asset"],
+          ["1030","ዲጂታል ቦርሳ · Digital wallet","ETB","asset"],
+          ["2020","የቤት ብድር · Mortgage payable","ETB","liability"],
+          ["4020","የኪራይና ዲቪደንድ ገቢ · Rental and dividend income","ETB","income"],
+          ["5500","ትራንስፖርት · Transport","ETB","expense"]
         ];
+        const businessDefaults: readonly [string,string,string,FinanceAccountType][] = [
+          ["1000","የንግድ ጥሬ ገንዘብ · Business cash","ETB","asset"],
+          ["1010","የንግድ ባንክ ሂሳብ · Operating bank","ETB","asset"],
+          ["1100","የደንበኛ ተቀባይ ሂሳብ · Trade receivables","ETB","asset"],
+          ["1200","የሸቀጦች ክምችት · Merchandise inventory","ETB","asset"],
+          ["1500","ማሽነሪና መሳሪያ · Plant and equipment","ETB","asset"],
+          ["2000","የአቅራቢ ተከፋይ ሂሳብ · Trade payables","ETB","liability"],
+          ["2100","የንግድ ብድር · Business loans payable","ETB","liability"],
+          ["3000","የባለቤቶች ካፒታል · Owners capital","ETB","equity"],
+          ["3100","የተያዘ ትርፍ · Retained earnings","ETB","equity"],
+          ["4000","የሽያጭ ገቢ · Sales revenue","ETB","income"],
+          ["4100","የአገልግሎት ገቢ · Service revenue","ETB","income"],
+          ["4200","ሌሎች የንግድ ገቢዎች · Other business income","ETB","income"],
+          ["5000","የተሸጡ ዕቃዎች ዋጋ · Cost of goods sold","ETB","expense"],
+          ["5100","የሰራተኛ ደመወዝ · Payroll expense","ETB","expense"],
+          ["5200","የንግድ ቦታ ኪራይ · Business rent","ETB","expense"],
+          ["5300","የንግድ መገልገያ ክፍያ · Utilities","ETB","expense"],
+          ["5400","የሎጂስቲክስ ወጪ · Logistics","ETB","expense"],
+          ["5900","ሌሎች የንግድ ወጪዎች · Other business expenses","ETB","expense"],
+          ["1110","ጥሬ ዕቃ · Raw materials","ETB","asset"],
+          ["1120","በሂደት ላይ ያለ ምርት · Work in progress","ETB","asset"],
+          ["1130","የተጠናቀቀ ምርት · Finished goods","ETB","asset"],
+          ["1140","ቅድመ ክፍያዎች · Prepaid expenses","ETB","asset"],
+          ["1510","የንግድ ተሽከርካሪዎች · Business vehicles","ETB","asset"],
+          ["2110","የተጨመረ እሴት ታክስ ተከፋይ · VAT payable","ETB","liability"],
+          ["2120","ተቀናሽ ታክስ ተከፋይ · Withholding tax payable","ETB","liability"],
+          ["2130","የደመወዝ ግብርና ተቀናሽ ተከፋይ · Payroll liabilities","ETB","liability"],
+          ["2140","የደንበኛ ቅድመ ክፍያ · Customer advances","ETB","liability"],
+          ["3200","ተጨማሪ የባለቤት ካፒታል · Additional owners capital","ETB","equity"],
+          ["4300","የውጭ ሽያጭ ገቢ · Export sales","ETB","income"],
+          ["5500","የገበያ ማስታወቂያ · Marketing","ETB","expense"],
+          ["5600","የንብረት ዋጋ ቅነሳ · Depreciation","ETB","expense"],
+          ["5700","የንግድ መድን · Business insurance","ETB","expense"],
+          ["5800","የባንክና የክፍያ ክፍያዎች · Bank and payment fees","ETB","expense"]
+        ];
+        const defaults = entity.id === "personal" ? personalDefaults : businessDefaults;
         for (const [code,name,currency,type] of defaults) {
-          const exists=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entity.id,code]);
-          if(!exists.length) await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-            [ID(), entity.id, code, name, type, currency, NOW()]);
+          const existingAccount=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entity.id,code]);
+          if(!existingAccount.length) {
+            await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
+              [ID(),entity.id,code,name,type,currency,NOW()]);
+            continue;
+          }
+          // Rename only untouched seed accounts. Any account with posted or draft
+          // journal lines keeps its historical label and identifier unchanged.
+          const used=await connection.query<{id:string}>("SELECT id FROM journal_lines WHERE entity_id=? AND account_id=? LIMIT 1",[entity.id,existingAccount[0]!.id]);
+          if(!used.length) await connection.run("UPDATE accounts SET name=?,account_type=?,currency=? WHERE entity_id=? AND id=?",
+            [name,type,currency,entity.id,existingAccount[0]!.id]);
         }
       }
     });
