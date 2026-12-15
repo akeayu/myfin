@@ -335,6 +335,10 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
                         boolean saved=prefs().edit().putString(BIO_CIPHERTEXT,Base64.encodeToString(encrypted,Base64.NO_WRAP))
                             .putString(BIO_IV,Base64.encodeToString(iv,Base64.NO_WRAP)).putString(BIO_DIGEST,Base64.encodeToString(digest,Base64.NO_WRAP)).commit();
                         if(!saved)throw new IllegalStateException("Unable to save biometric unlock material.");
+                        // The biometric system prompt may trigger Activity.onPause, which locks
+                        // the process-scoped owner session. Re-establish it after the verified
+                        // setup operation so the current unlocked workspace remains usable.
+                        beginSession(prefs());
                         call.resolve();
                     }catch(Exception e){call.reject("Unable to enable MYFIN biometric unlock.",e);}
                     finally{Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);}
