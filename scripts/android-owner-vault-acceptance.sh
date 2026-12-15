@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+mkdir -p artifacts
 
 # TCG emulators can report boot-complete before PackageManager is ready.
 adb wait-for-device
@@ -46,6 +47,7 @@ for attempt in $(seq 1 90); do
     break
   fi
   if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FAIL; then
+    adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-first-install-failure.log
     adb logcat -d
     exit 1
   fi
@@ -53,6 +55,7 @@ for attempt in $(seq 1 90); do
 done
 
 if [ "$first_pass" -ne 1 ]; then
+  adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-first-install-timeout.log
   adb logcat -d
   echo "First-install owner acceptance marker was not observed."
   exit 1
@@ -81,6 +84,7 @@ for attempt in $(seq 1 60); do
     break
   fi
   if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FAIL; then
+    adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-process-restart-failure.log
     adb logcat -d
     exit 1
   fi
@@ -88,6 +92,7 @@ for attempt in $(seq 1 60); do
 done
 
 if [ "$restart_pass" -ne 1 ]; then
+  adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-process-restart-timeout.log
   adb logcat -d
   echo "Process-restart lock marker was not observed."
   exit 1
