@@ -14,6 +14,7 @@ describe("MYFIN Android acceptance security contract", () => {
     const app = await readRepoFile("app/main.ts");
     expect(app).toContain('await waitForLocalOwner(async()=>!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked(),"correct-credential screen unlock",90000);');
     expect(app).toContain('if(!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked())return true;');
+    expect(app).toContain('await waitForLocalOwner(async()=>!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked(),"correct-PIN screen unlock",90000);');
     const lifecycle = await readRepoFile("scripts/android-owner-vault-acceptance.sh");
     expect(lifecycle).toContain('for attempt in $(seq 1 90); do');
   });
