@@ -85,9 +85,14 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
     }
 
     private static byte[] derive(char[] credential, byte[] salt) throws Exception {
+        long started=android.os.SystemClock.elapsedRealtime();
         PBEKeySpec spec=new PBEKeySpec(credential,salt,ITERATIONS,VERIFIER_BYTES*8);
         try { return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(); }
-        finally { spec.clearPassword(); }
+        finally {
+            spec.clearPassword();
+            android.util.Log.i("MYFIN_OWNER_KDF_TIMING","PBKDF2WithHmacSHA256 iterations="+ITERATIONS+
+                " elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-started));
+        }
     }
 
     private static String isoTimestamp(long timeMillis) {
