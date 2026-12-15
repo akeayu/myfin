@@ -146,6 +146,7 @@ export class BusinessVaultService {
       throw new Error("Business vault setup is incomplete but its registration record was preserved. Retry setup; no existing finance data was deleted. " + (error instanceof Error ? error.message : "Unknown storage error."));
     } finally {
       if (database) await database.close().catch(() => undefined);
+      if (item.password_mode === "business") await this.keyProvider.lockBusinessDatabase(item.database_name).catch(() => undefined);
     }
   }
 
@@ -177,7 +178,9 @@ export class BusinessVaultService {
   }
 
   async closeBusiness(vault: OpenBusinessVault): Promise<void> {
-    await vault.database.close();
-    if (vault.profile.passwordMode === "business") await this.keyProvider.lockBusinessDatabase(vault.profile.databaseName);
+    try { await vault.database.close(); }
+    finally {
+      if (vault.profile.passwordMode === "business") await this.keyProvider.lockBusinessDatabase(vault.profile.databaseName);
+    }
   }
 }
