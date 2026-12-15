@@ -27,7 +27,6 @@ wait_marker(){
     fi
     if [ "$attempt" -gt 15 ] && ! timeout 10s adb shell pidof com.myfin.app >/dev/null 2>&1; then
       echo "FAIL: MYFIN Android app process exited before $marker"
-      timeout 30s adb logcat -b crash -d -v threadtime | tail -n 150 || true
       cat "$LOG"
       return 1
     fi
