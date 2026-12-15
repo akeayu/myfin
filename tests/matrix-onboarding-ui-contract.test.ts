@@ -33,6 +33,10 @@ describe("MYFIN matrix onboarding and owner registration UI contract", () => {
     expect(html).toContain(".matrix-visual");
     expect(html).toContain("class=\"sidebar\"");
     expect(html).toContain("class=\"app-footer\"");
+    expect(html).toContain("class=\"matrix-ambient\"");
+    expect(html).toContain("class=\"neon-wordmark\"");
+    expect(html).toContain("class=\"header-neon-tag\"");
+    expect(html).toContain("class=\"welcome-kicker\"");
     expect(html).toContain(".matrix-cube");
     expect(html).toContain("#ownerLockButton{display:none!important}");
     expect(html).not.toContain('<option value="light">Light');
