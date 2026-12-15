@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   local-first-foundation:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout exact event SHA
@@ -53,7 +53,7 @@ jobs:
         run: npm run build:android-app
 
   android-native-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Checkout exact event SHA
@@ -110,7 +110,7 @@ jobs:
 
   android-owner-emulator-acceptance:
     needs: android-native-build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Checkout exact event SHA
@@ -130,19 +130,31 @@ jobs:
         with:
           name: myfin-owner-vault-acceptance-debug-${{ github.sha }}
           path: artifacts
+      - name: Require hardware virtualization for WebView acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -c /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is unavailable; refusing TCG because the WebView acceptance is not reliable without hardware acceleration."
+            exit 1
+          fi
+          sudo apt-get update
+          sudo apt-get install --yes acl
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          ls -l /dev/kvm
+          echo "PASS: KVM is available for Android WebView acceptance."
       - name: Run clean-install, wrong-credential, lock and process-restart acceptance
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64
-          # Use the lean AOSP image: Google background services repeatedly ANR'd
-          # under TCG and caused WebView renderer crashes during acceptance.
           target: default
-          cores: 4
-          ram-size: 4096M
-          # Avoid the action's post-boot settings service calls; the test does
-          # not depend on UI animation timing.
-          disable-animations: false
+          cores: 2
+          ram-size: 2048M
+          heap-size: 256M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           script: bash scripts/android-owner-vault-acceptance.sh
