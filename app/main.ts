@@ -1430,7 +1430,7 @@ async function runLocalOwnerAcceptance() {
       stage="CORRECT_PIN_UNLOCK";
       $<HTMLInputElement>("ownerUnlockPin").value="482913";
       submitLocalOwnerForm("ownerPinUnlockForm");
-      await waitForLocalOwner(()=>!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked(),"correct-PIN screen unlock");
+      await waitForLocalOwner(async()=>!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked(),"correct-PIN screen unlock",90000);
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
       stage="BUSINESS_VAULT_REGISTRATION";
       if(!localBusinessVaultService||!state.service)throw new Error("Business vault acceptance requires the personal registry and finance service.");
