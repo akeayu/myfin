@@ -6,8 +6,8 @@ const readRepoFile = (path: string) => readFile(new URL("../" + path, import.met
 describe("MYFIN Android acceptance security contract", () => {
   it("checks the registered USD account code on first install and after process restart", async () => {
     const main = await readRepoFile("app/main.ts");
-    expect(main.match(/account\\.code==="4000-USD"&&account\\.currency==="USD"/g)).toHaveLength(2);
-    expect(main).not.toMatch(/account\\.code==="4000"&&account\\.currency==="USD"/);
+    expect(main.match(/account\.code==="4000-USD"&&account\.currency==="USD"/g)).toHaveLength(2);
+    expect(main).not.toMatch(/account\.code==="4000"&&account\.currency==="USD"/);
   });
 
   it("keeps owner-vault Logcat capture strictly allowlisted and redacted", async () => {
@@ -29,8 +29,8 @@ describe("MYFIN Android acceptance security contract", () => {
     ];
     for (const path of paths) {
       const script = await readRepoFile(path);
-      expect(script, path).not.toMatch(/adb logcat[^\\n]*-b (?:all|crash)/);
-      expect(script, path).not.toMatch(/MYFIN_KEYVAULT_TRACE|Capacitor\\/Console|AndroidRuntime:E/);
+      expect(script, path).not.toMatch(/adb logcat[^\n]*-b (?:all|crash)/);
+      expect(script, path).not.toMatch(/MYFIN_KEYVAULT_TRACE|Capacitor\/Console|AndroidRuntime:E/);
     }
   });
 
@@ -40,10 +40,10 @@ describe("MYFIN Android acceptance security contract", () => {
     const plugin = await readRepoFile("native/android/MyfinSmokeMarkerPlugin.java");
     expect(app).toContain('registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker")');
     expect(app).toContain('await emitAcceptanceMarker("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS")');
-    expect(app).not.toMatch(/console\\.(?:log|error)\\("MYFIN_FULL_APP_ACCEPTANCE:[^"]+",\\s*(?:JSON\\.stringify|error)/);
+    expect(app).not.toMatch(/console\.(?:log|error)\("MYFIN_FULL_APP_ACCEPTANCE:[^"]+",\s*(?:JSON\.stringify|error)/);
     expect(smoke).toContain('MYFIN_ANDROID_SMOKE:JS_BOOTSTRAP_EXECUTED');
     expect(smoke).not.toContain('console.log(message)');
-    expect(smoke).not.toMatch(/console\\.error\\([^)]*error/);
+    expect(smoke).not.toMatch(/console\.error\([^)]*error/);
     expect(plugin).toContain('message.matches("MYFIN_ANDROID_SMOKE:');
     expect(plugin).toContain('message.matches("MYFIN_FULL_APP_ACCEPTANCE:');
     expect(plugin).not.toContain('Log.i(TAG, message)');
@@ -55,6 +55,6 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(build).toContain('if ("MYFIN_WEBVIEW_CONTROL_JS_EXECUTED".equals(message.message()))');
     expect(build).not.toContain('Log.i("WEBVIEW_CONTROL", message.message())');
     expect(verify).toContain('-s WEBVIEW_CONTROL:I');
-    expect(verify).not.toMatch(/adb logcat[^\\n]*-b (?:all|crash)/);
+    expect(verify).not.toMatch(/adb logcat[^\n]*-b (?:all|crash)/);
   });
 });
