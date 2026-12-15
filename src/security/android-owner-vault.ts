@@ -5,6 +5,9 @@ export interface NativeOwnerVaultPort {
   hasOwner(): Promise<{ hasOwner: boolean }>;
   enroll(options: { displayName: string; locale: "am" | "en"; credential: string }): Promise<LocalOwnerSession>;
   unlock(options: { credential: string }): Promise<LocalOwnerSession>;
+  hasPin(): Promise<{ hasPin: boolean }>;
+  setPin(options: { pin: string }): Promise<void>;
+  unlockWithPin(options: { pin: string }): Promise<LocalOwnerSession>;
   currentSession(): Promise<{ session: LocalOwnerSession | null }>;
   isUnlocked(): Promise<{ unlocked: boolean }>;
   lock(): Promise<{ locked: boolean }>;
@@ -39,6 +42,14 @@ export class AndroidLocalOwnerVault implements LocalOwnerVault {
       throw new Error("The MYFIN owner profile does not match this unlock request.");
     }
     return validated;
+  }
+
+  async hasPin(): Promise<boolean> { return (await this.native.hasPin()).hasPin === true; }
+
+  async setPin(pin: string): Promise<void> { await this.native.setPin({ pin }); }
+
+  async unlockWithPin(pin: string): Promise<LocalOwnerSession> {
+    return this.validateSession(await this.native.unlockWithPin({ pin }));
   }
 
   async currentSession(): Promise<LocalOwnerSession | null> {
