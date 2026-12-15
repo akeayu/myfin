@@ -512,6 +512,7 @@ function applyLanguage(language: "am"|"en") {
     "03 · Reports and planning":"03 · ሪፖርት እና ዕቅድ",
     "04 · Your data":"04 · የእርስዎ ውሂብ"
   });
+  Object.assign(translations,{"Use password instead":"በምትኩ የይለፍ ቃል ይጠቀሙ"});
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
