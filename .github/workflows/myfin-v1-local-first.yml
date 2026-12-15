@@ -87,7 +87,7 @@ jobs:
           cache-cleanup: on-success
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Build default local-first owner-vault acceptance bundle
+      - name: Build CI-only owner-vault acceptance bundle
         env:
           VITE_MYFIN_OWNER_ACCEPTANCE: "1"
           VITE_MYFIN_API_BASE_URL: ${{ vars.MYFIN_API_BASE_URL }}
@@ -128,6 +128,62 @@ jobs:
             sleep "$delay_seconds"
             delay_seconds=$((delay_seconds * 2))
           done
+      - name: Build installable local-first owner-enrollment bundle
+        env:
+          VITE_MYFIN_LOCAL_FIRST: "1"
+          VITE_MYFIN_API_BASE_URL: ${{ vars.MYFIN_API_BASE_URL }}
+        run: npm run build:android-app
+      - name: Sync installable local-first app
+        run: |
+          rm -rf www
+          cp -R www-app www
+          npx cap sync android
+      - name: Assemble installable local-first Android debug APK
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd android
+          max_attempts=4
+          delay_seconds=15
+          for attempt in $(seq 1 "$max_attempts"); do
+            log_file="$RUNNER_TEMP/myfin-release-gradle-build-attempt-$attempt.log"
+            echo "Installable Gradle APK build attempt $attempt/$max_attempts"
+            ./gradlew --no-daemon --stacktrace assembleDebug -PmyfinLocalFirst=true >"$log_file" 2>&1
+            build_status=$?
+            cat "$log_file"
+            if [ "$build_status" -eq 0 ]; then
+              echo "PASS: Gradle assembled the installable local-first Android debug APK."
+              exit 0
+            fi
+            if ! grep -Eqi 'HTTP 429|status code 429|Received status code 429|Too Many Requests' "$log_file"; then
+              echo "ERROR: Installable Gradle build failed for a reason other than confirmed HTTP 429; not retrying."
+              exit "$build_status"
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "ERROR: Maven repository HTTP 429 persisted after $max_attempts bounded attempts."
+              exit "$build_status"
+            fi
+            echo "WARN: Maven HTTP 429; retrying installable build after ${delay_seconds}s."
+            sleep "$delay_seconds"
+            delay_seconds=$((delay_seconds * 2))
+          done
+      - name: Assert installable APK excludes CI enrollment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          if grep -a -E 'MYFIN-CI-owner-passphrase-2026|MYFIN-CI-business-password-2026|MYFIN CI Owner|MYFIN CI Trading|MYFIN CI Services|482913' "$apk"; then
+            echo "ERROR: CI-only owner or business acceptance fixture leaked into the installable APK."
+            exit 1
+          fi
+          echo "PASS: installable APK contains no CI-only enrollment credentials or fixture identities."
+      - name: Upload installable local-first Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: myfin-local-first-device-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
       - name: Assert local-first native build flag and plugin registration
         shell: bash
         run: |
@@ -137,7 +193,7 @@ jobs:
       - name: Upload exact-SHA Android APK
         uses: actions/upload-artifact@v4
         with:
-          name: myfin-owner-vault-acceptance-debug-${{ github.sha }}
+          name: myfin-ci-only-owner-vault-acceptance-debug-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -158,10 +214,10 @@ jobs:
           echo "expected_sha=$expected"
           echo "checked_out_sha=$actual"
           test "$actual" = "$expected"
-      - name: Download native acceptance APK
+      - name: Download CI-only owner-vault acceptance APK
         uses: actions/download-artifact@v4
         with:
-          name: myfin-owner-vault-acceptance-debug-${{ github.sha }}
+          name: myfin-ci-only-owner-vault-acceptance-debug-${{ github.sha }}
           path: artifacts
       - name: Require hardware virtualization for WebView acceptance
         shell: bash
