@@ -70,7 +70,7 @@ describe("MYFIN Android acceptance security contract", () => {
     const emulatorScript = await readRepoFile("scripts/android-owner-vault-acceptance.sh");
     expect(manifestPatcher).toContain('".ciacceptance"');
     expect(emulatorScript).toContain("com.myfin.app.ciacceptance");
-    expect(emulatorScript).not.toMatch(/com\\.myfin\\.app(?!\\.ciacceptance)/);
+    expect(emulatorScript).not.toMatch(/com\.myfin\.app(?!\.ciacceptance)/);
   });
 
   it("limits the standalone WebView console bridge to its one fixed marker", async () => {
