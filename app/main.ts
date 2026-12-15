@@ -1151,10 +1151,13 @@ async function runLocalOwnerAcceptance() {
       await isolated.finance.createAccount({entityId:isolated.profile.entityId,name:"CI Business Bank",accountType:"asset",currency:"ETB"});
       await localBusinessVaultService.closeBusiness(isolated);
       const personalPasswordBusiness=await localBusinessVaultService.registerBusiness({
-        legalName:"MYFIN CI Services PLC",displayName:"MYFIN CI Services",countryCode:"ET",baseCurrency:"ETB",passwordMode:"personal"
+        legalName:"MYFIN CI Services PLC",displayName:"MYFIN CI Services",countryCode:"ET",baseCurrency:"USD",passwordMode:"personal"
       });
       const personalPasswordVault=await localBusinessVaultService.openBusiness(personalPasswordBusiness.businessId);
-      if(!(await personalPasswordVault.finance.listAccounts(personalPasswordVault.profile.entityId)).some(account=>account.code==="4000"))throw new Error("Personal-password business vault did not open its ledger.");
+      const usdAccounts=await personalPasswordVault.finance.listAccounts(personalPasswordVault.profile.entityId);
+      if(!usdAccounts.some(account=>account.code==="4000"&&account.currency==="USD"))throw new Error("Personal-password business vault did not apply its registered base currency.");
+      const businessMetadata=await personalPasswordVault.database.query<{display_name:string;base_currency:string}>("SELECT display_name,base_currency FROM entities WHERE id=?",[personalPasswordVault.profile.entityId]);
+      if(businessMetadata[0]?.display_name!=="MYFIN CI Services"||businessMetadata[0]?.base_currency!=="USD")throw new Error("Registered business identity or base currency was not applied to its ledger.");
       await localBusinessVaultService.closeBusiness(personalPasswordVault);
       await localOwnerVault.recordAcceptanceMarker("BUSINESS_REGISTRATION_ISOLATED_LEDGER_PASS");
       const secret=await keyProvider.getOrCreateSecret("myfin_owner_acceptance");
@@ -1191,7 +1194,7 @@ async function runLocalOwnerAcceptance() {
       if(!(await reopenedBusiness.finance.listAccounts(reopenedBusiness.profile.entityId)).some(account=>account.name==="CI Business Bank"))throw new Error("Business ledger data did not survive process restart.");
       await localBusinessVaultService.closeBusiness(reopenedBusiness);
       const reopenedPersonalPasswordBusiness=await localBusinessVaultService.openBusiness(personalPasswordBusinessAfterRestart.businessId);
-      if(!(await reopenedPersonalPasswordBusiness.finance.listAccounts(reopenedPersonalPasswordBusiness.profile.entityId)).some(account=>account.code==="4000"))throw new Error("Personal-password business ledger did not reopen.");
+      if(!(await reopenedPersonalPasswordBusiness.finance.listAccounts(reopenedPersonalPasswordBusiness.profile.entityId)).some(account=>account.code==="4000"&&account.currency==="USD"))throw new Error("Personal-password business ledger did not reopen with its registered base currency.");
       await localBusinessVaultService.closeBusiness(reopenedPersonalPasswordBusiness);
       await localOwnerVault.recordAcceptanceMarker("BUSINESS_PASSWORD_LOCKED_AFTER_OWNER_RESTART_PASS");
       const db=await CapacitorSqliteDatabase.open({database:"myfin_owner_acceptance_db",encrypted:true,encryptionSecretProvider:keyProvider,version:1});
