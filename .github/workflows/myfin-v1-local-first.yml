@@ -80,9 +80,8 @@ jobs:
           java-version: "21"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Build local-first owner-vault acceptance bundle
+      - name: Build default local-first owner-vault acceptance bundle
         env:
-          VITE_MYFIN_LOCAL_FIRST: "1"
           VITE_MYFIN_OWNER_ACCEPTANCE: "1"
         run: npm run build:android-app
       - name: Sync Capacitor Android project
