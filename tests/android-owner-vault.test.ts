@@ -67,6 +67,30 @@ describe("Android local owner bridge", () => {
     expect(await vault.currentSession()).toBeNull();
     expect(await vault.isUnlocked()).toBe(false);
   });
+  it("keeps a correct-passphrase unlock pending through a slow native KDF and validates its eventual session", async () => {
+    vi.useFakeTimers();
+    try {
+      const native = fake();
+      native.unlock = vi.fn(() => new Promise<LocalOwnerSession>(resolve => {
+        setTimeout(() => resolve(active), 20_000);
+      }));
+      const vault = new AndroidLocalOwnerVault(native);
+      let settled = false;
+      const pending = vault.unlock({ ownerId: "", unlockCredential: "correct-passphrase" })
+        .then(session => { settled = true; return session; });
+
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toEqual(active);
+      expect(settled).toBe(true);
+      expect(native.unlock).toHaveBeenCalledWith({ credential: "correct-passphrase" });
+      expect(native.lock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it("requires unlock again after process restart and clears session on explicit lock", async () => {
     const native = fake();
     native.currentSession = vi.fn(async () => ({ session: null }));
