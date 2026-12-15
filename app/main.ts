@@ -319,6 +319,11 @@ function applyLanguage(language: "am"|"en") {
     "የምድብ ስም · Category name":"የምድብ ስም",
     "Plan comparison · የእቅድ ንጽጽር":"የእቅድ ንጽጽር"
   });
+  Object.assign(translations,{
+    "የንግድ ሂሳቦች ከግል መለያዎ ተለይተው በተለየ SQLCipher ዳታቤዝ ይቀመጣሉ።":"የንግድ ሂሳቦች ከግል መለያዎ ተለይተው በተለየ የተመሰጠረ ዳታቤዝ ይቀመጣሉ።",
+    "መጠን (ETB)":"መጠን (ETB)",
+    "ኢትዮጵያ · Ethiopian":"ኢትዮጵያ"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
