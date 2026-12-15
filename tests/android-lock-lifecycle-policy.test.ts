@@ -6,7 +6,7 @@ describe("Android owner-vault lifecycle policy", () => {
     const app = await readFile(new URL("../app/main.ts", import.meta.url), "utf8");
     expect(app).toContain('document.addEventListener("visibilitychange"');
     expect(app).not.toContain('window.addEventListener("pagehide"');
-    const visibilityHandler = app.match(/document\\.addEventListener\\("visibilitychange",\\(\\)=>\\{([\\s\\S]*?)\\}\\);/);
+    const visibilityHandler = app.match(/document\.addEventListener\("visibilitychange",\(\)=>\{([\s\S]*?)\}\);/);
     expect(visibilityHandler?.[1]).toContain("localOwnerVault.isUnlocked()");
     expect(visibilityHandler?.[1]).not.toContain("document.visibilityState===\"hidden\"");
   });
