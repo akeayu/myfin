@@ -2,6 +2,20 @@
 set -euo pipefail
 mkdir -p artifacts
 
+# Never dump unrestricted Logcat: Capacitor bridge diagnostics can contain plugin
+# responses. Capture only explicit non-secret MYFIN tags and redact key-shaped
+# Base64 values before writing CI output or artifacts.
+safe_logcat() {
+  local destination="${1:-}"
+  local output
+  output="$(adb logcat -d -v brief -s MYFIN_OWNER_ACCEPTANCE:I MYFIN_KEYVAULT_TRACE:I MYFIN_OWNER_KDF_TIMING:I MYFIN_SQLCIPHER_VERIFY:I MYFIN_STARTUP_TIMING:I '*:S' 2>/dev/null | sed -E 's/[A-Za-z0-9+\\/]{40,}={0,2}/[REDACTED_BASE64_SECRET]/g')"
+  if [ -n "$destination" ]; then
+    printf '%s\\n' "$output" > "$destination"
+  else
+    printf '%s\\n' "$output"
+  fi
+}
+
 # TCG emulators can report boot-complete before PackageManager is ready.
 adb wait-for-device
 boot_ready=0
@@ -14,7 +28,8 @@ for attempt in $(seq 1 90); do
   sleep 2
 done
 if [ "$boot_ready" -ne 1 ]; then
-  adb logcat -d
+  safe_logcat artifacts/diagnostics-safe.log
+  cat artifacts/diagnostics-safe.log
   echo "Android package service did not become ready after emulator boot."
   exit 1
 fi
@@ -31,7 +46,8 @@ for attempt in $(seq 1 5); do
 done
 if [ "$install_ok" -ne 1 ]; then
   adb shell getprop
-  adb logcat -d
+  safe_logcat artifacts/diagnostics-safe.log
+  cat artifacts/diagnostics-safe.log
   echo "APK installation failed after five attempts."
   exit 1
 fi
@@ -42,28 +58,32 @@ adb shell monkey -p com.myfin.app 1
 
 first_pass=0
 for attempt in $(seq 1 90); do
-  if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FIRST_INSTALL_WRONG_CREDENTIAL_AND_LOCK_PASS; then
+  if safe_logcat | grep -q FIRST_INSTALL_WRONG_CREDENTIAL_AND_LOCK_PASS; then
     first_pass=1
     break
   fi
-  if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FAIL; then
-    adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-first-install-failure.log
-    adb logcat -d
+  if safe_logcat | grep -q FAIL; then
+    safe_logcat artifacts/owner-vault-first-install-failure.log
+    cat artifacts/owner-vault-first-install-failure.log
+    safe_logcat artifacts/diagnostics-safe.log
+  cat artifacts/diagnostics-safe.log
     exit 1
   fi
   sleep 2
 done
 
 if [ "$first_pass" -ne 1 ]; then
-  adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-first-install-timeout.log
-  adb logcat -d
+  safe_logcat artifacts/owner-vault-first-install-timeout.log
+  cat artifacts/owner-vault-first-install-timeout.log
+  safe_logcat artifacts/diagnostics-safe.log
+  cat artifacts/diagnostics-safe.log
   echo "First-install owner acceptance marker was not observed."
   exit 1
 fi
 
 # Preserve the first-install evidence before clearing Logcat for restart checks.
 mkdir -p artifacts
-adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-first-install.log
+safe_logcat artifacts/owner-vault-first-install.log
 grep -q PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS artifacts/owner-vault-first-install.log || {
   echo "PIN wrong-credential rejection and correct unlock evidence is missing."
   exit 1
@@ -79,26 +99,30 @@ adb shell monkey -p com.myfin.app 1
 
 restart_pass=0
 for attempt in $(seq 1 60); do
-  if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q PROCESS_RESTART_LOCKED_AND_SQLCIPHER_REOPEN_PASS; then
+  if safe_logcat | grep -q PROCESS_RESTART_LOCKED_AND_SQLCIPHER_REOPEN_PASS; then
     restart_pass=1
     break
   fi
-  if adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -q FAIL; then
-    adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-process-restart-failure.log
-    adb logcat -d
+  if safe_logcat | grep -q FAIL; then
+    safe_logcat artifacts/owner-vault-process-restart-failure.log
+    cat artifacts/owner-vault-process-restart-failure.log
+    safe_logcat artifacts/diagnostics-safe.log
+  cat artifacts/diagnostics-safe.log
     exit 1
   fi
   sleep 2
 done
 
 if [ "$restart_pass" -ne 1 ]; then
-  adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-process-restart-timeout.log
-  adb logcat -d
+  safe_logcat artifacts/owner-vault-process-restart-timeout.log
+  cat artifacts/owner-vault-process-restart-timeout.log
+  safe_logcat artifacts/diagnostics-safe.log
+  cat artifacts/diagnostics-safe.log
   echo "Process-restart lock marker was not observed."
   exit 1
 fi
 
-adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | tee artifacts/owner-vault-process-restart.log
+safe_logcat artifacts/owner-vault-process-restart.log
 grep -q BUSINESS_PASSWORD_LOCKED_AFTER_OWNER_RESTART_PASS artifacts/owner-vault-process-restart.log || {
   echo "Business-specific password lock and restart evidence is missing."
   exit 1
