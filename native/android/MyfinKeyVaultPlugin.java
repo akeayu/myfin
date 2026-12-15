@@ -265,7 +265,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             call.resolve();
         } catch (Exception e) { call.reject("Unable to configure business vault password policy.", e); }
         finally {
-            if (password != null) java.util.Arrays.fill(password, '\\0');
+            if (password != null) java.util.Arrays.fill(password, '\0');
             if (salt != null) java.util.Arrays.fill(salt, (byte) 0);
             if (verifier != null) java.util.Arrays.fill(verifier, (byte) 0);
         }
@@ -307,7 +307,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             JSObject result = new JSObject(); result.put("unlocked", true); call.resolve(result);
         } catch (Exception e) { call.reject(e.getMessage() == null ? "Unable to unlock business vault." : e.getMessage(), e); }
         finally {
-            if (password != null) java.util.Arrays.fill(password, '\\0');
+            if (password != null) java.util.Arrays.fill(password, '\0');
             if (derived != null) java.util.Arrays.fill(derived, (byte) 0);
             if (expected != null) java.util.Arrays.fill(expected, (byte) 0);
             if (actual != null) java.util.Arrays.fill(actual, (byte) 0);
@@ -386,7 +386,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String database = call.getString("database", "");
             java.io.File file = databaseFile(database);
             if (!file.isFile()) throw new IllegalStateException("The fail-closed probe requires an existing database file.");
-            String activePref = activePreference(database);\n            original = prefs().getString(activePref, null);
+            String activePref = activePreference(database);
+            original = prefs().getString(activePref, null);
             if (original == null) throw new IllegalStateException("The fail-closed probe requires an active wrapped key.");
             if (!prefs().edit().remove(activePref).commit()) throw new IllegalStateException("Unable to stage missing-key probe.");
             boolean refused = false;
@@ -746,7 +747,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(derived, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] key = cipher.doFinal(ciphertext);
             if (key.length != KEY_BYTES) throw new IllegalArgumentException("Invalid recovered database key.");
-            String activePref = activePreference(database);\n            String current = prefs().getString(activePref, null);
+            String activePref = activePreference(database);
+            String current = prefs().getString(activePref, null);
             if (current == null) refuseProvisioningIfDatabaseArtifactsExist(database);
             if (current != null) {
                 byte[] currentKey = unwrap(Base64.decode(current, Base64.NO_WRAP));
