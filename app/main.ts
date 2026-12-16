@@ -173,6 +173,10 @@ function displayDate(iso:string,calendar:CalendarSystem=state.calendarSystem) {
 function applyLanguage(language: "am"|"en") {
   document.documentElement.lang=language==="am"?"am":"en";
   const translations: Record<string,string> = {
+    "Save CSV":"CSV ያስቀምጡ",
+    "Save Excel (.xlsx)":"Excel (.xlsx) ያስቀምጡ",
+    "Save PDF":"PDF ያስቀምጡ",
+    "Choose a destination in Android Files. MYFIN confirms the export only after the selected file has been written successfully.":"በAndroid Files ውስጥ የማስቀመጫ ቦታ ይምረጡ። MYFIN ፋይሉ በተሳካ ሁኔታ ከተጻፈ በኋላ ብቻ ማስቀመጡን ያረጋግጣል።",
     "INTELLIGENCE":"ብልህነት","BEYOND":"ከዚያ በላይ","ACCOUNTING":"ሒሳብ አያያዝ",
     "◈ PRIVATE FINANCIAL SYSTEM":"◈ የግል የፋይናንስ ሥርዓት","MATRIX / FINANCE OS":"ማትሪክስ / የፋይናንስ ስርዓተ ክወና",
     "PERSONAL FINANCE INTELLIGENCE":"የግል ፋይናንስ ብልህነት","SYS / 001":"ስርዓት / 001",
