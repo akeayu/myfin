@@ -162,11 +162,44 @@ jobs:
           test -x "$aapt"
           "$aapt" dump badging "$apk" | tee artifacts/apk-badging.txt | grep -F "package: name='com.myfin.app'"
           "$build_tools" verify --verbose --print-certs "$apk" 2>&1 | tee artifacts/apk-signature-verification.txt
-          grep -q 'Verifies' artifacts/apk-signature-verification.txt
-          grep -q 'Signer #1 certificate SHA-256 digest' artifacts/apk-signature-verification.txt
+          grep -q '^Verifies | tee -a artifacts/apk-signature-verification.txt
+      - name: Enforce exact-SHA signed candidate evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat artifacts/source-sha.txt)" = "NIWAY_SOURCE_SHA=$NIWAY_TARGET_SHA"
+          test -s artifacts/niway-release-candidate.apk
+          grep -q 'SIGNING_SECRET_PREFLIGHT=PASS' artifacts/signing-preflight.txt
+          grep -q 'RELEASE_SIGNING_CONFIG=INJECTED' artifacts/release-signing-config.txt
+          grep -q 'GRADLE_RELEASE_BUILD=PASS' artifacts/gradle-release-build.log
+          grep -q 'APK_CERTIFICATE_MATCH=PASS' artifacts/apk-certificate-match.txt
+          grep -q 'APK_SIGNATURE_VERIFICATION=PASS' artifacts/apk-signature-verification.txt
+          echo "NIWAY_SIGNED_CANDIDATE=PASS" | tee artifacts/signing-acceptance.txt
+          {
+            echo "## NIWAY signed APK candidate"
+            echo "- Source SHA: $NIWAY_TARGET_SHA"
+            echo "- Package ID: com.myfin.app"
+            echo "- Signature verification: PASS"
+            echo "- Candidate only; no GitHub Release was published."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload signed APK and public verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: niway-signed-release-candidate
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+ artifacts/apk-signature-verification.txt
+          grep -Eq 'V[0-9]+ Signer: certificate SHA-256 digest:' artifacts/apk-signature-verification.txt
+          expected_cert="$(awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}' artifacts/signing-certificate-public-metadata.txt)"
+          actual_cert="$(sed -nE 's/.*Signer: certificate SHA-256 digest: ([0-9A-Fa-f]+).*/\\1/p' artifacts/apk-signature-verification.txt | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          test -n "$expected_cert"
+          test -n "$actual_cert"
+          test "$expected_cert" = "$actual_cert"
+          echo "APK_CERTIFICATE_MATCH=PASS" | tee artifacts/apk-certificate-match.txt
           sha256sum "$apk" | tee artifacts/apk-sha256.txt
           echo "APK_PACKAGE_ID=com.myfin.app"
-          echo "APK_SIGNATURE_VERIFICATION=PASS" | tee -a artifacts/apk-signature-verification.txt
+          echo "APK_SIGNATURE_VERIFICATION=PASS" | tee -a artifacts/apk-signature-verification.txt | tee -a artifacts/apk-signature-verification.txt
       - name: Enforce exact-SHA signed candidate evidence
         shell: bash
         run: |
