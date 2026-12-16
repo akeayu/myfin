@@ -213,28 +213,3 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
-      - name: Enforce exact-SHA signed candidate evidence
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(cat artifacts/source-sha.txt)" = "NIWAY_SOURCE_SHA=$NIWAY_TARGET_SHA"
-          test -s artifacts/niway-release-candidate.apk
-          grep -q 'SIGNING_SECRET_PREFLIGHT=PASS' artifacts/signing-preflight.txt
-          grep -q 'RELEASE_SIGNING_CONFIG=INJECTED' artifacts/release-signing-config.txt
-          grep -q 'GRADLE_RELEASE_BUILD=PASS' artifacts/gradle-release-build.log
-          grep -q 'APK_SIGNATURE_VERIFICATION=PASS' artifacts/apk-signature-verification.txt
-          echo "NIWAY_SIGNED_CANDIDATE=PASS" | tee artifacts/signing-acceptance.txt
-          {
-            echo "## NIWAY signed APK candidate"
-            echo "- Source SHA: $NIWAY_TARGET_SHA"
-            echo "- Package ID: com.myfin.app"
-            echo "- Signature verification: PASS"
-            echo "- Candidate only; no GitHub Release was published."
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload signed APK and public verification evidence
-        uses: actions/upload-artifact@v4
-        with:
-          name: niway-signed-release-candidate
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 14
