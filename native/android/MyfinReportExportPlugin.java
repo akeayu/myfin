@@ -14,7 +14,8 @@ import java.io.OutputStream;
 
 @CapacitorPlugin(name = "MyfinReportExport")
 public class MyfinReportExportPlugin extends Plugin {
-    private static final String KEY_CALL = "myfin_report_export_call";
+    private byte[] pendingBytes;
+    private String pendingFileName;
 
     @PluginMethod
     public void saveFile(PluginCall call) {
@@ -40,23 +41,24 @@ public class MyfinReportExportPlugin extends Plugin {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mimeType);
         intent.putExtra(Intent.EXTRA_TITLE, fileName);
+        pendingBytes = bytes;
+        pendingFileName = fileName;
         getBridge().startActivityForResult(call, intent, "handleSaveFileResult");
-        call.getData().put(KEY_CALL, Base64.encodeToString(bytes, Base64.NO_WRAP));
-        call.getData().put("myfin_report_mime", mimeType);
-        call.getData().put("myfin_report_name", fileName);
     }
 
     @ActivityCallback
     private void handleSaveFileResult(PluginCall call, ActivityResult result) {
         if (call == null) return;
         if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) {
+            pendingBytes = null;
+            pendingFileName = null;
             call.reject("Save cancelled. No report file was written.");
             return;
         }
         Uri uri = result.getData().getData();
         try {
-            String encoded = call.getData().getString(KEY_CALL);
-            byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+            byte[] bytes = pendingBytes;
+            if (bytes == null || bytes.length == 0) throw new IllegalStateException("Report data expired before save.");
             try (OutputStream output = getContext().getContentResolver().openOutputStream(uri, "w")) {
                 if (output == null) throw new IllegalStateException("Android could not open the selected destination.");
                 output.write(bytes);
@@ -64,9 +66,13 @@ public class MyfinReportExportPlugin extends Plugin {
             }
             call.resolve(new com.getcapacitor.JSObject()
                 .put("uri", uri.toString())
-                .put("fileName", call.getData().getString("myfin_report_name"))
+                .put("fileName", pendingFileName)
                 .put("bytes", bytes.length));
+            pendingBytes = null;
+            pendingFileName = null;
         } catch (Exception error) {
+            pendingBytes = null;
+            pendingFileName = null;
             call.reject("Android could not save the report file.", error);
         }
     }
