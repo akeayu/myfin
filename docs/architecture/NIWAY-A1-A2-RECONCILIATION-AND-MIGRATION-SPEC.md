@@ -240,7 +240,8 @@ Create a new reconciliation branch from the then-current `main` SHA and execute 
 - Branch creation base (then-current `main`): `a1a503b770979b916a3fb03be90eca81ece8236f`.
 - Branding/auth merge commit: `ff50d91ee1ea5617f06ac1cfd869704cee9258f9`; parents are the base `a1a503b770979b916a3fb03be90eca81ece8236f` and branding/auth head `7373e6be6c4e50d2f4288e73107eec26def154c2`.
 - Signing-history merge commit: `4b9494d1f8a97ffa8030894260fb67b2b788688b`; parents are the branding/auth integration commit `ff50d91ee1ea5617f06ac1cfd869704cee9258f9` and signing candidate `4e29630f5d80f3d79e48d606d62ea63c2196f06b`.
-- Final reconciliation resolution commit and **A3 implementation baseline**: `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9` (parent `4b9494d1f8a97ffa8030894260fb67b2b788688b`).
+- Final reconciliation resolution commit: `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9` (parent `4b9494d1f8a97ffa8030894260fb67b2b788688b`).
+- Final integration baseline / branch head after synchronizing the mainline A2 record: `0a41be230a61f8a137397828260838ba61395120`. This is the exact A3 implementation starting SHA; its source tree preserves the resolved code from `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9` and includes the updated A2 record.
 
 Both source histories are ancestors of the final baseline. GitHub compare reports the final branch as ahead of each source branch with zero commits behind. The recursive final tree contains 140 tracked blobs and is not truncated.
 
@@ -259,7 +260,7 @@ The full tree comparison identified 15 divergent paths between the branding/auth
 
 ### 10.3 Verification and remaining gates
 
-- Final branch head verified: `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9`.
+- Final branch head verified: `0a41be230a61f8a137397828260838ba61395120`.
 - Final recursive tree: 140 blobs; `truncated=false`.
 - `app/main.ts`: report-export integration and owner/auth diagnostic stages present.
 - `package.json`: `name=niway`; export dependencies and Argon2 dependency present.
@@ -276,8 +277,8 @@ The full tree comparison identified 15 divergent paths between the branding/auth
 |---|---|
 | A1 source inventory and branch-specific naming scan | Complete |
 | A2 branch reconciliation and encrypted migration contract | Complete |
-| A3 implementation | Not started; baseline is `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9` |
+| A3 implementation | Not started; baseline is `0a41be230a61f8a137397828260838ba61395120` |
 | A4 exact-SHA validation | Pending A3 implementation |
 | A5 merge to `main`, release, and deployment | Not authorized |
 
-The A3 implementation must start from the exact baseline SHA above. Do not substitute either original feature-branch SHA or the earlier signed APK SHA.
+The A3 implementation must start from the exact baseline SHA `0a41be230a61f8a137397828260838ba61395120` above. Do not substitute either original feature-branch SHA or the earlier signed APK SHA.
