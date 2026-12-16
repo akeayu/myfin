@@ -9,11 +9,14 @@ const sessionPluginSource = "native/android/MyfinSessionVaultPlugin.java";
 const sessionPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSessionVaultPlugin.java";
 const ownerPluginSource = "native/android/MyfinOwnerVaultPlugin.java";
 const ownerPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinOwnerVaultPlugin.java";
+const reportPluginSource = "native/android/MyfinReportExportPlugin.java";
+const reportPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinReportExportPlugin.java";
 await mkdir(dirname(pluginTarget), { recursive: true });
 await copyFile(pluginSource, pluginTarget);
 await copyFile(smokePluginSource, smokePluginTarget);
 await copyFile(sessionPluginSource, sessionPluginTarget);
 await copyFile(ownerPluginSource, ownerPluginTarget);
+await copyFile(reportPluginSource, reportPluginTarget);
 
 // Keep Android/Gradle dependency resolution resilient to a transient Maven Central
 // endpoint issue while retaining Google Maven for Android-specific artifacts.
@@ -29,7 +32,8 @@ const requiredRegistrations = [
   ["MyfinKeyVaultPlugin.class", "registerPlugin(MyfinKeyVaultPlugin.class);"],
   ["MyfinSmokeMarkerPlugin.class", "registerPlugin(MyfinSmokeMarkerPlugin.class);"],
   ["MyfinSessionVaultPlugin.class", "registerPlugin(MyfinSessionVaultPlugin.class);"],
-  ["MyfinOwnerVaultPlugin.class", "registerPlugin(MyfinOwnerVaultPlugin.class);"]
+  ["MyfinOwnerVaultPlugin.class", "registerPlugin(MyfinOwnerVaultPlugin.class);"],
+  ["MyfinReportExportPlugin.class", "registerPlugin(MyfinReportExportPlugin.class);"]
 ];
 const classPattern = /public class MainActivity extends BridgeActivity\s*\{/;
 if (!classPattern.test(activity)) throw new Error("Capacitor MainActivity class declaration not found.");
