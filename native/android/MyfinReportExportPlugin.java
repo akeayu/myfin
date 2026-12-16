@@ -36,7 +36,6 @@ public class MyfinReportExportPlugin extends Plugin {
             call.reject("Report file is empty or exceeds the 25 MB export limit.");
             return;
         }
-        call.setData(call.getData());
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mimeType);
