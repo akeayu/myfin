@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - perf/startup-and-render-simplification
     paths:
       - 'app/**'
       - 'src/**'
