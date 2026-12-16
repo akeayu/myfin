@@ -2,7 +2,6 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
-import { MyfinEncryptedBackupService, type SqliteBackupPort } from "../src/security/encrypted-backup.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
 import { resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
@@ -28,18 +27,6 @@ import migration007 from "../migrations/007_chart_of_accounts_hierarchy.sql?raw"
 type MyfinSmokeMarker = { emit(options: { message: string }): Promise<void> };
 const myfinSmokeMarker = registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker");
 const LOCAL_PERSONAL_DATABASE = "myfin_finance_v2";
-function createEncryptedBackupService(){return new MyfinEncryptedBackupService(CapacitorSQLite as unknown as SqliteBackupPort,new AndroidKeystoreSecretProvider());}
-async function restoreSelectedBackup(prefix:"owner"|"ownerUnlock"):Promise<boolean>{
-  const file=$<HTMLInputElement>(prefix==="owner"?"ownerBackupFile":"ownerUnlockBackupFile").files?.[0];
-  if(!file)return false;
-  if(file.size<64||file.size>100000000)throw new Error("Selected MYFIN backup file has an invalid size.");
-  const key=$<HTMLInputElement>(prefix==="owner"?"ownerBackupKey":"ownerUnlockBackupKey").value;
-  if(key.length<12||key.length>128)throw new Error("Enter the backup decryption key (12–128 characters).");
-  const serialized=await file.text();
-  const restored=await createEncryptedBackupService().restoreBackup(serialized,key,LOCAL_PERSONAL_DATABASE);
-  if(restored.database!==LOCAL_PERSONAL_DATABASE)throw new Error("The backup did not restore the personal MYFIN workspace.");
-  return true;
-}
 async function emitAcceptanceMarker(message: "MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:FAIL"): Promise<void> {
   try { await myfinSmokeMarker.emit({ message }); } catch { /* CI marker failure is reported by the bounded acceptance timeout. */ }
 }
@@ -809,10 +796,9 @@ async function boot() {
     state.settingsDb=db;
     console.info("MYFIN_STARTUP_TIMING:database_open_ms",Math.round(performance.now()-bootStarted));
     const migrationStarted=performance.now();
-    await applyAsyncMigrations(db, [
-      ...FINANCE_MIGRATIONS,
-      {id:"006_business_vault_registry.sql",sql:migration006}
-    ]);
+    // FINANCE_MIGRATIONS already includes migration 006. Passing it twice
+    // makes applyAsyncMigrations reject the startup before the workspace opens.
+    await applyAsyncMigrations(db, FINANCE_MIGRATIONS);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
     await loadSettings();
     await renderStrategicPlan();
@@ -1380,9 +1366,7 @@ function wireEvents() {
       const birth=readBirthDate("owner"),displayName=[first,father,last].join(" ");
       const locale=$<HTMLSelectElement>("ownerLocale").value as "am"|"en";
       const session=await localOwnerVault.enroll({displayName,locale,unlockCredential:credential});
-      const restored=await restoreSelectedBackup("owner");
       await openLocalWorkspace(session);
-      if(restored)toast("Encrypted personal workspace restored and verified.");
       for(const [key,value] of Object.entries({firstName:first,fatherName:father,lastName:last,displayName,email,phone,sex,birthDate:birth.canonical,birthDateCalendar:birth.calendar,birthDateYear:birth.year,birthDateMonth:birth.month,birthDateDay:birth.day,locale}))await saveSetting("profile."+key,value);
       await saveSetting("ui.language",locale);await saveSetting("ui.calendar","ETHIOPIAN");$<HTMLSelectElement>("language").value=locale;$<HTMLSelectElement>("profileLocale").value=locale+"-ET";applyLanguage(locale);
       $<HTMLInputElement>("profileName").value=displayName;$<HTMLInputElement>("profileEmail").value=email;$<HTMLInputElement>("profilePhone").value=phone;$<HTMLInputElement>("profileFirstName").value=first;$<HTMLInputElement>("profileFatherName").value=father;$<HTMLInputElement>("profileLastName").value=last;$<HTMLSelectElement>("profileSex").value=sex;$<HTMLSelectElement>("profileBirthCalendar").value=birth.calendar;$<HTMLInputElement>("profileBirthYear").value=birth.year;updateBirthMonthOptions("profile");$<HTMLSelectElement>("profileBirthMonth").value=birth.month;$<HTMLInputElement>("profileBirthDay").value=birth.day;
@@ -1430,11 +1414,9 @@ function wireEvents() {
       const nativeStarted=performance.now();
       const session=await localOwnerVault.unlock({ownerId:"",unlockCredential:credential});
       console.info("MYFIN_STARTUP_TIMING:native_owner_unlock_ms",Math.round(performance.now()-nativeStarted));
-      const restored=await restoreSelectedBackup("ownerUnlock");
       $("ownerUnlockForm").reset();
       $("authIntro").textContent="Opening encrypted workspace…";
       await openLocalWorkspace(session);
-      if(restored)toast("Encrypted personal workspace restored and verified.");
       console.info("MYFIN_STARTUP_TIMING:unlock_to_workspace_ms",Math.round(performance.now()-started));
     }catch(error){
       await localOwnerVault.lock().catch(()=>undefined);
