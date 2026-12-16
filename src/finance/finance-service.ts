@@ -391,7 +391,7 @@ export class FinanceService {
         },
         assertAccountsBelongToEntity: async (entityId,lines) => {
           for(const line of lines){
-            const rows=await connection.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=?"+(allowInactiveAccounts?"":" AND is_active=1"),[line.accountId,entityId,line.currency]);
+            const rows=await connection.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_posting=1"+(allowInactiveAccounts?"":" AND is_active=1"),[line.accountId,entityId,line.currency]);
             if(!rows.length)throw new Error("Account is missing or outside this workspace.");
           }
         },
