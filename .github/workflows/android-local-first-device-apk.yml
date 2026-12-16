@@ -6,6 +6,7 @@ on:
       - fix/android-local-first-device-feedback
       - feat/onboarding-ethiopian-profile-reports-integrations
       - perf/startup-and-render-simplification
+      - feat/report-export-csv-xlsx-pdf
 permissions:
   contents: read
 concurrency:
