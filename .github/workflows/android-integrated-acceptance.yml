@@ -120,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
-          sudo apt-get install --yes acl libpulse0
+          sudo apt-get install --yes --no-install-recommends acl libpulse0
           if [ ! -c /dev/kvm ]; then
             echo "ERROR: /dev/kvm is unavailable; hardware-accelerated Android emulator boot cannot run."
             exit 1

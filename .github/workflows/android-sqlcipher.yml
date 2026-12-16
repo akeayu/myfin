@@ -87,7 +87,7 @@ jobs:
           df -h "$RUNNER_TEMP"
           echo "===== INSTALL NARROW KVM ACCESS SUPPORT AND EMULATOR HOST LIBRARIES ====="
           # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
-          sudo apt-get install --yes acl libpulse0
+          sudo apt-get install --yes --no-install-recommends acl libpulse0
           echo "===== KVM HARDWARE ACCELERATION AVAILABILITY ====="
           id
           if [ ! -c /dev/kvm ]; then

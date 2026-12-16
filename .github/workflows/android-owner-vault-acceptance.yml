@@ -140,7 +140,7 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
-          sudo apt-get install --yes acl libpulse0
+          sudo apt-get install --yes --no-install-recommends acl libpulse0
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
       - name: Execute owner enrollment, lock, business-vault and process-restart acceptance
