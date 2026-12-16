@@ -1,8 +1,17 @@
 name: MYFIN A3 checks
 on:
+  push:
+    branches:
+      - integration/a3-target-seven-commit-merge
+      - feat/a3-financial-calendar-offline-iroka-foundation
+      - fix/a3-keystore-fail-closed-sidecar
+      - feat/a3-complete-product-foundation
+      - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/a3-exact-sha-gradle-full-app-acceptance
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
+      - main
       - feat/a3-ci-validation-base
   workflow_dispatch: {}
 permissions:
@@ -22,5 +31,7 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Execute required check
+      - name: Execute required type and unit checks
         run: npm run check
+      - name: Compile the complete Android application web bundle
+        run: npm run build:android-app

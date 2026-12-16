@@ -1,8 +1,14 @@
 name: MYFIN Android SQLite verification
 on:
+  push:
+    branches:
+      - integration/a3-target-seven-commit-merge
+      - feat/a3-financial-calendar-offline-iroka-foundation
+      - fix/a3-keystore-fail-closed-sidecar
   pull_request:
     types: [opened, synchronize, reopened]
     branches:
+      - main
       - feat/a3-ci-validation-base
   workflow_dispatch: {}
 concurrency:
@@ -55,7 +61,7 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x android/gradlew
-          ./android/gradlew -p android app:assembleDebug
+          ./android/gradlew -p android app:assembleDebug -PmyfinLocalFirst=false
       - name: Upload synthetic Android APK for physical-device verification
         uses: actions/upload-artifact@v4
         with:
