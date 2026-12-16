@@ -2,6 +2,7 @@ name: MYFIN Android package and exact-SHA emulator acceptance
 on:
   push:
     branches:
+      - integration/a3-target-seven-commit-merge
       - fix/a3-emulator-exact-sha-acceptance
       - feat/a3-complete-product-foundation
       - feat/a3-complete-ui-calendar-accounting
