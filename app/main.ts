@@ -173,6 +173,10 @@ function displayDate(iso:string,calendar:CalendarSystem=state.calendarSystem) {
 function applyLanguage(language: "am"|"en") {
   document.documentElement.lang=language==="am"?"am":"en";
   const translations: Record<string,string> = {
+    "Save CSV":"CSV ያስቀምጡ",
+    "Save Excel (.xlsx)":"Excel (.xlsx) ያስቀምጡ",
+    "Save PDF":"PDF ያስቀምጡ",
+    "Choose a destination in Android Files. MYFIN confirms the export only after the selected file has been written successfully.":"በAndroid Files ውስጥ የማስቀመጫ ቦታ ይምረጡ። MYFIN ፋይሉ በተሳካ ሁኔታ ከተጻፈ በኋላ ብቻ ማስቀመጡን ያረጋግጣል።",
     "INTELLIGENCE":"ብልህነት","BEYOND":"ከዚያ በላይ","ACCOUNTING":"ሒሳብ አያያዝ",
     "◈ PRIVATE FINANCIAL SYSTEM":"◈ የግል የፋይናንስ ሥርዓት","MATRIX / FINANCE OS":"ማትሪክስ / የፋይናንስ ስርዓተ ክወና",
     "PERSONAL FINANCE INTELLIGENCE":"የግል ፋይናንስ ብልህነት","SYS / 001":"ስርዓት / 001",
@@ -638,23 +642,58 @@ function renderCharts(income:bigint,expense:bigint,calendar:CalendarSystem=state
  const peak=data.reduce((n,x)=>{const m=x.income>x.expense?x.income:x.expense;return m>n?m:n;},1n),line=(key:"income"|"expense")=>data.map((x,i)=>(28+i*53)+","+(104-Number(x[key]*82n/peak))).join(" "),ticks=data.map((x,i)=>'<text x="'+(28+i*53)+'" y="124" fill="#9fb1c3" font-size="8" text-anchor="middle">'+escapeHtml(x.label.split(" ")[0]!)+'</text>').join("");
  $("cashFlowLine").innerHTML='<svg viewBox="0 0 320 132" role="img" aria-label="'+(am?"የስድስት ወር የገንዘብ ፍሰት አዝማሚያ":"Six month cash flow trend")+'"><path d="M18 104H302" stroke="#61758a" fill="none"/><polyline points="'+line("income")+'" stroke="#55d6b2" stroke-width="3" fill="none"/><polyline points="'+line("expense")+'" stroke="#e27d89" stroke-width="3" fill="none"/>'+ticks+'</svg>';
 }
-function csvCell(value:string,protectFormula=true):string {
-  const safe=protectFormula&&/^\s*[=+@-]/.test(value)?"'"+value:value;
-  return '"'+safe.replaceAll('"','""')+'"';
+type ReportExportFormat = "csv" | "xlsx" | "pdf";
+type MyfinReportExportBridge = { saveFile(options:{fileName:string;mimeType:string;base64:string}):Promise<{uri:string;fileName:string;bytes:number}> };
+const myfinReportExport = registerPlugin<MyfinReportExportBridge>("MyfinReportExport");
+function bytesToBase64(bytes:Uint8Array):string {
+  let binary="";
+  const chunk=0x8000;
+  for(let offset=0;offset<bytes.length;offset+=chunk)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+chunk,bytes.length)));
+  return btoa(binary);
 }
-async function exportCurrentReport():Promise<void> {
+async function exportCurrentReport(format:ReportExportFormat):Promise<void> {
   if(!state.ready)throw new Error("Encrypted finance storage is not ready.");
-  const period=$<HTMLSelectElement>("reportPeriod").value as "daily"|"weekly"|"monthly"|"quarterly"|"annual",calendar=$<HTMLSelectElement>("reportCalendar").value as "ETHIOPIAN"|"GREGORIAN",locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
-  const range=reportingRange(period,localTodayIso(),calendar,locale),entries=state.entries.filter(entry=>entry.effectiveDate>=range.start&&entry.effectiveDate<=range.end).sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate)||a.recordedAt.localeCompare(b.recordedAt));
+  if(!Capacitor.isNativePlatform())throw new Error("The Android Save dialog is available in the installed MYFIN app.");
+  const period=$<HTMLSelectElement>("reportPeriod").value as "daily"|"weekly"|"monthly"|"quarterly"|"annual";
+  const calendar=$<HTMLSelectElement>("reportCalendar").value as "ETHIOPIAN"|"GREGORIAN";
+  const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+  const range=reportingRange(period,localTodayIso(),calendar,locale);
+  const entries=state.entries.filter(entry=>entry.effectiveDate>=range.start&&entry.effectiveDate<=range.end)
+    .sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate)||a.recordedAt.localeCompare(b.recordedAt));
   if(!entries.length)throw new Error("No report records are available for this period.");
-  const headers=locale==="am"?["የግብይት ቀን (ISO)","የሚታይ ቀን","ዓይነት","ምድብ","ማብራሪያ","መጠን","ገንዘብ","የተመዘገበበት ጊዜ","የተመለሰ"]:["Effective date (ISO)","Display date","Type","Category","Description","Amount","Currency","Recorded at","Reversed"];
-  const amount=(minor:string)=>{const n=BigInt(minor),major=n/100n,fraction=(n%100n).toString().padStart(2,"0");return major.toString()+"."+fraction;};
-  const rows=entries.map(entry=>[entry.effectiveDate,displayDate(entry.effectiveDate,calendar),entry.type,entry.category,entry.note,amount(entry.amountMinor),entry.currency,entry.recordedAt,entry.isReversed?"true":"false"].map((value,index)=>csvCell(value,index!==5)).join(","));
-  const content="\uFEFF"+[headers.map(value=>csvCell(value)).join(","),...rows].join("\r\n");
-  const filename="myfin-report-"+period+"-"+range.start+"-"+range.end+".csv",file=new File([content],filename,{type:"text/csv;charset=utf-8"});
-  const shareNavigator=navigator as Navigator&{canShare?:(data:ShareData)=>boolean;share?:(data:ShareData)=>Promise<void>};
-  if(shareNavigator.share&&shareNavigator.canShare?.({files:[file]})){await shareNavigator.share({files:[file],title:locale==="am"?"የMYFIN ሪፖርት":"MYFIN report"});}
-  else{const url=URL.createObjectURL(file),anchor=document.createElement("a");anchor.href=url;anchor.download=filename;anchor.hidden=true;document.body.append(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1500);}
+  const income=entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
+  const expenses=entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
+  const amount=(minor:string)=>{const n=BigInt(minor),negative=n<0n,absolute=negative?-n:n,major=absolute/100n,fraction=(absolute%100n).toString().padStart(2,"0");return (negative?"-":"")+major.toString()+"."+fraction;};
+  const accountNames=new Map(state.accounts.map(account=>[account.id,account.name]));
+  const budgets=state.budgetService?await state.budgetService.listBudgets(state.entity):[];
+  const goals=state.budgetService?await state.budgetService.listSavingsGoals(state.entity):[];
+  const generatedAt=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Addis_Ababa",dateStyle:"medium",timeStyle:"medium"}).format(new Date());
+  const report={
+    title:"MYFIN Financial Report",
+    workspace:state.entity==="personal"?"Personal":"Business",
+    period:range.label,calendar:calendar==="ETHIOPIAN"?"Ethiopian Calendar (E.C.)":"Gregorian Calendar (G.C.)",
+    start:range.start,end:range.end,generatedAt,currency:entries[0]?.currency??"ETB",
+    income:amount(income.toString()),expenses:amount(expenses.toString()),net:amount((income-expenses).toString()),
+    transactionCount:entries.length,
+    rows:entries.map(entry=>({date:entry.effectiveDate,displayDate:displayDate(entry.effectiveDate,calendar),
+      recordedAt:entry.recordedAt,type:entry.type,category:entry.category,description:entry.note,
+      amount:amount(entry.amountMinor),currency:entry.currency,reversed:!!entry.isReversed,
+      account:accountNames.get(entry.accountId)??entry.accountId})),
+    accounts:state.accountBalances.map(account=>({name:account.name,type:account.accountType,currency:account.currency,
+      balance:amount(account.balanceMinor),active:account.isActive})),
+    budgets:budgets.map(item=>({name:item.name,category:item.category,currency:item.currency,
+      amount:amount(item.amountMinor),start:item.periodStart,end:item.periodEnd})),
+    goals:goals.map(item=>({name:item.name,currency:item.currency,target:amount(item.targetMinor),
+      saved:amount(item.savedMinor),targetDate:item.targetDate??"",status:item.status}))
+  };
+  const builders=await import("../src/reports/export-builders.js");
+  const extension=format==="xlsx"?"xlsx":format;
+  const mimeType=format==="csv"?"text/csv":format==="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"application/pdf";
+  const bytes=format==="csv"?builders.buildCsv(report):format==="xlsx"?await builders.buildXlsx(report):builders.buildPdf(report);
+  const fileName="myfin-"+state.entity+"-report-"+period+"-"+range.start+"-"+range.end+"."+extension;
+  const saved=await myfinReportExport.saveFile({fileName,mimeType,base64:bytesToBase64(bytes)});
+  if(!saved||saved.bytes!==bytes.length)throw new Error("Android did not confirm the complete report write.");
+  toast("Saved "+saved.fileName+" ("+saved.bytes+" bytes).");
 }
 
 function renderReports(income: bigint, expense: bigint) {
@@ -1081,7 +1120,7 @@ function wireEvents() {
   for(const prefix of ["owner","profile"] as const){$<HTMLSelectElement>(prefix+"BirthCalendar").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLInputElement>(prefix+"BirthYear").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLSelectElement>(prefix+"BirthMonth").addEventListener("change",()=>updateBirthMonthOptions(prefix));}
   $("entryDate").addEventListener("input",updateEntryDateMonthName);
   $("reportPeriod").addEventListener("change",()=>renderReports(0n,0n));$("reportCalendar").addEventListener("change",()=>renderReports(0n,0n));
-  $("exportReportCsv").addEventListener("click",async()=>{const button=$<HTMLButtonElement>("exportReportCsv");button.disabled=true;try{await exportCurrentReport();toast("Report exported.");}catch(error){toast(error instanceof Error?error.message:"Report export failed.");}finally{button.disabled=false;}});
+  for(const [id,format] of [["exportReportCsv","csv"],["exportReportXlsx","xlsx"],["exportReportPdf","pdf"]] as const){$(id).addEventListener("click",async()=>{const buttons=["exportReportCsv","exportReportXlsx","exportReportPdf"].map(key=>$<HTMLButtonElement>(key));buttons.forEach(button=>button.disabled=true);try{await exportCurrentReport(format);}catch(error){toast(error instanceof Error?error.message:"Report export failed.");}finally{buttons.forEach(button=>button.disabled=false);}});}
   $("printReport").addEventListener("click",()=>window.print());
   $("backToTransactions").addEventListener("click",()=>navigate("transactions"));
   $("strategyDisplayCalendar").addEventListener("change",()=>void renderStrategicPlan());

@@ -7,6 +7,7 @@ on:
       - feat/a3-complete-product-foundation
       - feat/onboarding-ethiopian-profile-reports-integrations
       - perf/startup-and-render-simplification
+      - feat/report-export-csv-xlsx-pdf
   pull_request:
     branches:
       - main
