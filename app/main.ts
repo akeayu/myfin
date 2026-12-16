@@ -719,7 +719,15 @@ function render() {
   $("allTransactions").innerHTML = filtered.length ? filtered.map(entry=>row(entry,true)).join("") : '<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
   const accountGroups: readonly FinanceAccountType[]=["asset","liability","equity","income","expense"];
   const accountTitles: Record<FinanceAccountType,string>={asset:"ንብረቶች · ASSETS",liability:"ዕዳዎች · LIABILITIES",equity:"ካፒታል · EQUITY",income:"ገቢ · INCOME",expense:"ወጪ · EXPENSES"};
-  $("accountList").innerHTML=accountGroups.map(type=>{const accounts=state.accounts.filter(a=>a.accountType===type);if(!accounts.length)return "";return "<section class='account-group'><h3>"+accountTitles[type]+"</h3>"+accounts.map(a=>{const item=state.accountBalances.find(balance=>balance.accountId===a.id);const raw=item?.balanceMinor??"0";const value=a.currency==="ETB"?money(raw):a.currency+" "+raw;return '<div class="tx"><div class="txicon">'+appIcon(a.accountType)+'</div><div class="txmain"><b>'+escapeHtml(a.name)+'</b><small>'+escapeHtml(a.code)+' · '+escapeHtml(a.currency)+'</small></div><b>'+escapeHtml(value)+'</b><button type="button" class="secondary" data-deactivate-account="'+escapeHtml(a.id)+'">ዝጋ</button></div>';}).join("")+"</section>";}).join("") || '<div class="empty">ሂሳብ የለም።</div>';
+  $("accountList").innerHTML=accountGroups.map(type=>{
+    const roots=state.accounts.filter(a=>a.accountType===type&&!a.parentAccountId);if(!roots.length)return "";
+    const tree=(a:FinanceAccount):string=>{
+      const item=state.accountBalances.find(x=>x.accountId===a.id),raw=item?.balanceMinor??"0",value=a.currency==="ETB"?money(raw):a.currency+" "+raw;
+      const children=state.accounts.filter(x=>x.parentAccountId===a.id);
+      return "<article class=coa-node><div class=tx><div class=txicon>"+appIcon(a.accountType)+"</div><div class=txmain><button type=button class=textbtn data-account-detail="+escapeHtml(a.id)+"><b>"+escapeHtml(a.code+" · "+a.name)+"</b></button><small>"+escapeHtml(a.currency)+" · "+(a.isPosting?"Posting":"Grouping")+"</small></div><b>"+escapeHtml(value)+"</b><button type=button class=secondary data-deactivate-account="+escapeHtml(a.id)+">ዝጋ</button></div>"+(children.length?"<div class=coa-children>"+children.map(tree).join("")+"</div>":"")+"</article>";
+    };
+    return "<section class=account-group><h3>"+accountTitles[type]+"</h3>"+roots.map(tree).join("")+"</section>";
+  }).join("") || '<div class="empty">ሂሳብ የለም።</div>';
   const assetAccounts = state.accounts.filter(a=>a.accountType==="asset");
   $("entryAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
   $("entryTargetAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
@@ -735,6 +743,18 @@ function render() {
   renderReports(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
 }
+async function openAccountDetail(id:string):Promise<void>{
+ const account=state.accounts.find(x=>x.id===id);if(!account||!state.service)return;
+ const parent=state.accounts.find(x=>x.id===account.parentAccountId),children=state.accounts.filter(x=>x.parentAccountId===id),balance=state.accountBalances.find(x=>x.accountId===id);
+ $("accountDetailTitle").textContent=account.code+" · "+account.name;
+ $("accountDetailSummary").innerHTML="<div class=detail-row><span>Balance</span><b>"+escapeHtml(account.currency==="ETB"?money(balance?.balanceMinor??"0"):account.currency+" "+(balance?.balanceMinor??"0"))+"</b></div><div class=detail-row><span>Parent</span><b>"+escapeHtml(parent?parent.code+" · "+parent.name:"Top level")+"</b></div><div class=detail-row><span>Child accounts</span><b>"+children.length+"</b></div><div class=detail-row><span>Normal balance</span><b>"+escapeHtml(account.normalBalance)+"</b></div><div class=detail-row><span>Posting</span><b>"+(account.isPosting?"Yes":"Grouping only")+"</b></div>";
+ $("accountParentEdit").innerHTML="<option value=>No parent · top level</option>"+state.accounts.filter(x=>x.id!==id&&x.accountType===account.accountType&&!x.isPosting).map(x=>"<option value="+escapeHtml(x.id)+">"+escapeHtml(x.code+" · "+x.name)+"</option>").join("");
+ $<HTMLInputElement>("accountEditId").value=id;$<HTMLInputElement>("accountEditCode").value=account.code;$<HTMLInputElement>("accountEditName").value=account.name;$<HTMLTextAreaElement>("accountEditDescription").value=account.description;$<HTMLSelectElement>("accountParentEdit").value=account.parentAccountId??"";$<HTMLSelectElement>("accountNormalBalance").value=account.normalBalance;$<HTMLInputElement>("accountIsPosting").checked=account.isPosting;
+ const activity=await state.service.listAccountActivity(state.entity,id);
+ $("accountActivity").innerHTML=activity.length?activity.map(x=>"<div class=detail-row><span>"+escapeHtml(displayDate(x.effectiveDate))+" · "+escapeHtml(x.memo??"Ledger entry")+"</span><b>"+escapeHtml(x.currency)+" "+escapeHtml(x.debitMinor!=="0"?x.debitMinor:x.creditMinor)+"</b></div>").join(""):"<p class=muted>No posted ledger activity.</p>";
+ navigate("accountDetail");
+}
+
 function openTransactionDetail(id:string):void {
   const entry=state.entries.find(item=>item.id===id);if(!entry)return;state.selectedTransactionId=id;
   const account=state.accounts.find(item=>item.id===entry.accountId),locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
@@ -1087,6 +1107,7 @@ function wireEvents() {
   });
   $("accountList").addEventListener("click",async event=>{
     const target=event.target;if(!(target instanceof Element))return;
+    const detailButton=target.closest<HTMLButtonElement>("[data-account-detail]");if(detailButton){void openAccountDetail(detailButton.dataset.accountDetail!);return;}
     const button=target.closest<HTMLButtonElement>("[data-deactivate-account]");
     if(!button||!state.service)return;button.disabled=true;
     try { const changed=await state.service.deactivateAccount(state.entity,button.dataset.deactivateAccount!);if(!changed)throw new Error("Account is already inactive or outside this workspace.");await refresh();toast("Account deactivated."); }
@@ -1172,6 +1193,9 @@ function wireEvents() {
     }catch(error){toast(error instanceof Error?error.message:"Business registration failed.");}
     finally{button.disabled=false;$<HTMLInputElement>("businessPassword").value="";$<HTMLInputElement>("businessPasswordConfirm").value="";}
   });
+  $("accountEditForm").addEventListener("submit",async event=>{event.preventDefault();if(!state.service||!state.ready)return;const button=$<HTMLButtonElement>("saveAccountEdits");button.disabled=true;try{const id=$<HTMLInputElement>("accountEditId").value;await state.service.updateAccount(state.entity,id,{name:$<HTMLInputElement>("accountEditName").value,code:$<HTMLInputElement>("accountEditCode").value,description:$<HTMLTextAreaElement>("accountEditDescription").value,parentAccountId:$<HTMLSelectElement>("accountParentEdit").value||null,normalBalance:$<HTMLSelectElement>("accountNormalBalance").value as "debit"|"credit",isPosting:$<HTMLInputElement>("accountIsPosting").checked});await refresh();await openAccountDetail(id);toast("Chart of accounts updated.");}catch(error){toast(error instanceof Error?error.message:"Account update failed.");}finally{button.disabled=false;}});
+  $("createChildAccount").addEventListener("click",async()=>{if(!state.service||!state.ready)return;const parentId=$<HTMLInputElement>("accountEditId").value,parent=state.accounts.find(x=>x.id===parentId);if(!parent)return;try{const child=await state.service.createAccount({entityId:state.entity,name:"New child account",accountType:parent.accountType,currency:parent.currency,parentAccountId:parentId});await refresh();await openAccountDetail(child.id);}catch(error){toast(error instanceof Error?error.message:"Child account could not be created.");}});
+  $("backToAccounts").addEventListener("click",()=>navigate("accounts"));
   $("closeAccountModal").addEventListener("click",()=>close("accountModal"));
   $("addAccount").addEventListener("click",()=>{if(state.ready)$("accountModal").classList.add("open");else toast("Encrypted storage is not ready.");});
   $("accountForm").addEventListener("submit",async e=>{
