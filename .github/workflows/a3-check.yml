@@ -24,7 +24,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Assert checked-out exact SHA
+        shell: bash
+        run: |
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "expected_sha=$expected"
+          echo "checked_out_sha=$actual"
+          test "$actual" = "$expected"
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:

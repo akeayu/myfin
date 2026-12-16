@@ -1,6 +1,7 @@
 name: MYFIN Android package and exact-SHA emulator acceptance
 # Keep the integration branch eligible for exact-SHA package acceptance.
 # Re-run this gate on the main-reconciled candidate SHA after ancestry reconciliation.
+# The push path includes this workflow so package acceptance reruns on every final gate edit.
 on:
   push:
     branches:
