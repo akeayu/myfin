@@ -40,7 +40,7 @@ class FaultingSqlite implements AsyncSqliteDatabase {
 
 async function migrate(native:DatabaseSync):Promise<void>{
   const db=native as unknown as SqliteDatabase;
-  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql"].map(async id=>({
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql"].map(async id=>({
     id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
   })));
   applyMigrations(db,migrations);
@@ -179,8 +179,24 @@ describe("durable finance accounts and transactions",()=>{
     expect(await service.deactivateAccount("personal",account.id)).toBe(true);
     expect(await service.deactivateAccount("personal",account.id)).toBe(false);
     expect((await service.listAccounts("personal")).some(x=>x.id===account.id)).toBe(false);
-    expect(()=>native.prepare("UPDATE accounts SET name='Changed' WHERE id=?").run(account.id)).toThrow(/identity fields are immutable/i);
+    expect(()=>native.prepare("UPDATE accounts SET account_type='liability' WHERE id=?").run(account.id)).toThrow(/core identity fields are immutable/i);
     expect(()=>native.prepare("DELETE FROM accounts WHERE id=?").run(account.id)).toThrow(/cannot be deleted/i);
+  });
+
+  it("supports a non-posting parent and a posting child in the same account class",async()=>{
+    const parent=await service.createAccount({entityId:"personal",name:"Current assets",accountType:"asset",isPosting:false,description:"Short-term resources"});
+    const child=await service.createAccount({entityId:"personal",name:"Cash on hand",accountType:"asset",parentAccountId:parent.id});
+    expect((await service.listAccounts("personal")).find(x=>x.id===parent.id)).toMatchObject({isPosting:false,description:"Short-term resources"});
+    expect((await service.listAccounts("personal")).find(x=>x.id===child.id)).toMatchObject({parentAccountId:parent.id,isPosting:true,normalBalance:"debit"});
+    await expect(service.createAccount({entityId:"personal",name:"Wrong class",accountType:"liability",parentAccountId:parent.id})).rejects.toThrow(/same account type/i);
+  });
+  it("rejects circular parent changes and duplicate codes while preserving account IDs",async()=>{
+    const parent=await service.createAccount({entityId:"personal",name:"Asset group",accountType:"asset",isPosting:false});
+    const child=await service.createAccount({entityId:"personal",name:"Cash child",accountType:"asset",parentAccountId:parent.id});
+    await expect(service.updateAccount("personal",parent.id,{name:"Asset group",code:parent.code,parentAccountId:child.id})).rejects.toThrow(/circular/i);
+    await expect(service.updateAccount("personal",child.id,{name:"Cash child",code:parent.code,parentAccountId:parent.id})).rejects.toThrow(/already used/i);
+    const edited=await service.updateAccount("personal",child.id,{name:"Operating cash",code:"A-1001",parentAccountId:parent.id});
+    expect(edited).toMatchObject({id:child.id,name:"Operating cash",code:"A-1001"});
   });
 
   it("posts transfers between active asset accounts as balanced double-entry journals",async()=>{
