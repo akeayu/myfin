@@ -167,26 +167,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk="artifacts/niway-release-candidate.apk"
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$sdk"
-          build_tools="$(find "$sdk/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          apksigner="$(find "$sdk/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
           aapt="$(find "$sdk/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
-          test -x "$build_tools"
+          test -x "$apksigner"
           test -x "$aapt"
-          "$aapt" dump badging "$apk" | tee artifacts/apk-badging.txt | grep -F "package: name='com.myfin.app'"
-          "$build_tools" verify --verbose --print-certs "$apk" 2>&1 | tee artifacts/apk-signature-verification.txt
-          grep -q '^Verifies$' artifacts/apk-signature-verification.txt
-          grep -Eq 'V[0-9]+ Signer: certificate SHA-256 digest:' artifacts/apk-signature-verification.txt
-          expected_cert="$(awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}' artifacts/signing-certificate-public-metadata.txt)"
-          actual_cert="$(awk -F': ' '/Signer: certificate SHA-256 digest:/ {print tolower($2); exit}' artifacts/apk-signature-verification.txt)"
-          test -n "$expected_cert"
-          test -n "$actual_cert"
-          test "$expected_cert" = "$actual_cert"
-          echo "APK_CERTIFICATE_MATCH=PASS" | tee artifacts/apk-certificate-match.txt
-          sha256sum "$apk" | tee artifacts/apk-sha256.txt
-          echo "APK_PACKAGE_ID=com.myfin.app"
-          echo "APK_SIGNATURE_VERIFICATION=PASS" | tee -a artifacts/apk-signature-verification.txt
+          bash scripts/verify-niway-release-apk.sh artifacts/niway-release-candidate.apk "$apksigner" "$aapt" artifacts/signing-certificate-public-metadata.txt
       - name: Enforce exact-SHA signed candidate evidence
         shell: bash
         run: |
