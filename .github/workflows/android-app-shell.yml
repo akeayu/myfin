@@ -140,7 +140,12 @@ jobs:
             echo "Use a GitHub-hosted runner with KVM support; no emulator acceptance is claimed."
             exit 1
           fi
-          sudo apt-get update
+          # Refresh only Ubuntu feeds; optional Microsoft feed can return 403
+          # on hosted runners and must not block KVM emulator setup.
+          sudo apt-get update \
+            -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+            -o Dir::Etc::sourceparts="-" \
+            -o APT::Get::List-Cleanup="0"
           sudo apt-get install --yes acl libpulse0
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
