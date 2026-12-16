@@ -2,6 +2,7 @@ name: MYFIN integrated full-app Android acceptance
 on:
   push:
     branches:
+      - integration/a3-target-seven-commit-merge
       - feat/a3-integrated-full-app-account-transactions
       - feat/onboarding-ethiopian-profile-reports-integrations
       - fix/a3-exact-sha-gradle-full-app-acceptance
