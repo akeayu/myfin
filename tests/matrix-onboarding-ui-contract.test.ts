@@ -75,9 +75,13 @@ describe("MYFIN matrix onboarding and owner registration UI contract", () => {
     const html = await readRepoFile("app/index.html");
     const main = await readRepoFile("app/main.ts");
     expect(html).toContain('id="exportReportCsv"');
-    expect(html).toContain('id="printReport"');
+    expect(html).toContain('id="exportReportXlsx"');
+    expect(html).toContain('id="exportReportPdf"');
+    expect(html).toContain("Choose a destination in Android Files");
     expect(html).toContain('id="transactionDetail"');
-    expect(main).toContain("async function exportCurrentReport()");
+    expect(main).toContain("async function exportCurrentReport(format:ReportExportFormat)");
+    expect(main).toContain("MyfinReportExport");
+    expect(main).toContain("saved.bytes!==bytes.length");
     expect(main).toContain("function openTransactionDetail(id:string)");
     expect(main).toContain('data-open-transaction');
   });
