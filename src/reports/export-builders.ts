@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
+import { autoTable } from "jspdf-autotable";
 
 export interface ReportExportRow {
   date: string; displayDate: string; recordedAt: string; type: string; category: string;
