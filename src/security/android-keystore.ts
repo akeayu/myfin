@@ -14,7 +14,10 @@ export interface RecoveryEnvelopeV1 {
 
 interface NativeKeyVault {
   getOrCreateDatabaseKey(options: { database: string }): Promise<{ secret: string }>;
+  getMigrationDatabaseKey(options: { database: string }): Promise<{ secret: string }>;
+  discardMigrationDatabaseKey(): Promise<void>;
   configureBusinessPassword(options: { database: string; mode: "personal" | "business"; password?: string }): Promise<void>;
+  configureMigratedBusinessPassword(options: { database: string; mode: "personal" | "business"; password?: string }): Promise<void>;
   unlockBusinessDatabase(options: { database: string; password: string }): Promise<{ unlocked: boolean }>;
   lockBusinessDatabase(options: { database: string }): Promise<{ locked: boolean }>;
   businessVaultStatus(options: { database: string }): Promise<{ mode: "unconfigured" | "personal" | "business"; unlocked: boolean }>;
@@ -82,6 +85,19 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     return result.secret;
   }
 
+  async getMigrationDatabaseKey(database: string): Promise<string> {
+    requireAndroid();
+    if (database !== "myfin_finance_v2" && !/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid NIWAY migration database name.");
+    const result = await nativeVault.getMigrationDatabaseKey({ database });
+    if (!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(result.secret)) throw new Error("Native migration key bridge returned an invalid key encoding.");
+    return result.secret;
+  }
+
+  async discardMigrationDatabaseKey(): Promise<void> {
+    requireAndroid();
+    await nativeVault.discardMigrationDatabaseKey();
+  }
+
   async configureBusinessPassword(database: string, mode: "personal" | "business", password?: string): Promise<void> {
     requireAndroid();
     if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
@@ -89,6 +105,13 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
       throw new Error("Use a business password between 10 and 128 characters.");
     }
     await nativeVault.configureBusinessPassword({ database, mode, ...(password ? { password } : {}) });
+  }
+
+  async configureMigratedBusinessPassword(database: string, mode: "personal" | "business", password?: string): Promise<void> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid migrated business database identifier.");
+    if (mode === "business" && (!password || password.length < 10 || password.length > 128)) throw new Error("Use a business password between 10 and 128 characters.");
+    await nativeVault.configureMigratedBusinessPassword({ database, mode, ...(password ? { password } : {}) });
   }
 
   async unlockBusinessDatabase(database: string, password: string): Promise<void> {

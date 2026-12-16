@@ -291,6 +291,51 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     @PluginMethod
+    public synchronized void configureMigratedBusinessPassword(PluginCall call) {
+        char[] password = null;
+        byte[] salt = null, verifier = null;
+        try {
+            requireOwnerUnlocked();
+            String database = call.getString("database", "");
+            validateBusinessDatabase(database);
+            if (!databaseFile(database).isFile()) throw new IllegalStateException("The restored business database is missing.");
+            java.io.File journalFile = new java.io.File(new java.io.File(getContext().getFilesDir(), "niway-migration"), "journal.json");
+            if (!journalFile.isFile() || journalFile.length() > 1024 * 1024) throw new SecurityException("No promoted NIWAY migration authorizes business password enrollment.");
+            byte[] journalBytes = new byte[(int) journalFile.length()];
+            try (java.io.FileInputStream input = new java.io.FileInputStream(journalFile)) {
+                int offset = 0, count;
+                while (offset < journalBytes.length && (count = input.read(journalBytes, offset, journalBytes.length - offset)) > 0) offset += count;
+                if (offset != journalBytes.length) throw new java.io.IOException("Migration journal is truncated.");
+            }
+            org.json.JSONObject journal = new org.json.JSONObject(new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
+            org.json.JSONArray databases = journal.optJSONArray("databases");
+            if (!"PROMOTED".equals(journal.optString("status")) || databases == null || !databases.toList().contains(database))
+                throw new SecurityException("The promoted NIWAY migration does not authorize this business database.");
+            String mode = call.getString("mode", "");
+            if (!"personal".equals(mode) && !"business".equals(mode)) throw new IllegalArgumentException("Invalid migrated business password mode.");
+            String modePreference = businessPreference("password_mode", database);
+            if (prefs().contains(modePreference)) throw new IllegalStateException("Business unlock has already been reconfigured; refusing to replace it.");
+            SharedPreferences.Editor editor = prefs().edit().putString(modePreference, mode);
+            if ("business".equals(mode)) {
+                String value = call.getString("password", "");
+                if (value.length() < 10 || value.length() > 128) throw new IllegalArgumentException("Use a business password between 10 and 128 characters.");
+                password = value.toCharArray(); salt = new byte[16]; new SecureRandom().nextBytes(salt);
+                verifier = businessPasswordVerifier(password, salt);
+                editor.putString(businessPreference("password_salt", database), Base64.encodeToString(salt, Base64.NO_WRAP))
+                    .putString(businessPreference("password_verifier", database), Base64.encodeToString(verifier, Base64.NO_WRAP));
+            }
+            if (!editor.commit()) throw new IllegalStateException("Unable to persist migrated business unlock settings.");
+            UNLOCKED_BUSINESS_DATABASES.add(database);
+            call.resolve();
+        } catch (Exception error) { call.reject("Unable to reconfigure the restored business vault.", error); }
+        finally {
+            if (password != null) java.util.Arrays.fill(password, '\0');
+            if (salt != null) java.util.Arrays.fill(salt, (byte) 0);
+            if (verifier != null) java.util.Arrays.fill(verifier, (byte) 0);
+        }
+    }
+
+    @PluginMethod
     public synchronized void unlockBusinessDatabase(PluginCall call) {
         char[] password = null;
         byte[] derived = null, expected = null, actual = null;
@@ -383,7 +428,47 @@ public class MyfinKeyVaultPlugin extends Plugin {
         return unwrapped;
     }
 
+    
     @PluginMethod
+    public synchronized void getMigrationDatabaseKey(PluginCall call) {
+        try {
+            String database = call.getString("database", "");
+            if (!"myfin_finance_v2".equals(database) && (database == null || !database.matches("myfin_business_[a-f0-9]{32}")))
+                throw new IllegalArgumentException("Invalid NIWAY migration database name.");
+            java.io.File journalFile = new java.io.File(new java.io.File(getContext().getFilesDir(), "niway-migration"), "journal.json");
+            if (!journalFile.isFile() || journalFile.length() > 1024 * 1024) throw new SecurityException("No active NIWAY migration journal authorizes database-key access.");
+            byte[] journalBytes = new byte[(int) journalFile.length()];
+            try (java.io.FileInputStream input = new java.io.FileInputStream(journalFile)) {
+                int offset = 0, count;
+                while (offset < journalBytes.length && (count = input.read(journalBytes, offset, journalBytes.length - offset)) > 0) offset += count;
+                if (offset != journalBytes.length) throw new java.io.IOException("Migration journal is truncated.");
+            }
+            org.json.JSONObject journal = new org.json.JSONObject(new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
+            org.json.JSONArray databases = journal.optJSONArray("databases");
+            if (!"IMPORTING".equals(journal.optString("status")) || databases == null || !databases.toList().contains(database))
+                throw new SecurityException("The active migration journal does not authorize this database.");
+            String wrapped = prefs().getString(ACTIVE, null);
+            if (wrapped == null) throw new IllegalStateException("The recovered NIWAY database key has not been staged.");
+            byte[] secret = unwrap(Base64.decode(wrapped, Base64.NO_WRAP));
+            JSObject result = new JSObject(); result.put("secret", Base64.encodeToString(secret, Base64.NO_WRAP));
+            call.resolve(result); java.util.Arrays.fill(secret, (byte) 0);
+        } catch (Exception error) { call.reject("Unable to access the recovered NIWAY migration key.", error); }
+    }
+
+    @PluginMethod
+    public synchronized void discardMigrationDatabaseKey(PluginCall call) {
+        try {
+            java.io.File root = databaseFile("myfin_finance_v2").getParentFile();
+            java.io.File[] files = root == null ? null : root.listFiles((directory, name) ->
+                name.startsWith("myfin_") && (name.endsWith("SQLite.db") || name.endsWith("SQLite.db-wal") ||
+                    name.endsWith("SQLite.db-shm") || name.endsWith("SQLite.db-journal")));
+            if (files != null && files.length > 0) throw new IllegalStateException("Cannot discard the staged key while protected database artifacts remain.");
+            if (!prefs().edit().remove(ACTIVE).commit()) throw new IllegalStateException("Unable to discard the staged NIWAY database key.");
+            call.resolve();
+        } catch (Exception error) { call.reject("Unable to discard the staged NIWAY migration key.", error); }
+    }
+
+@PluginMethod
     public void getOrCreateDatabaseKey(PluginCall call) {
         trace("GET_OR_CREATE_CALL_BEGIN");
         try {

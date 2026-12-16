@@ -150,7 +150,15 @@ export class BusinessVaultService {
     );
     const item = rows[0];
     if (!item || item.status !== "active") throw new Error("This business workspace is not active for the current owner.");
-    if (item.password_mode === "business") {
+    const nativeStatus = await this.keyProvider.businessVaultStatus(item.database_name);
+    if (nativeStatus.mode === "unconfigured") {
+      // A restored NIWAY business database has no transferable password verifier
+      // or Keystore pepper. Re-enroll its unlock policy only after the owner has
+      // authenticated and the migration journal has been promoted.
+      await this.keyProvider.configureMigratedBusinessPassword(item.database_name, item.password_mode, businessPassword);
+    } else if (nativeStatus.mode !== item.password_mode) {
+      throw new Error("Business unlock settings do not match the restored registry. Data was not changed.");
+    } else if (item.password_mode === "business" && !nativeStatus.unlocked) {
       if (!businessPassword) throw new Error("This business requires its business-specific password.");
       await this.keyProvider.unlockBusinessDatabase(item.database_name,businessPassword);
     }

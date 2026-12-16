@@ -17,7 +17,10 @@ public class MyfinSmokeMarkerPlugin extends Plugin {
         // text, diagnostics, credentials, SQL, or arbitrary WebView payloads.
         String safeMarker = null;
         String safeTag = TAG;
-        if ("NATIVE_PLUGIN_BRIDGE_READY".equals(message)) {
+        if (message.matches("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:(PASS|FAIL)")) {
+            safeMarker = message;
+            safeTag = "NIWAY_MIGRATION_ACCEPTANCE";
+        } else if ("NATIVE_PLUGIN_BRIDGE_READY".equals(message)) {
             safeMarker = message;
         } else if (message.matches("MYFIN_ANDROID_SMOKE:[A-Z0-9_]+(?: .*)?")) {
             String[] parts = message.split(" ", 3);

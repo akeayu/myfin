@@ -1,22 +1,22 @@
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-const pluginSource = "native/android/MyfinKeyVaultPlugin.java";
-const pluginTarget = "android/app/src/main/java/com/myfin/app/MyfinKeyVaultPlugin.java";
-const smokePluginSource = "native/android/MyfinSmokeMarkerPlugin.java";
-const smokePluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSmokeMarkerPlugin.java";
-const sessionPluginSource = "native/android/MyfinSessionVaultPlugin.java";
-const sessionPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinSessionVaultPlugin.java";
-const ownerPluginSource = "native/android/MyfinOwnerVaultPlugin.java";
-const ownerPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinOwnerVaultPlugin.java";
-const reportPluginSource = "native/android/MyfinReportExportPlugin.java";
-const reportPluginTarget = "android/app/src/main/java/com/myfin/app/MyfinReportExportPlugin.java";
-await mkdir(dirname(pluginTarget), { recursive: true });
-await copyFile(pluginSource, pluginTarget);
-await copyFile(smokePluginSource, smokePluginTarget);
-await copyFile(sessionPluginSource, sessionPluginTarget);
-await copyFile(ownerPluginSource, ownerPluginTarget);
-await copyFile(reportPluginSource, reportPluginTarget);
+const appGradlePath = "android/app/build.gradle";
+const appGradleSource = await readFile(appGradlePath, "utf8");
+const namespaceMatch = appGradleSource.match(/namespace\s*(?:=\s*)?["']([^"']+)["']/);
+if (!namespaceMatch) throw new Error("Android Gradle namespace was not found.");
+const javaPackage = namespaceMatch[1];
+const javaDirectory = "android/app/src/main/java/" + javaPackage.replaceAll(".", "/");
+const pluginFiles = [
+  "MyfinKeyVaultPlugin.java","MyfinSmokeMarkerPlugin.java","MyfinSessionVaultPlugin.java",
+  "MyfinOwnerVaultPlugin.java","MyfinReportExportPlugin.java","MyfinMigrationPlugin.java"
+];
+await mkdir(javaDirectory, { recursive: true });
+for (const filename of pluginFiles) {
+  const source = await readFile("native/android/" + filename, "utf8");
+  const rewritten = source.replace(/^package\s+[A-Za-z0-9_.]+;/m, "package " + javaPackage + ";");
+  await writeFile(javaDirectory + "/" + filename, rewritten);
+}
 
 // Keep Android/Gradle dependency resolution resilient to a transient Maven Central
 // endpoint issue while retaining Google Maven for Android-specific artifacts.
@@ -26,14 +26,15 @@ for (const gradleFile of ["android/build.gradle","android/settings.gradle"]) {
   await writeFile(gradleFile, gradle);
 }
 
-const activityPath = "android/app/src/main/java/com/myfin/app/MainActivity.java";
+const activityPath = javaDirectory + "/MainActivity.java";
 let activity = await readFile(activityPath, "utf8");
 const requiredRegistrations = [
   ["MyfinKeyVaultPlugin.class", "registerPlugin(MyfinKeyVaultPlugin.class);"],
   ["MyfinSmokeMarkerPlugin.class", "registerPlugin(MyfinSmokeMarkerPlugin.class);"],
   ["MyfinSessionVaultPlugin.class", "registerPlugin(MyfinSessionVaultPlugin.class);"],
   ["MyfinOwnerVaultPlugin.class", "registerPlugin(MyfinOwnerVaultPlugin.class);"],
-  ["MyfinReportExportPlugin.class", "registerPlugin(MyfinReportExportPlugin.class);"]
+  ["MyfinReportExportPlugin.class", "registerPlugin(MyfinReportExportPlugin.class);"],
+  ["MyfinMigrationPlugin.class", "registerPlugin(MyfinMigrationPlugin.class);"]
 ];
 const classPattern = /public class MainActivity extends BridgeActivity\s*\{/;
 if (!classPattern.test(activity)) throw new Error("Capacitor MainActivity class declaration not found.");
@@ -79,7 +80,7 @@ const lifecycle = [
   ["onDestroy", 'android.util.Log.i("MYFIN_ANDROID_SMOKE", "NATIVE_ACTIVITY_ONDESTROY");']
 ];
 for (const [name, marker] of lifecycle) {
-  const signature = new RegExp("public\\s+void\\s+" + name + "\\s*\\(");
+  const signature = new RegExp("public\s+void\s+" + name + "\s*\\(");
   if (!signature.test(activity)) {
     // onPause is not an inactivity signal. Activity stops receive a five-minute
     // grace period; onStart/onResume cancel it when the app returns.
@@ -115,7 +116,6 @@ console.log("MYFIN generated MainActivity.java after patching:");
 console.log(activity);
 console.log("PASS: onCreate marker insertion is unconditional and plugin-registration independent.");
 
-const appGradlePath = "android/app/build.gradle";
 let appGradle = await readFile(appGradlePath, "utf8");
 const localFirstBuildConfigField = 'buildConfigField "boolean", "MYFIN_LOCAL_FIRST", (!project.hasProperty("myfinLocalFirst") || project.property("myfinLocalFirst").toString().toBoolean()).toString()';
 const deviceValidationSuffix = 'applicationIdSuffix project.hasProperty("myfinCiAcceptance") && project.property("myfinCiAcceptance").toString().toBoolean() ? ".ciacceptance" : (project.hasProperty("myfinDeviceValidation") && project.property("myfinDeviceValidation").toString().toBoolean() ? ".devicefix" : "")';

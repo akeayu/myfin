@@ -3,6 +3,8 @@ import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../src/storage/capacitor.js";
 import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
+import { niwayMigrationBridge, verifyNiwayMigrationJournalNativeBridge } from "../src/security/niway-migration-android.js";
+import { NiwayMigrationService } from "../src/security/niway-migration.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
 import { resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
 import type { HttpMyfinApiClient } from "../src/platform/http-client.js";
@@ -560,6 +562,19 @@ function applyLanguage(language: "am"|"en") {
     "Export CSV report":"የCSV ሪፖርት ያውጡ","Print / Save PDF":"ያትሙ / PDF ያስቀምጡ","Report exported.":"ሪፖርቱ ወጥቷል።","Report export failed.":"ሪፖርቱን ማውጣት አልተሳካም።","No report records are available for this period.":"በዚህ ጊዜ ውስጥ የሪፖርት መዝገቦች የሉም።",
     "Transaction details":"የግብይት ዝርዝር","Transaction type":"የግብይት ዓይነት","Amount":"መጠን","Effective date":"የግብይት ቀን","Recorded at":"የተመዘገበበት ጊዜ","Account":"ሂሳብ","Category":"ምድብ","Description":"ማብራሪያ","Status":"ሁኔታ","Posted":"ተመዝግቧል","Reversed":"ተመልሷል","Back to transactions":"ወደ ግብይቶች ተመለስ","Welcome back":"እንኳን ደህና መጡ","Welcome to MYFIN":"እንኳን ወደ MYFIN በደህና መጡ"
   });
+  Object.assign(translations,{
+    "Move existing MYFIN data to NIWAY":"ያለውን የMYFIN ውሂብ ወደ NIWAY ያስተላልፉ",
+    "Import your encrypted personal and business workspaces before a new finance database is created. Your old MYFIN installation remains unchanged.":"አዲስ የፋይናንስ ዳታቤዝ ከመፈጠሩ በፊት የተመሰጠሩ የግልና የንግድ የሥራ ቦታዎችን ያስገቡ። የድሮው MYFIN መተግበሪያ አይቀየርም።",
+    "Migration passphrase · 12+ characters":"የማስተላለፊያ የይለፍ ሐረግ · 12+ ቁምፊዎች",
+    "Choose encrypted migration bundle":"የተመሰጠረ የማስተላለፊያ ጥቅል ይምረጡ",
+    "Continue without importing":"ሳያስገቡ ይቀጥሉ",
+    "Discard incomplete staged import":"ያልተጠናቀቀውን የማስተላለፊያ ማዘጋጃ ይሰርዙ",
+    "Import your existing encrypted MYFIN data, or explicitly choose a fresh NIWAY workspace.":"ያለውን የተመሰጠረ MYFIN ውሂብ ያስገቡ ወይም አዲስ የNIWAY የሥራ ቦታ መጀመርዎን ይምረጡ።",
+    "An earlier import was interrupted. Select the same encrypted bundle and enter its passphrase to resume safely.":"ቀደም ሲል የተጀመረው ማስገባት ተቋርጧል። ለመቀጠል ያንኑ የተመሰጠረ ጥቅል መርጠው የይለፍ ሐረጉን ያስገቡ።",
+    "No new finance database will be created until you choose how to continue.":"እንዴት መቀጠል እንደሚፈልጉ እስኪመርጡ ድረስ አዲስ ዳታቤዝ አይፈጠርም።",
+    "NIWAY encrypted migration export":"የNIWAY የተመሰጠረ የውሂብ ማስተላለፊያ",
+    "Export complete NIWAY migration bundle":"ሙሉ የNIWAY የማስተላለፊያ ጥቅል ያውጡ"
+  });
   const reverse=new Map(Object.entries(translations).map(([en,am])=>[am,en]));
   const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node:Node|null;
   const pairs:(readonly [string,string])[]=(language==="am"?Object.entries(translations):[...reverse.entries()]).sort((a,b)=>b[0].length-a[0].length);
@@ -855,6 +870,13 @@ async function boot() {
     // makes applyAsyncMigrations reject the startup before the workspace opens.
     await applyAsyncMigrations(db, FINANCE_MIGRATIONS);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
+    if (localFirstBuild && localOwnerId) {
+      const journal = await niwayMigrationBridge.getJournal();
+      const sourceOwnerId = typeof journal?.ownerMetadata?.ownerId === "string" ? journal.ownerMetadata.ownerId : "";
+      if (journal?.status === "PROMOTED" && sourceOwnerId && sourceOwnerId !== localOwnerId) {
+        await db.run("UPDATE business_vault_registry SET owner_id=? WHERE owner_id=?", [localOwnerId, sourceOwnerId]);
+      }
+    }
     startupStage = "SETTINGS_LOAD";
     await loadSettings();
     if(localFirstBuild && localOwnerId){
@@ -943,6 +965,7 @@ function openEntity(){
   $("businessUnlockField").hidden=true;
   $("localBusinessPickerSection").hidden=!localFirstBuild;
   $("businessWorkspaceChoices").hidden=!localFirstBuild;
+  $("niwayTransferExportPanel").hidden=!localFirstBuild;
   $<HTMLInputElement>("businessUnlockPassword").value="";
   void refreshLocalBusinesses();
   $("entityModal").classList.add("open");
@@ -1125,6 +1148,45 @@ function wireEvents() {
   $("onboardingSkip").addEventListener("click",completeTutorial);
   $("replayTutorial").addEventListener("click",()=>showWelcomeTutorial(true));
   $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted MYFIN backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
+  $("niwayImportBundle").addEventListener("click",async()=>{
+    const passphrase=$<HTMLInputElement>("niwayMigrationPassphrase").value;let selected:{importId:string;bytes:number;serialized:string}|null=null;
+    const button=$<HTMLButtonElement>("niwayImportBundle");button.disabled=true;
+    try{
+      if(passphrase.length<12||passphrase.length>1024)throw new Error("Enter the migration passphrase (12–1024 characters).");
+      $("niwayMigrationStatus").textContent="Choose the encrypted bundle. The old MYFIN installation will not be modified.";
+      selected=await niwayMigrationBridge.selectBundle();
+      $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
+      const result=await new NiwayMigrationService(undefined,niwayMigrationBridge).importBundle(selected.serialized,passphrase);
+      $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). Create a new NIWAY owner credential to finish setup.";
+      $<HTMLInputElement>("niwayMigrationPassphrase").value="";$("niwayMigrationPanel").hidden=true;await showLocalOwnerGate(false);
+    }catch(error){$("niwayMigrationStatus").textContent=error instanceof Error?error.message:"NIWAY migration import failed. Existing data was preserved.";}
+    finally{if(selected)await niwayMigrationBridge.deleteSelectedBundle(selected.importId).catch(()=>undefined);button.disabled=false;}
+  });
+  $("niwayAbortMigration").addEventListener("click",async()=>{
+    const journal=await niwayMigrationBridge.getJournal();
+    if(!journal?.bundleId||journal.status!=="IMPORTING")return;
+    if(!window.confirm("Discard the incomplete NIWAY staging area? The old MYFIN installation is not affected."))return;
+    try{await niwayMigrationBridge.abortMigration(journal.bundleId);$("niwayAbortMigration").hidden=true;$("niwayMigrationStatus").textContent="Incomplete NIWAY staging was removed. You may select a bundle again or continue fresh.";}
+    catch(error){$("niwayMigrationStatus").textContent=error instanceof Error?error.message:"Unable to discard incomplete staging.";}
+  });
+  $("niwayStartFresh").addEventListener("click",async()=>{
+    try{await niwayMigrationBridge.skipMigration();$("niwayMigrationPanel").hidden=true;await showLocalOwnerGate(false);}
+    catch(error){$("niwayMigrationStatus").textContent=error instanceof Error?error.message:"Unable to record the fresh-install choice.";}
+  });
+  $("niwayExportBundle").addEventListener("click",async()=>{
+    const passphrase=$<HTMLInputElement>("niwayExportPassphrase").value,confirm=$<HTMLInputElement>("niwayExportConfirm").value;
+    const button=$<HTMLButtonElement>("niwayExportBundle");button.disabled=true;
+    try{
+      if(passphrase.length<12||passphrase.length>1024)throw new Error("Use a migration passphrase between 12 and 1024 characters.");
+      if(passphrase!==confirm)throw new Error("The migration passphrases do not match.");
+      $("niwayExportStatus").textContent="Collecting personal and business database inventories…";
+      const serialized=await new NiwayMigrationService(niwayMigrationBridge).exportBundle(passphrase);
+      $("niwayExportStatus").textContent="Bundle encrypted. Choose a secure destination in Android Files…";
+      const result=await niwayMigrationBridge.exportBundleToSaf(serialized);
+      $("niwayExportStatus").textContent="Complete encrypted migration bundle exported · "+Math.ceil(result.bytes/1024)+" KB. Your MYFIN data remains unchanged.";
+    }catch(error){$("niwayExportStatus").textContent=error instanceof Error?error.message:"NIWAY migration export failed.";}
+    finally{$<HTMLInputElement>("niwayExportPassphrase").value="";$<HTMLInputElement>("niwayExportConfirm").value="";button.disabled=false;}
+  });
   $("onboardingLocale").addEventListener("change",()=>{const locale=$<HTMLSelectElement>("onboardingLocale").value as "am"|"en";$<HTMLSelectElement>("ownerLocale").value=locale;applyLanguage(locale);updateBirthMonthOptions("owner");});
   for(const prefix of ["owner","profile"] as const){$<HTMLSelectElement>(prefix+"BirthCalendar").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLInputElement>(prefix+"BirthYear").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLSelectElement>(prefix+"BirthMonth").addEventListener("change",()=>updateBirthMonthOptions(prefix));}
   $("entryDate").addEventListener("input",updateEntryDateMonthName);
@@ -1729,6 +1791,17 @@ async function runLocalOwnerAcceptance() {
     console.error("MYFIN_OWNER_ACCEPTANCE:FAIL",error);
   }
 }
+async function showNiwayMigrationGate(): Promise<void> {
+  $("authGate").hidden = false; $("application").hidden = true;
+  $("niwayMigrationPanel").hidden = false; $("localOwnerPanel").hidden = true;
+  $("welcomeTutorial").hidden = true; $("authTitle").hidden = true; $("authIntro").hidden = true;
+  document.querySelectorAll<HTMLElement>(".auth-tabs").forEach(node => node.hidden = true);
+  const journal = await niwayMigrationBridge.getJournal();
+  $("niwayAbortMigration").hidden = journal?.status !== "IMPORTING";
+  $("niwayMigrationStatus").textContent = journal?.status === "IMPORTING"
+    ? "An earlier import was interrupted. Select the same encrypted bundle and enter its passphrase to resume safely."
+    : "Import your existing encrypted MYFIN data, or explicitly choose a fresh NIWAY workspace.";
+}
 async function showLocalOwnerGate(hasOwner:boolean) {
   $("authGate").hidden=false;$("application").hidden=true;
   $("localOwnerPanel").hidden=false;
@@ -1803,6 +1876,11 @@ async function lockLocalWorkspace() {
   } finally { localLockInProgress=false; }
 }
 async function startAuthentication() {
+  if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"){
+    try{await verifyNiwayMigrationJournalNativeBridge();await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});console.info("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS");}
+    catch(error){await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:FAIL"}).catch(()=>undefined);console.error("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:FAIL",error);}
+    return;
+  }
   if(localFirstBuild && import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"){
     if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android"){console.error("MYFIN_OWNER_ACCEPTANCE:FAIL native Android required");return;}
     await runLocalOwnerAcceptance();
@@ -1813,7 +1891,12 @@ async function startAuthentication() {
       if(!Capacitor.isNativePlatform()||Capacitor.getPlatform()!=="android")throw new Error("The local-first Android build requires the native Android platform.");
       if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1")throw new Error("Acceptance and preview modes are prohibited in a local-first release build.");
       const [hasOwner,session]=await Promise.all([localOwnerVault.hasOwner(),localOwnerVault.currentSession()]);
-      if(session && await localOwnerVault.isUnlocked())await openLocalWorkspace(session);
+      const journal=await niwayMigrationBridge.getJournal();
+      if(journal?.status==="IMPORTING"||(!hasOwner&&journal?.status!=="SKIPPED"&&journal?.status!=="PROMOTED")){
+        await showNiwayMigrationGate();return;
+      }
+      if(!hasOwner){await showLocalOwnerGate(false);return;}
+      if(session&&await localOwnerVault.isUnlocked())await openLocalWorkspace(session);
       else await showLocalOwnerGate(hasOwner);
     }catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Local owner vault is unavailable.");}
     return;

@@ -21,9 +21,17 @@ export interface MigrationSourcePort {
   exportRecoveryEnvelope(database: string, passphrase: string): Promise<RecoveryEnvelopeV1>;
   exportOwnerMetadata(): Promise<Readonly<Record<string, unknown>>>;
 }
+export interface MigrationStagingState {
+  readonly bundleId: string;
+  readonly status: "IMPORTING" | "PROMOTED" | "ROLLED_BACK" | "SKIPPED";
+  readonly databases: readonly string[];
+  readonly verified: readonly string[];
+}
 export interface MigrationTargetPort {
   hasDatabase(database: string): Promise<boolean>;
-  beginStaging(bundleId: string): Promise<void>;
+  getStagingState(): Promise<MigrationStagingState | null>;
+  beginStaging(bundleId: string, databases: readonly string[]): Promise<void>;
+  markDatabaseVerified(bundleId: string, database: string): Promise<void>;
   restoreRecoveryEnvelope(database: string, envelope: RecoveryEnvelopeV1, passphrase: string): Promise<void>;
   importEncryptedDatabase(database: string, expData: string): Promise<void>;
   verifyDatabase(database: string): Promise<{ readonly cipherIntegrityErrorRows: number; readonly sqliteIntegrityResult: string; readonly schemaVersion: number; readonly migrations: readonly { readonly id: string; readonly checksum: string }[]; readonly tableCounts: Readonly<Record<string, number>> }>;
@@ -82,6 +90,7 @@ function validateInventory(items: readonly MigrationDatabaseSource[]): void {
       if (!/^[0-9]{3}_[a-z0-9_]+\.sql$/.test(migration.id) || !/^[a-f0-9]{64}$/.test(migration.checksum) || migrationIds.has(migration.id)) throw new Error("Invalid migration checksum inventory.");
       migrationIds.add(migration.id);
     }
+    if (!item.tableCounts || typeof item.tableCounts !== "object" || Array.isArray(item.tableCounts)) throw new Error("Invalid table-count inventory.");
     for (const [table, count] of Object.entries(item.tableCounts)) {
       if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(table) || !Number.isSafeInteger(count) || count < 0) throw new Error("Invalid table count inventory.");
     }
@@ -107,6 +116,37 @@ function safeOwnerMetadata(input: Readonly<Record<string, unknown>>): Readonly<R
 function aad(bundleId: string, createdAt: string): Uint8Array {
   return encoder.encode(NIWAY_BUNDLE_MAGIC + ":2:" + bundleId + ":" + createdAt + ":com.myfin.app:com.niway.app");
 }
+function validateRecoveryEnvelope(envelope: RecoveryEnvelopeV1): void {
+  if (!envelope || envelope.version !== 1 || envelope.kdf !== KDF || envelope.iterations !== ITERATIONS) throw new Error("Unsupported database recovery envelope.");
+  if (base64ToBytes(envelope.salt).length !== 16 || base64ToBytes(envelope.iv).length !== 12 ||
+    base64ToBytes(envelope.ciphertext).length !== 48) throw new Error("Invalid database recovery-envelope cryptographic field lengths.");
+}
+function validateDatabasePayload(item: DatabaseEntry): void {
+  validateRecoveryEnvelope(item.recovery);
+  if (typeof item.expData !== "string" || base64ToBytes(item.expData.replace(/\\s/g, "")).length < 32) {
+    throw new Error("Invalid encrypted database payload for " + item.database);
+  }
+}
+function assertDatabaseInventory(expected: DatabaseEntry, actual: {
+  readonly cipherIntegrityErrorRows: number;
+  readonly sqliteIntegrityResult: string;
+  readonly schemaVersion: number;
+  readonly migrations: readonly { readonly id: string; readonly checksum: string }[];
+  readonly tableCounts: Readonly<Record<string, number>>;
+}): void {
+  const stable = (value: unknown): string => JSON.stringify(value, (_key, item) => {
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)));
+    }
+    return item;
+  });
+  if (actual.cipherIntegrityErrorRows !== 0 || actual.sqliteIntegrityResult !== "ok" ||
+    actual.schemaVersion !== expected.schemaVersion ||
+    stable(actual.migrations) !== stable(expected.migrations) ||
+    stable(actual.tableCounts) !== stable(expected.tableCounts)) {
+    throw new Error("Restored database failed integrity or inventory verification: " + expected.database);
+  }
+}
 export class NiwayMigrationService {
   constructor(private readonly source?: MigrationSourcePort, private readonly target?: MigrationTargetPort) {}
 
@@ -122,7 +162,7 @@ export class NiwayMigrationService {
         this.source.exportRecoveryEnvelope(item.database, passphrase)
       ]);
       if (!exported.expData || base64ToBytes(exported.expData.replace(/\s/g, "")).length < 32) throw new Error("Encrypted SQLite export is missing or invalid.");
-      if (recovery.version !== 1 || recovery.kdf !== KDF || recovery.iterations !== ITERATIONS) throw new Error("Unsupported database recovery envelope.");
+      validateRecoveryEnvelope(recovery);
       databases.push({ ...item, recovery, expData: exported.expData });
     }
     const bundleId = bytesToBase64(crypto.getRandomValues(new Uint8Array(18)));
@@ -170,28 +210,41 @@ export class NiwayMigrationService {
     if (!payload || payload.bundleId !== bundle.bundleId || payload.sourceApplicationId !== "com.myfin.app" ||
       payload.targetApplicationId !== "com.niway.app" || !Array.isArray(payload.databases)) throw new Error("Migration payload validation failed.");
     validateInventory(payload.databases);
+    for (const item of payload.databases) validateDatabasePayload(item);
     if (!payload.ownerMetadata || typeof payload.ownerMetadata !== "object" || Array.isArray(payload.ownerMetadata)) throw new Error("Invalid non-secret owner metadata.");
-    const names = payload.databases.map(item => item.database);
-    for (const name of names) if (await this.target.hasDatabase(name)) throw new Error("Restore refused: target database already exists: " + name);
-    await this.target.beginStaging(bundle.bundleId);
-    try {
-      for (const item of payload.databases) {
-        if (!item.recovery || item.recovery.version !== 1 || item.recovery.kdf !== KDF || item.recovery.iterations !== ITERATIONS) throw new Error("Unsupported recovery envelope for " + item.database);
-        if (base64ToBytes(item.expData.replace(/\s/g, "")).length < 32) throw new Error("Invalid encrypted database payload for " + item.database);
-        await this.target.restoreRecoveryEnvelope(item.database, item.recovery, passphrase);
-        await this.target.importEncryptedDatabase(item.database, item.expData);
-        const verified = await this.target.verifyDatabase(item.database);
-        if (verified.cipherIntegrityErrorRows !== 0 || verified.sqliteIntegrityResult !== "ok" || verified.schemaVersion !== item.schemaVersion ||
-          JSON.stringify(verified.migrations) !== JSON.stringify(item.migrations) ||
-          JSON.stringify(verified.tableCounts) !== JSON.stringify(item.tableCounts)) {
-          throw new Error("Restored database failed integrity or inventory verification: " + item.database);
-        }
-      }
-      await this.target.promoteStaging(bundle.bundleId, names, payload.ownerMetadata);
+    const names = payload.databases.map(item => item.database).sort();
+    const staging = await this.target.getStagingState();
+    if (staging?.status === "PROMOTED" && staging.bundleId === bundle.bundleId) {
       return { restoredDatabases: names };
-    } catch (error) {
-      await this.target.rollbackStaging(bundle.bundleId).catch(() => undefined);
-      throw error;
     }
+    if (staging?.status === "IMPORTING" &&
+      (staging.bundleId !== bundle.bundleId ||
+       JSON.stringify([...staging.databases].sort()) !== JSON.stringify(names))) {
+      throw new Error("A different NIWAY migration is already staged. Resume or explicitly abort it first.");
+    }
+    if (staging?.status !== "IMPORTING") {
+      for (const name of names) {
+        if (await this.target.hasDatabase(name)) throw new Error("Restore refused: target database already exists: " + name);
+      }
+      await this.target.beginStaging(bundle.bundleId, names);
+    }
+    for (const item of payload.databases) {
+      // A process may stop after SQLite created a database but before the
+      // durable journal checkpoint. Re-verify that database against the
+      // authenticated bundle inventory before marking it complete.
+      if (await this.target.hasDatabase(item.database)) {
+        const existing = await this.target.verifyDatabase(item.database);
+        assertDatabaseInventory(item, existing);
+        await this.target.markDatabaseVerified(bundle.bundleId, item.database);
+        continue;
+      }
+      await this.target.restoreRecoveryEnvelope(item.database, item.recovery, passphrase);
+      await this.target.importEncryptedDatabase(item.database, item.expData);
+      const verified = await this.target.verifyDatabase(item.database);
+      assertDatabaseInventory(item, verified);
+      await this.target.markDatabaseVerified(bundle.bundleId, item.database);
+    }
+    await this.target.promoteStaging(bundle.bundleId, names, payload.ownerMetadata);
+    return { restoredDatabases: names };
   }
 }

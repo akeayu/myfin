@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NiwayMigrationService, type MigrationSourcePort, type MigrationTargetPort } from "../src/security/niway-migration.js";
 import type { RecoveryEnvelopeV1 } from "../src/security/android-keystore.js";
 const passphrase = "correct-horse-battery-staple";
-const recovery: RecoveryEnvelopeV1 = { version: 1, kdf: "PBKDF2-HMAC-SHA256", iterations: 600000, salt: "c2FsdC1mb3ItdGVzdA==", iv: "aXYtZm9yLXRlc3Q=", ciphertext: "Y2lwaGVydGV4dA==" };
+const recovery: RecoveryEnvelopeV1 = { version: 1, kdf: "PBKDF2-HMAC-SHA256", iterations: 600000, salt: "AAAAAAAAAAAAAAAAAAAAAA==", iv: "AAAAAAAAAAAAAAAA", ciphertext: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" };
 const inventory = [
  { database:"myfin_finance_v2",schemaVersion:7,migrations:[{id:"001_finance_and_outbox.sql",checksum:"a".repeat(64)}],tableCounts:{accounts:3,journal_entries:8} },
  { database:"myfin_business_0123456789abcdef0123456789abcdef",schemaVersion:7,migrations:[{id:"001_finance_and_outbox.sql",checksum:"a".repeat(64)}],tableCounts:{accounts:2,journal_entries:4} }
@@ -12,13 +12,19 @@ function sourceHarness(): MigrationSourcePort {
 }
 function targetHarness() {
  const restored=new Set<string>();
+ let staging: {bundleId:string;status:"IMPORTING"|"PROMOTED"|"ROLLED_BACK"|"SKIPPED";databases:readonly string[];verified:readonly string[]} | null=null;
  const target:MigrationTargetPort={
-  hasDatabase:vi.fn(async name=>restored.has(name)),beginStaging:vi.fn(async()=>undefined),restoreRecoveryEnvelope:vi.fn(async()=>undefined),
+  hasDatabase:vi.fn(async name=>restored.has(name)),
+  getStagingState:vi.fn(async()=>staging),
+  beginStaging:vi.fn(async(bundleId,databases)=>{staging={bundleId,status:"IMPORTING",databases:[...databases],verified:[]}}),
+  markDatabaseVerified:vi.fn(async(bundleId,database)=>{if(!staging||staging.bundleId!==bundleId)throw new Error("missing stage");staging={...staging,verified:[...new Set([...staging.verified,database])]}}),
+  restoreRecoveryEnvelope:vi.fn(async()=>undefined),
   importEncryptedDatabase:vi.fn(async name=>{restored.add(name)}),
   verifyDatabase:vi.fn(async name=>{const expected=inventory.find(x=>x.database===name)!;return {cipherIntegrityErrorRows:0,sqliteIntegrityResult:"ok",schemaVersion:expected.schemaVersion,migrations:expected.migrations,tableCounts:expected.tableCounts}}),
-  promoteStaging:vi.fn(async()=>undefined),rollbackStaging:vi.fn(async()=>{restored.clear()})
+  promoteStaging:vi.fn(async(bundleId)=>{if(!staging||staging.bundleId!==bundleId||staging.verified.length!==staging.databases.length)throw new Error("incomplete");staging={...staging,status:"PROMOTED"}}),
+  rollbackStaging:vi.fn(async()=>{restored.clear();if(staging)staging={...staging,status:"ROLLED_BACK"}})
  };
- return {target,restored};
+ return {target,restored,get staging(){return staging}};
 }
 describe("NIWAY encrypted V2 migration bundle",()=>{
  it("exports and restores personal and business databases without plaintext exports",async()=>{
@@ -43,11 +49,11 @@ describe("NIWAY encrypted V2 migration bundle",()=>{
   await expect(new NiwayMigrationService(undefined,target).importBundle(serialized,passphrase)).rejects.toThrow(/already exists/);
   expect(target.beginStaging).not.toHaveBeenCalled();expect(target.importEncryptedDatabase).not.toHaveBeenCalled();
  });
- it("rolls back the entire staged bundle when one database fails integrity",async()=>{
+ it("keeps a durable incomplete journal when a staged database fails integrity",async()=>{
   const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),{target,restored}=targetHarness();
   (target.verifyDatabase as ReturnType<typeof vi.fn>).mockImplementation(async name=>({cipherIntegrityErrorRows:name===inventory[1].database?1:0,sqliteIntegrityResult:"ok",schemaVersion:7,migrations:inventory[0].migrations,tableCounts:inventory[0].tableCounts}));
   await expect(new NiwayMigrationService(undefined,target).importBundle(serialized,passphrase)).rejects.toThrow(/integrity or inventory/);
-  expect(target.rollbackStaging).toHaveBeenCalledOnce();expect(target.promoteStaging).not.toHaveBeenCalled();expect(restored.size).toBe(0);
+  expect(target.rollbackStaging).not.toHaveBeenCalled();expect(target.promoteStaging).not.toHaveBeenCalled();expect(restored.size).toBe(2);expect((await target.getStagingState())?.status).toBe("IMPORTING");
  });
  it("rejects unsupported versions and malformed cryptographic lengths",async()=>{
   const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),header=JSON.parse(serialized),{target}=targetHarness();

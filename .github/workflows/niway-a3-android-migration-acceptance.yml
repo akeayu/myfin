@@ -1,0 +1,92 @@
+name: NIWAY A3 Android migration acceptance
+on:
+  push:
+    branches:
+      - integration/niway-a2-reconciliation
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to validate
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  android-migration-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Resolve exact target SHA
+        id: target
+        shell: bash
+        env:
+          INPUT_SHA: ${{ inputs.target_sha }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SHA="${INPUT_SHA:-$EVENT_SHA}"
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid target SHA"; exit 1; }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+      - name: Checkout exact target
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+      - name: Verify exact checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
+          echo "NIWAY_A3_TARGET_SHA=${{ steps.target.outputs.sha }}"
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install dependencies and run TypeScript/unit checks
+        run: |
+          npm install --no-audit --no-fund
+          npm run check
+      - name: Build NIWAY candidate web assets
+        env:
+          VITE_MYFIN_LOCAL_FIRST: "1"
+          VITE_NIWAY_MIGRATION_ACCEPTANCE: "1"
+        run: npm run build:android-app
+      - name: Generate separate NIWAY Android application identity
+        run: |
+          cp capacitor.niway.config.ts capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+      - name: Build NIWAY Android candidate APK
+        run: |
+          set -euo pipefail
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk | tee niway-migration-apk-sha256.txt
+      - name: Verify native migration bridge and process-restart journal on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          emulator-boot-timeout: 900
+          ram-size: 2048M
+          heap-size: 256M
+          disable-animations: true
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
+          script: bash scripts/verify-niway-migration-acceptance.sh
+      - name: Upload emulator-accepted NIWAY candidate APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: niway-a3-migration-emulator-candidate
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            niway-migration-apk-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
