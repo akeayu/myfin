@@ -534,14 +534,6 @@ function applyLanguage(language: "am"|"en") {
   });
   Object.assign(translations,{"Use password instead":"በምትኩ የይለፍ ቃል ይጠቀሙ"});
   Object.assign(translations,{
-    "Restore an encrypted backup (optional)":"የተመሰጠረ ቅጂ መመለስ (አማራጭ)",
-    "Choose a backup before opening this new workspace. Existing databases are never overwritten.":"ይህን አዲስ የሥራ ቦታ ከመክፈትዎ በፊት ቅጂ ይምረጡ። ነባር ዳታቤዞች በፍጹም አይተኩም።",
-    "Encrypted MYFIN backup file":"የተመሰጠረ MYFIN ቅጂ ፋይል",
-    "Backup decryption key (12+ characters)":"የቅጂ መፍቻ ቁልፍ (12+ ቁምፊዎች)",
-    "Backup decryption key":"የቅጂ መፍቻ ቁልፍ",
-    "No backup selected.":"ምንም ቅጂ አልተመረጠም።",
-    "Use this only when the personal workspace has not yet been created on this installation.":"ይህን የሚጠቀሙት በዚህ ጭነት ውስጥ የግል የሥራ ቦታ ገና ካልተፈጠረ ብቻ ነው።",
-    "Confirm backup decryption key":"የቅጂ መፍቻ ቁልፉን ያረጋግጡ",
     "Export encrypted personal database":"የተመሰጠረ የግል ዳታቤዝ ያውጡ",
     "Export the encrypted personal ledger using a separate backup key. Restore is offered during first setup only and never overwrites an existing database.":"የተመሰጠረውን የግል መዝገብ በተለየ የቅጂ ቁልፍ ያውጡ። መመለስ በመጀመሪያ ማዋቀር ጊዜ ብቻ ይቀርባል፤ ነባር ዳታቤዝን አይተካም።",
     "Backup keys are never stored by MYFIN. Keep your key separately; it is required for restore.":"MYFIN የቅጂ ቁልፎችን አያስቀምጥም። ቁልፍዎን በተለየ ቦታ ያስቀምጡ፤ ለመመለስ ያስፈልጋል።"
@@ -1049,7 +1041,6 @@ function wireEvents() {
   $("onboardingBack").addEventListener("click",()=>{tutorialStepIndex=Math.max(0,tutorialStepIndex-1);renderTutorialStep();});
   $("onboardingSkip").addEventListener("click",completeTutorial);
   $("replayTutorial").addEventListener("click",()=>showWelcomeTutorial(true));
-  for(const [id,statusId] of [["ownerBackupFile","ownerBackupStatus"],["ownerUnlockBackupFile","ownerUnlockBackupStatus"]] as const){$(id).addEventListener("change",()=>{const file=$<HTMLInputElement>(id).files?.[0];$(statusId).textContent=file?file.name+" · "+Math.ceil(file.size/1024)+" KB":"No backup selected.";});}
   $("exportEncryptedBackup").addEventListener("click",async()=>{const key=$<HTMLInputElement>("backupExportKey").value,confirm=$<HTMLInputElement>("backupExportConfirm").value;try{if(key.length<12||key.length>128)throw new Error("Use a backup key between 12 and 128 characters.");if(key!==confirm)throw new Error("The backup keys do not match.");$("backupStatus").textContent="Creating authenticated encrypted backup…";const serialized=await createEncryptedBackupService().exportBackup(LOCAL_PERSONAL_DATABASE,key);const provider=new AndroidKeystoreSecretProvider();await provider.stageEncryptedBackup(serialized);const result=await provider.exportEncryptedBackupFile();$("backupStatus").textContent="Encrypted backup exported · "+Math.ceil(result.bytes/1024)+" KB. Keep the decryption key separately.";toast("Encrypted MYFIN backup exported.");}catch(error){$("backupStatus").textContent=error instanceof Error?error.message:"Encrypted backup export failed.";toast(error instanceof Error?error.message:"Encrypted backup export failed.");}finally{$<HTMLInputElement>("backupExportKey").value="";$<HTMLInputElement>("backupExportConfirm").value="";}});
   $("onboardingLocale").addEventListener("change",()=>{const locale=$<HTMLSelectElement>("onboardingLocale").value as "am"|"en";$<HTMLSelectElement>("ownerLocale").value=locale;applyLanguage(locale);updateBirthMonthOptions("owner");});
   for(const prefix of ["owner","profile"] as const){$<HTMLSelectElement>(prefix+"BirthCalendar").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLInputElement>(prefix+"BirthYear").addEventListener("change",()=>updateBirthMonthOptions(prefix));$<HTMLSelectElement>(prefix+"BirthMonth").addEventListener("change",()=>updateBirthMonthOptions(prefix));}
@@ -1372,7 +1363,7 @@ function wireEvents() {
       $<HTMLInputElement>("profileName").value=displayName;$<HTMLInputElement>("profileEmail").value=email;$<HTMLInputElement>("profilePhone").value=phone;$<HTMLInputElement>("profileFirstName").value=first;$<HTMLInputElement>("profileFatherName").value=father;$<HTMLInputElement>("profileLastName").value=last;$<HTMLSelectElement>("profileSex").value=sex;$<HTMLSelectElement>("profileBirthCalendar").value=birth.calendar;$<HTMLInputElement>("profileBirthYear").value=birth.year;updateBirthMonthOptions("profile");$<HTMLSelectElement>("profileBirthMonth").value=birth.month;$<HTMLInputElement>("profileBirthDay").value=birth.day;
       $("ownerEnrollForm").reset();
     }catch(error){try{if(await localOwnerVault.hasOwner()){await localOwnerVault.lock();await showLocalOwnerGate(true);}}catch{/* preserve the original enrollment or restore failure */}authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
-    finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";$<HTMLInputElement>("ownerBackupKey").value="";}
+    finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";}
   });
   $("ownerPinUnlockForm").addEventListener("submit",async event=>{
     event.preventDefault();clearAuthError();const button=$<HTMLButtonElement>("ownerPinUnlockSubmit");button.disabled=true;
