@@ -735,7 +735,7 @@ function render() {
     };
     return "<section class=account-group><h3>"+accountTitles[type]+"</h3>"+roots.map(tree).join("")+"</section>";
   }).join("") || '<div class="empty">ሂሳብ የለም።</div>';
-  const assetAccounts = state.accounts.filter(a=>a.accountType==="asset");
+  const assetAccounts = state.accounts.filter(a=>a.accountType==="asset"&&a.isPosting);
   $("entryAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
   $("entryTargetAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
   $("entryTargetAccount").disabled = assetAccounts.length < 2;
