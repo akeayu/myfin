@@ -117,9 +117,10 @@ async function loadSettings() {
   $<HTMLSelectElement>("settingsCalendar").value=state.calendarSystem;
 }
 function renderCategoryOptions(type: "income"|"expense") {
-  const select=$<HTMLSelectElement>("entryCategory"), previous=select.value;
-  select.innerHTML=state.categories[type].map(value=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(value)+'</option>').join("")+'<option value="__add_new__">＋ አዲስ ምድብ ጨምር / Add new</option>';
-  select.value=state.categories[type].includes(previous)?previous:(state.categories[type][0]??"");
+  const select=$<HTMLSelectElement>("entryCategory");
+  select.innerHTML='<option value="" disabled selected>ምድብ ይምረጡ</option>'+state.categories[type].map(value=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(value)+'</option>').join("")+'<option value="__add_new__">＋ አዲስ ምድብ ጨምር / Add new</option>';
+  // Never preselect a category: the user must choose it for each new transaction.
+  select.value="";
 }
 function formatIsoDate(date: {year:number;month:number;day:number}) { return String(date.year).padStart(4,"0")+"-"+String(date.month).padStart(2,"0")+"-"+String(date.day).padStart(2,"0"); }
 function localTodayIso(): string {
@@ -607,6 +608,13 @@ function navigate(page: string) {
   state.page = page;
   document.querySelectorAll(".page").forEach(node => node.classList.toggle("active", node.id === page));
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(node => node.classList.toggle("active", node.dataset.go === page));
+  if (state.ready && ["dashboard", "transactions", "accounts", "reports"].includes(page)) render();
+  if (page === "budgets" && state.ready) void refreshBudgets().catch(error => toast(error instanceof Error ? error.message : "Budgets could not be loaded."));
+  if (page === "reports" && state.ready) void renderStrategicPlan();
+  if (page === "profile" && state.ready) {
+    renderEcosystemApps();
+    if (localBusinessVaultService) void refreshLocalBusinesses().catch(error => toast(error instanceof Error ? error.message : "Business workspaces could not be loaded."));
+  }
   if (page === "subscriptions") void loadSubscriptions();
 }
 
@@ -617,6 +625,7 @@ function renderCharts(income:bigint,expense:bigint,calendar:CalendarSystem=state
  const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am",am=locale==="am",incomeLabel=am?"ገቢ":"Income",expenseLabel=am?"ወጪ":"Expense";
  const max=income>expense?income:expense,a=max===0n?0:Number(income*108n/max),b=max===0n?0:Number(expense*108n/max);
  $("dashboardChart").innerHTML='<svg viewBox="0 0 320 142" role="img" aria-label="'+(am?"የገቢና ወጪ አሞሌ ገበታ":"Income and expense bar chart")+'"><path d="M28 12V120H306" stroke="#61758a" fill="none"/><rect x="70" y="'+(120-a)+'" width="64" height="'+a+'" rx="8" fill="#55d6b2"/><rect x="190" y="'+(120-b)+'" width="64" height="'+b+'" rx="8" fill="#e27d89"/><g fill="#9fb1c3" font-size="11" text-anchor="middle"><text x="102" y="137">'+incomeLabel+'</text><text x="222" y="137">'+expenseLabel+'</text></g></svg>';
+ if (state.page !== "reports") return;
  const groups=new Map<string,bigint>();for(const e of state.entries)if(e.type==="expense")groups.set(e.category,(groups.get(e.category)??0n)+BigInt(e.amountMinor));
  const rows=[...groups.entries()].filter(([,v])=>v>0n).sort((x,y)=>x[0].localeCompare(y[0])).slice(0,6),total=rows.reduce((n,[,v])=>n+v,0n),r=43,circ=2*Math.PI*r;let offset=0;
  const ring=rows.map(([name,value],i)=>{const len=Number(value*1000000n/total)/1000000*circ,color=CHART_COLORS[i%CHART_COLORS.length],part='<circle cx="60" cy="60" r="43" fill="none" stroke="'+color+'" stroke-width="17" stroke-dasharray="'+len+' '+(circ-len)+'" stroke-dashoffset="'+(-offset)+'" transform="rotate(-90 60 60)"/>';offset+=len;return part;}).join("");
@@ -705,10 +714,11 @@ async function refresh() {
   state.financialSummary=financialSummary;
   state.entries=entries;
   render();
-  await refreshBudgets();
+  if (state.page === "budgets") await refreshBudgets();
   console.info("MYFIN_PERFORMANCE:refresh_ms",Math.round(performance.now()-started));
 }
 function render() {
+  const renderStarted=performance.now();
   const income = state.entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const expense = state.entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const etbSummary = state.financialSummary.find(item=>item.currency==="ETB");
@@ -721,8 +731,11 @@ function render() {
   const row = (e: FinanceTransaction,allowCorrection=false) => '<div class="tx-row-wrap"><div class="tx tx-clickable" role="button" tabindex="0" data-open-transaction="'+escapeHtml(e.id)+'"><div class="txicon">'+appIcon(e.type)+'</div><div class="txmain"><b>'+escapeHtml(e.category)+'</b><small>'+escapeHtml(e.note||"ያለ ማስታወሻ")+' · '+escapeHtml(displayDate(e.effectiveDate))+'</small></div><div class="txamount '+(e.type==="income"?"green":e.type==="expense"?"red":"muted")+'">'+signed(e)+'</div></div>'+(allowCorrection&&!e.isReversed&&!e.note.startsWith("Reversal of ")?'<button type="button" class="secondary" data-reverse-transaction="'+escapeHtml(e.id)+'">Reverse</button>':"")+'</div>';
   const sorted = [...state.entries];
   $("recent").innerHTML = sorted.length ? sorted.slice(0,4).map(row).join("") : '<div class="empty">ገና ምንም የተመዘገበ ግብይት የለም።</div>';
-  const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);
-  $("allTransactions").innerHTML = filtered.length ? filtered.map(entry=>row(entry,true)).join("") : '<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
+  if (state.page === "transactions") {
+    const filtered = state.filter === "all" ? sorted : sorted.filter(x=>x.type===state.filter);
+    $("allTransactions").innerHTML = filtered.length ? filtered.map(entry=>row(entry,true)).join("") : '<div class="empty">በዚህ ምድብ ግብይት የለም።</div>';
+  }
+  if (state.page === "accounts") {
   const accountGroups: readonly FinanceAccountType[]=["asset","liability","equity","income","expense"];
   const accountTitles: Record<FinanceAccountType,string>={asset:"ንብረቶች · ASSETS",liability:"ዕዳዎች · LIABILITIES",equity:"ካፒታል · EQUITY",income:"ገቢ · INCOME",expense:"ወጪ · EXPENSES"};
   $("accountList").innerHTML=accountGroups.map(type=>{
@@ -734,6 +747,7 @@ function render() {
     };
     return "<section class=account-group><h3>"+accountTitles[type]+"</h3>"+roots.map(tree).join("")+"</section>";
   }).join("") || '<div class="empty">ሂሳብ የለም።</div>';
+  }
   const assetAccounts = state.accounts.filter(a=>a.accountType==="asset"&&a.isPosting);
   $("entryAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
   $("entryTargetAccount").innerHTML = assetAccounts.map(a=>'<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+' · '+escapeHtml(a.currency)+'</option>').join("");
@@ -746,8 +760,10 @@ function render() {
   const todayLabel=state.calendarSystem==="ETHIOPIAN"?formatEthiopianDate(ethiopianToday,locale):formatCalendarDate({year:todayParts[0]!,month:todayParts[1]!,day:todayParts[2]!},"GREGORIAN",locale);
   $("today").textContent = todayLabel + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
   $("workspaceContext").textContent=state.entity==="personal"?"የግል የሥራ ቦታ":(activeBusinessVault?.profile.displayName??"የንግድ የሥራ ቦታ");
-  renderReports(income,expense);
+  if (state.page === "reports") renderReports(income,expense);
+  else if (state.page === "dashboard") renderCharts(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
+  console.info("MYFIN_RENDER_TIMING:"+state.page+"_ms",Math.round(performance.now()-renderStarted));
 }
 async function openAccountDetail(id:string):Promise<void>{
  const account=state.accounts.find(x=>x.id===id);if(!account||!state.service)return;
@@ -797,12 +813,8 @@ async function boot() {
     await applyAsyncMigrations(db, FINANCE_MIGRATIONS);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
     await loadSettings();
-    await renderStrategicPlan();
-    renderEcosystemApps();
     if(localFirstBuild && localOwnerId){
       localBusinessVaultService=new BusinessVaultService(db,new AndroidKeystoreSecretProvider(),localOwnerId,FINANCE_MIGRATIONS);
-      localBusinessProfiles=[...(await localBusinessVaultService.listBusinesses())];
-      renderRegisteredBusinessList();
     }
     state.service = new FinanceService(db);
     state.budgetService = new BudgetService(db);
@@ -967,20 +979,22 @@ async function openApplication(profile: PublicProfile) {
   $("entityBtn").textContent=state.entity==="personal"?"👤 ግል ▾":"🏢 ንግድ ▾";
   $("settingsEntity").textContent=state.entity==="personal"?"ግል":"ንግድ";
   $("authGate").hidden=true; $("application").hidden=false;
-  if(apiClient){
-    try{
-      const organizations=apiMessage(await apiClient.listOrganizations());
-      if(organizations.length){
-        const organization=organizations[0]!;
-        const members=apiMessage(await apiClient.listOrganizationMembers(organization.organizationId));
-        renderOrganization(organization,members);
-      } else { $("organizationPanel").hidden=true; }
-    }catch(error){toast(error instanceof Error?error.message:"Organization list could not be loaded.");}
-  }
   if(!applicationBooted){applicationBooted=true;await boot();}
   else if(state.ready&&state.service&&previousEntity!==state.entity){
     await state.service.initialize([state.entity]);
     await refresh();
+  }
+  if(apiClient){
+    void (async()=>{
+      try{
+        const organizations=apiMessage(await apiClient!.listOrganizations());
+        if(organizations.length){
+          const organization=organizations[0]!;
+          const members=apiMessage(await apiClient!.listOrganizationMembers(organization.organizationId));
+          renderOrganization(organization,members);
+        } else { $("organizationPanel").hidden=true; }
+      }catch(error){toast(error instanceof Error?error.message:"Organization list could not be loaded.");}
+    })();
   }
 }
 async function renderStrategicPlan() {

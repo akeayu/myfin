@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - perf/startup-and-render-simplification
     paths:
       - 'app/**'
       - 'src/**'
@@ -14,6 +15,7 @@ on:
       - 'vite*.ts'
       - 'package.json'
       - '.github/workflows/android-owner-vault-acceptance.yml'
+      - '.github/workflows/android-app-shell.yml'
   workflow_dispatch:
     inputs:
       target_sha:
@@ -227,7 +229,12 @@ jobs:
         run: |
           set -euo pipefail
           test -c /dev/kvm
-          sudo apt-get update
+          # Keep package refresh scoped to Ubuntu; the hosted runner's optional
+          # Microsoft feed can return 403 and must not block emulator setup.
+          sudo apt-get update \
+            -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+            -o Dir::Etc::sourceparts="-" \
+            -o APT::Get::List-Cleanup="0"
           sudo apt-get install --yes acl libpulse0
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm

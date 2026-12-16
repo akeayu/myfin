@@ -60,6 +60,17 @@ describe("MYFIN matrix onboarding and owner registration UI contract", () => {
     expect(workflow).toContain("myfin:onboarding:tutorial:v3");
   });
 
+  it("requires an explicit transaction category and clears the category after each save", async () => {
+    const html = await readRepoFile("app/index.html");
+    const main = await readRepoFile("app/main.ts");
+    expect(html).toContain('id="entryCategory" required><option value="">ምድብ ይምረጡ</option>');
+    const renderer = main.match(/function renderCategoryOptions\(type: "income"\|"expense"\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(renderer).toContain('<option value="" disabled selected>ምድብ ይምረጡ</option>');
+    expect(renderer).toContain('select.value="";');
+    expect(renderer).not.toContain("state.categories[type][0]");
+    expect(main).toContain('$("entryForm").reset();\n      $("entryType").value="income";$("transferAccountField").hidden=true;\n      renderCategoryOptions("income");setEntryDateToday();');
+  });
+
   it("provides report export controls and transaction detail navigation", async () => {
     const html = await readRepoFile("app/index.html");
     const main = await readRepoFile("app/main.ts");

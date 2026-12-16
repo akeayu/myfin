@@ -6,6 +6,7 @@ on:
       - fix/a3-keystore-fail-closed-sidecar
       - feat/a3-complete-product-foundation
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - perf/startup-and-render-simplification
   pull_request:
     branches:
       - main

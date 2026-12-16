@@ -191,6 +191,11 @@ html[data-theme="light"] .field input,html[data-theme="light"] .field select{bac
 @media(max-width:420px){.onboarding-actions{grid-template-columns:1fr 1.2fr}.detail-row{align-items:flex-start;flex-direction:column;gap:5px}.detail-row b{text-align:left}}
 @media print{body{background:#fff!important;color:#111!important}.nav,.sidebar,.app-footer,.top,.report-actions,.actions,#splash,#authGate{display:none!important}.app{max-width:none;padding:0}.page{display:none!important}#reports.page{display:block!important}.panel{break-inside:avoid;background:#fff!important;color:#111!important;border:1px solid #ddd!important;box-shadow:none!important}.muted{color:#444!important}}
 @media(prefers-reduced-motion:reduce){.splash-mark-wrap,.splash img,.splash-progress i{animation:none}}
+/* Performance-first visual simplification: preserve layout and contrast, remove costly motion and glow. */
+*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+.auth-gate:before,.auth-gate:after,.matrix-grid,.matrix-core,.matrix-ring,.matrix-cube,.ambient-grid,.ambient-scan,.ambient-orbit,.ambient-cross,.brand-signal,.header-neon-tag,.security-pulse,.live-dot{display:none!important}
+.auth-card,.panel,.stat,.tile,.plan-card,.sheet,.nav,.sidebar,.balance,.welcome,.sidebar-link{box-shadow:none!important;filter:none!important;text-shadow:none!important;backdrop-filter:none!important}
+.splash img,.splash-mark-wrap{animation:none!important;filter:none!important;box-shadow:none!important}
 </style></head>
 <body>
 <div class="matrix-ambient" aria-hidden="true">
