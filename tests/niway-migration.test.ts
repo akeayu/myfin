@@ -50,7 +50,8 @@ describe("NIWAY encrypted V2 migration bundle",()=>{
   expect(target.beginStaging).toHaveBeenCalledTimes(2);
   expect(target.promoteStaging).toHaveBeenCalledTimes(2);
  });
-\n it("imports the existing encrypted V1 personal backup through the durable NIWAY staging journal",async()=>{
+
+ it("imports the existing encrypted V1 personal backup through the durable NIWAY staging journal",async()=>{
   const serialized=await createV1Backup(),{target,restored}=targetHarness();
   const result=await new NiwayMigrationService(undefined,target).importLegacyV1Backup(serialized,passphrase);
   expect(result.restoredDatabases).toEqual(["myfin_finance_v2"]);
