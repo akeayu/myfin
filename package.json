@@ -1,9 +1,9 @@
 {
-  "name": "myfin-core",
+  "name": "niway",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "MYFIN governed personal-finance application and domain foundation",
+  "description": "NIWAY — Ethiopian-first, offline-first personal finance application",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
