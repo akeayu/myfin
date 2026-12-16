@@ -20,6 +20,8 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(html).not.toContain("ownerBackupFile");
     expect(html).not.toContain("ownerUnlockBackupFile");
     expect(html).not.toContain("Restore an encrypted backup (optional)");
+    expect(app).not.toContain("ownerBackupFile");
+    expect(app).not.toContain("ownerUnlockBackupFile");
     expect(app).not.toContain("restoreSelectedBackup");
     expect(app.match(/id:"006_business_vault_registry\.sql"/g)).toHaveLength(1);
     expect(app).toContain("await applyAsyncMigrations(db, FINANCE_MIGRATIONS);");
