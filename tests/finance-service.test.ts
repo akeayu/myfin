@@ -67,7 +67,7 @@ describe("durable finance accounts and transactions",()=>{
   });
 
   async function cashAccount():Promise<string>{
-    const cash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset");
+    const cash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset"&&x.isPosting);
     if(!cash)throw new Error("personal cash account missing");
     return cash.id;
   }
@@ -197,6 +197,17 @@ describe("durable finance accounts and transactions",()=>{
     await expect(service.updateAccount("personal",child.id,{name:"Cash child",code:parent.code,parentAccountId:parent.id})).rejects.toThrow(/already used/i);
     const edited=await service.updateAccount("personal",child.id,{name:"Operating cash",code:"A-1001",parentAccountId:parent.id});
     expect(edited).toMatchObject({id:child.id,name:"Operating cash",code:"A-1001"});
+  });
+
+  it("rolls posted balances up to grouping parents without double-posting to them",async()=>{
+    const parent=await service.createAccount({entityId:"personal",name:"Cash group",accountType:"asset",isPosting:false});
+    const child=await service.createAccount({entityId:"personal",name:"Cash child",accountType:"asset",parentAccountId:parent.id});
+    await service.recordTransaction({entityId:"personal",type:"income",amount:"10.00",accountId:child.id,category:"COA rollup",idempotencyKey:"coa-rollup-test-01"});
+    const balances=await service.listAccountBalances("personal");
+    expect(balances.find(x=>x.accountId===parent.id)?.balanceMinor).toBe("1000");
+    expect(balances.find(x=>x.accountId===child.id)?.balanceMinor).toBe("1000");
+    await expect(service.recordTransaction({entityId:"personal",type:"income",amount:"1.00",accountId:parent.id,category:"Invalid group posting",idempotencyKey:"coa-group-posting-01"})).rejects.toThrow(/active asset account/i);
+    await expect(service.deactivateAccount("personal",parent.id)).rejects.toThrow(/child accounts/i);
   });
 
   it("posts transfers between active asset accounts as balanced double-entry journals",async()=>{
