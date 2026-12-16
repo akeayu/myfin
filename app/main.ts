@@ -686,13 +686,17 @@ function renderReports(income: bigint, expense: bigint) {
 }
 async function refreshBudgets() {
   if (!state.budgetService || !state.ready) return;
-  const budgets = await state.budgetService.listBudgets(state.entity);
+  // Budget and savings-goal reads are independent. Fetch them together to
+  // avoid serial round trips after every transaction or workspace refresh.
+  const [budgets,goals] = await Promise.all([
+    state.budgetService.listBudgets(state.entity),
+    state.budgetService.listSavingsGoals(state.entity)
+  ]);
   $("budgetList").innerHTML = budgets.map(item => {
     const spent = state.entries.filter(entry => entry.type === "expense" && entry.category.toLowerCase() === item.category.toLowerCase() && entry.effectiveDate >= item.periodStart && entry.effectiveDate <= item.periodEnd).reduce((sum,entry)=>sum+BigInt(entry.amountMinor),0n);
     const pct = Number(spent * 100n / BigInt(item.amountMinor));
     return "<article class='plan-card'><h3>"+escapeHtml(item.name)+"</h3><p>"+escapeHtml(item.category)+" · "+escapeHtml(item.periodStart)+" – "+escapeHtml(item.periodEnd)+"</p><b>"+money(spent.toString())+" / "+money(item.amountMinor)+"</b><div class='progress-track'><div class='progress-fill "+(pct>100?"expense-fill":"")+"' style='width:"+Math.min(100,pct)+"%'></div></div><small>"+pct+"% used</small></article>";
   }).join("") || "<p class='muted'>No budgets have been created in this workspace.</p>";
-  const goals = await state.budgetService.listSavingsGoals(state.entity);
   $("savingsGoalList").innerHTML = goals.map(goal => {
     const pct = Number(BigInt(goal.savedMinor) * 100n / BigInt(goal.targetMinor));
     const contribution = goal.status === "active" ? "<form data-contribute='"+escapeHtml(goal.id)+"'><div class='field'><label>Contribution (ETB)</label><input name='amount' type='number' min='0.01' step='0.01' required></div><button class='secondary' type='submit'>Add contribution</button></form>" : "";
@@ -702,12 +706,24 @@ async function refreshBudgets() {
 }
 async function refresh() {
   if (!state.service || !state.ready) return;
-  state.accounts = await state.service.listAccounts(state.entity);
-  state.accountBalances = await state.service.listAccountBalances(state.entity);
-  state.financialSummary = await state.service.getFinancialSummary(state.entity);
-  state.entries = await state.service.listTransactions(state.entity);
+  const service=state.service,entity=state.entity,started=performance.now();
+  // These reads are independent snapshots from the same encrypted workspace.
+  // Publish only after all complete, so a partial failure cannot mix old and
+  // new ledger state in the UI.
+  const [accounts,accountBalances,financialSummary,entries] = await Promise.all([
+    service.listAccounts(entity),
+    service.listAccountBalances(entity),
+    service.getFinancialSummary(entity),
+    service.listTransactions(entity)
+  ]);
+  if(service!==state.service||entity!==state.entity)return;
+  state.accounts=accounts;
+  state.accountBalances=accountBalances;
+  state.financialSummary=financialSummary;
+  state.entries=entries;
   render();
   await refreshBudgets();
+  console.info("MYFIN_PERFORMANCE:refresh_ms",Math.round(performance.now()-started));
 }
 function render() {
   const income = state.entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
@@ -731,7 +747,7 @@ function render() {
     const tree=(a:FinanceAccount):string=>{
       const item=state.accountBalances.find(x=>x.accountId===a.id),raw=item?.balanceMinor??"0",value=a.currency==="ETB"?money(raw):a.currency+" "+raw;
       const children=state.accounts.filter(x=>x.parentAccountId===a.id);
-      return "<article class=coa-node><div class=tx><div class=txicon>"+appIcon(a.accountType)+"</div><div class=txmain><button type=button class=textbtn data-account-detail="+escapeHtml(a.id)+"><b>"+escapeHtml(a.code+" · "+a.name)+"</b></button><small>"+escapeHtml(a.currency)+" · "+(a.isPosting?"Posting":"Grouping")+"</small></div><b>"+escapeHtml(value)+"</b><button type=button class=secondary data-deactivate-account="+escapeHtml(a.id)+">ዝጋ</button></div>"+(children.length?"<div class=coa-children>"+children.map(tree).join("")+"</div>":"")+"</article>";
+      return "<article class=coa-node><div class=tx data-account-detail="+escapeHtml(a.id)+" tabindex=0 role=button aria-label='"+escapeHtml("Open account "+a.code+" "+a.name)+"'><div class=txicon>"+appIcon(a.accountType)+"</div><div class=txmain><span class=textbtn><b>"+escapeHtml(a.code+" · "+a.name)+"</b></span><small>"+escapeHtml(a.currency)+" · "+(a.isPosting?"Posting":"Grouping")+"</small></div><b>"+escapeHtml(value)+"</b><button type=button class=secondary data-deactivate-account="+escapeHtml(a.id)+">ዝጋ</button></div>"+(children.length?"<div class=coa-children>"+children.map(tree).join("")+"</div>":"")+"</article>";
     };
     return "<section class=account-group><h3>"+accountTitles[type]+"</h3>"+roots.map(tree).join("")+"</section>";
   }).join("") || '<div class="empty">ሂሳብ የለም።</div>';
@@ -1112,14 +1128,26 @@ function wireEvents() {
     }catch(error){toast(error instanceof Error?error.message:"The correction could not be posted.");}
     finally{button.disabled=false;}
   });
+  const openAccountFromRow=(target:Element|null):boolean=>{
+    if(!target)return false;
+    const row=target.closest<HTMLElement>("[data-account-detail]");
+    if(!row)return false;
+    void openAccountDetail(row.dataset.accountDetail!);
+    return true;
+  };
   $("accountList").addEventListener("click",async event=>{
     const target=event.target;if(!(target instanceof Element))return;
-    const detailButton=target.closest<HTMLButtonElement>("[data-account-detail]");if(detailButton){void openAccountDetail(detailButton.dataset.accountDetail!);return;}
     const button=target.closest<HTMLButtonElement>("[data-deactivate-account]");
-    if(!button||!state.service)return;button.disabled=true;
+    if(!button){openAccountFromRow(target);return;}
+    if(!state.service)return;button.disabled=true;
     try { const changed=await state.service.deactivateAccount(state.entity,button.dataset.deactivateAccount!);if(!changed)throw new Error("Account is already inactive or outside this workspace.");await refresh();toast("Account deactivated."); }
     catch(error){toast(error instanceof Error?error.message:"Account could not be deactivated.");}
     finally{button.disabled=false;}
+  });
+  $("accountList").addEventListener("keydown",event=>{
+    const target=event.target;if(!(target instanceof HTMLElement)||!target.matches("[data-account-detail]"))return;
+    if(event.key!=="Enter"&&event.key!==" ")return;
+    event.preventDefault();openAccountFromRow(target);
   });
   $("entityBtn").addEventListener("click",openEntity);$("settingsEntity").addEventListener("click",openEntity);$("closeEntity").addEventListener("click",()=>close("entityModal"));
   document.querySelectorAll<HTMLElement>("[data-entity]").forEach(b=>b.addEventListener("click",()=>{pendingEntity=b.dataset.entity as FinanceEntity;pendingBusinessId=null;$("businessUnlockField").hidden=true;$<HTMLInputElement>("businessUnlockPassword").value="";document.querySelectorAll("[data-entity]").forEach(x=>x.classList.toggle("selected",x===b));renderBusinessWorkspaceChoices();}));
@@ -1691,7 +1719,6 @@ async function openLocalWorkspace(session:import("../src/platform/local-runtime-
   if(!state.ready)throw new Error("The encrypted local finance workspace did not reach the ready state.");
   await refreshLocalSecuritySettings();
   $("authGate").hidden=true;$("application").hidden=false;$("ownerLockButton").hidden=false;
-  scheduleLocalIdleLock();
   scheduleLocalIdleLock();
 }
 async function lockLocalWorkspace() {
