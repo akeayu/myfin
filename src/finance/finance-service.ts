@@ -286,7 +286,7 @@ export class FinanceService {
 
     if (!command) {
       const accountRows = await this.db.query<{ id: string; account_type: string; currency: string }>(
-        "SELECT id,account_type,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1",
+        "SELECT id,account_type,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1 AND is_posting=1",
         [intent.accountId, intent.entityId]
       );
       const cash = accountRows[0];
