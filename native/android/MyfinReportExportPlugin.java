@@ -11,6 +11,9 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.security.MessageDigest;
 
 @CapacitorPlugin(name = "MyfinReportExport")
 public class MyfinReportExportPlugin extends Plugin {
@@ -63,6 +66,18 @@ public class MyfinReportExportPlugin extends Plugin {
                 if (output == null) throw new IllegalStateException("Android could not open the selected destination.");
                 output.write(bytes);
                 output.flush();
+            }
+            ByteArrayOutputStream verification = new ByteArrayOutputStream(bytes.length);
+            try (InputStream input = getContext().getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("Android could not verify the saved report.");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) verification.write(buffer, 0, count);
+            }
+            byte[] savedBytes = verification.toByteArray();
+            if (!MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(bytes),
+                    MessageDigest.getInstance("SHA-256").digest(savedBytes))) {
+                throw new IllegalStateException("Saved report verification did not match the generated file.");
             }
             call.resolve(new com.getcapacitor.JSObject()
                 .put("uri", uri.toString())
