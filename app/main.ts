@@ -61,6 +61,7 @@ const state: { page: string; entity: FinanceEntity; filter: string; accounts: re
 const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብይቶች", accounts:"ሂሳቦች", budgets:"በጀት", reports:"ሪፖርቶች", settings:"ቅንብሮች", profile:"Profile", subscriptions:"Subscriptions", about:"About" };
 let pendingTransactionKey: string | null = null;
 let pendingCategoryType: "income" | "expense" = "income";
+let pendingOwnerPinUnlock: Promise<void> | null = null;
 let apiClient: HttpMyfinApiClient | null = null;
 let pendingRemoteAction: (() => Promise<void>) | null = null;
 const sessionVault = new AndroidSecureSessionVault();
@@ -1239,11 +1240,21 @@ function wireEvents() {
     }catch(error){try{if(await localOwnerVault.hasOwner()){await localOwnerVault.lock();await showLocalOwnerGate(true);}}catch{/* preserve the original enrollment or restore failure */}authError(error instanceof Error?error.message:"Local owner enrollment failed.");}
     finally{button.disabled=false;$<HTMLInputElement>("ownerEnrollCredential").value="";$<HTMLInputElement>("ownerEnrollConfirm").value="";$<HTMLInputElement>("ownerBackupKey").value="";}
   });
-  $("ownerPinUnlockForm").addEventListener("submit",async event=>{
+  $("ownerPinUnlockForm").addEventListener("submit",event=>{
     event.preventDefault();clearAuthError();const button=$<HTMLButtonElement>("ownerPinUnlockSubmit");button.disabled=true;
-    try{const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);$("ownerPinUnlockForm").reset();await openLocalWorkspace(session);}
-    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock MYFIN with PIN.");}
-    finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockPin").value="";}
+    const task=(async()=>{
+      try{
+        const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);
+        if(import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1")await localOwnerVault.recordAcceptanceMarker("PIN_JS_BRIDGE_RESULT_RECEIVED");
+        $("ownerPinUnlockForm").reset();
+        await openLocalWorkspace(session);
+        if(import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1")await localOwnerVault.recordAcceptanceMarker("PIN_JS_WORKSPACE_OPENED");
+      }catch(error){
+        if(import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1")await localOwnerVault.recordAcceptanceMarker("PIN_JS_HANDLER_REJECTED").catch(()=>undefined);
+        await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock MYFIN with PIN.");
+      }finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockPin").value="";}
+    })();
+    pendingOwnerPinUnlock=task;
   });
   $("useOwnerPassphrase").addEventListener("click",()=>{$("ownerPinUnlockForm").hidden=true;$("ownerUnlockForm").hidden=false;$<HTMLInputElement>("ownerUnlockCredential").focus();});
   $("ownerBiometricUnlock").addEventListener("click",async()=>{
@@ -1382,6 +1393,13 @@ async function waitForLocalOwner(predicate:()=>boolean|Promise<boolean>,descript
 function submitLocalOwnerForm(id:string) {
   $(id).dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));
 }
+async function submitLocalOwnerPinForm():Promise<void> {
+  pendingOwnerPinUnlock=null;
+  submitLocalOwnerForm("ownerPinUnlockForm");
+  const task=pendingOwnerPinUnlock;
+  if(!task)throw new Error("The owner PIN submit handler did not start.");
+  await task;
+}
 async function runLocalOwnerAcceptance() {
   const keyProvider=new AndroidKeystoreSecretProvider();
   const credential="MYFIN-CI-owner-passphrase-2026";
@@ -1400,7 +1418,7 @@ async function runLocalOwnerAcceptance() {
       $<HTMLInputElement>("ownerEnrollConfirm").value=credential;
       submitLocalOwnerForm("ownerEnrollForm");
       await waitForLocalOwner(async()=>{
-        if(!$("application").hidden&&state.ready&&localOwnerVault.isUnlocked())return true;
+        if(!$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked())return true;
         if(!$("authError").hidden)throw new Error("OWNER_ENROLLMENT_UI_"+$("authError").textContent);
         return false;
       },"owner enrollment screen to open the local workspace",90000);
@@ -1434,22 +1452,18 @@ async function runLocalOwnerAcceptance() {
       stage="WRONG_PIN_REJECTION";
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_ATTEMPT_SUBMITTED");
       $<HTMLInputElement>("ownerUnlockPin").value="000000";
-      submitLocalOwnerForm("ownerPinUnlockForm");
-      await waitForLocalOwner(async()=>{
-        const submit=$<HTMLButtonElement>("ownerPinUnlockSubmit");
-        const input=$<HTMLInputElement>("ownerUnlockPin");
-        return $("authError").hidden===false&&!submit.disabled&&input.value==="";
-      },"wrong-PIN rejection and completed form-handler cleanup",90000);
+      await submitLocalOwnerPinForm();
+      const wrongPinSubmit=$<HTMLButtonElement>("ownerPinUnlockSubmit");
+      const wrongPinInput=$<HTMLInputElement>("ownerUnlockPin");
+      if($("authError").hidden||wrongPinSubmit.disabled||wrongPinInput.value!=="")throw new Error("Wrong-PIN handler did not complete its rejection and cleanup path.");
       if(await localOwnerVault.isUnlocked())throw new Error("Wrong PIN unlocked the native owner vault.");
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_PASS");
       stage="CORRECT_PIN_UNLOCK";
       await localOwnerVault.recordAcceptanceMarker("PIN_CORRECT_ATTEMPT_SUBMITTED");
       $<HTMLInputElement>("ownerUnlockPin").value="482913";
-      submitLocalOwnerForm("ownerPinUnlockForm");
-      await waitForLocalOwner(async()=>{
-        if(!$("authError").hidden)throw new Error("OWNER_PIN_UNLOCK_UI_"+$("authError").textContent);
-        return !$("application").hidden&&state.ready&&await localOwnerVault.isUnlocked();
-      },"correct-PIN screen unlock",90000);
+      await submitLocalOwnerPinForm();
+      if(!$("authError").hidden)throw new Error("OWNER_PIN_UNLOCK_UI_"+$("authError").textContent);
+      if($("application").hidden||!state.ready||!(await localOwnerVault.isUnlocked()))throw new Error("Correct-PIN handler completed without restoring the unlocked workspace.");
       await localOwnerVault.recordAcceptanceMarker("PIN_CORRECT_UNLOCK_UI_RESTORED_PASS");
       await localOwnerVault.recordAcceptanceMarker("CORRECT_PIN_UNLOCK_RESULT_EMITTED_PASS");
       await localOwnerVault.recordAcceptanceMarker("PIN_WRONG_CREDENTIAL_REJECTED_AND_CORRECT_PIN_UNLOCK_PASS");
