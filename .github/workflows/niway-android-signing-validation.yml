@@ -44,7 +44,7 @@ jobs:
           actual="$(git rev-parse HEAD)"
           test "$actual" = "$NIWAY_TARGET_SHA"
           mkdir -p artifacts
-          printf 'NIWAY_SOURCE_SHA=%s\\n' "$actual" | tee artifacts/source-sha.txt
+          printf 'NIWAY_SOURCE_SHA=%s\n' "$actual" | tee artifacts/source-sha.txt
       - name: Validate required signing secrets without exposing values
         shell: bash
         env:
@@ -70,10 +70,7 @@ jobs:
           grep -q 'C=ET' "$RUNNER_TEMP/niway-keystore-inspection.txt"
           sha256sum "$key" | awk '{print "KEYSTORE_FILE_SHA256=" $1}' | tee artifacts/keystore-file-digest.txt
           grep -E '^(Alias name:|Entry type:|Owner:|Issuer:|Valid from:|Certificate fingerprints:|[[:space:]]+SHA256:)' "$RUNNER_TEMP/niway-keystore-inspection.txt" > artifacts/signing-certificate-public-metadata.txt
-          echo "SIGNING_SECRET_PREFLIGHT=PASS"
-          echo "SIGNING_ALIAS_VALID=PASS"
-          echo "SIGNING_CERTIFICATE_COUNTRY_ET=PASS"
-          echo "SIGNING_PRIVATE_KEY_ENTRY=PASS"
+          { echo "SIGNING_SECRET_PREFLIGHT=PASS"; echo "SIGNING_ALIAS_VALID=PASS"; echo "SIGNING_CERTIFICATE_COUNTRY_ET=PASS"; echo "SIGNING_PRIVATE_KEY_ENTRY=PASS"; } | tee artifacts/signing-preflight.txt
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -135,7 +132,7 @@ jobs:
           }
           GRADLE
           grep -q 'signingConfig signingConfigs.niwayRelease' android/app/build.gradle
-          echo "RELEASE_SIGNING_CONFIG=INJECTED"
+          echo "RELEASE_SIGNING_CONFIG=INJECTED" | tee artifacts/release-signing-config.txt
       - name: Assemble signed release APK
         shell: bash
         env:
@@ -151,14 +148,16 @@ jobs:
           test -s "$apk"
           mkdir -p artifacts
           cp "$apk" artifacts/niway-release-candidate.apk
-          echo "GRADLE_RELEASE_BUILD=PASS"
+          echo "GRADLE_RELEASE_BUILD=PASS" | tee -a artifacts/gradle-release-build.log
       - name: Verify APK package identity and cryptographic signature
         shell: bash
         run: |
           set -euo pipefail
           apk="artifacts/niway-release-candidate.apk"
-          build_tools="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
-          aapt="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          build_tools="$(find "$sdk/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$sdk/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
           test -x "$build_tools"
           test -x "$aapt"
           "$aapt" dump badging "$apk" | tee artifacts/apk-badging.txt | grep -F "package: name='com.myfin.app'"
@@ -167,15 +166,16 @@ jobs:
           grep -q 'Signer #1 certificate SHA-256 digest' artifacts/apk-signature-verification.txt
           sha256sum "$apk" | tee artifacts/apk-sha256.txt
           echo "APK_PACKAGE_ID=com.myfin.app"
-          echo "APK_SIGNATURE_VERIFICATION=PASS"
+          echo "APK_SIGNATURE_VERIFICATION=PASS" | tee -a artifacts/apk-signature-verification.txt
       - name: Enforce exact-SHA signed candidate evidence
         shell: bash
         run: |
           set -euo pipefail
           test "$(cat artifacts/source-sha.txt)" = "NIWAY_SOURCE_SHA=$NIWAY_TARGET_SHA"
           test -s artifacts/niway-release-candidate.apk
-          grep -q 'SIGNING_SECRET_PREFLIGHT=PASS' "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
-          grep -q 'RELEASE_SIGNING_CONFIG=INJECTED' artifacts/gradle-release-build.log 2>/dev/null || true
+          grep -q 'SIGNING_SECRET_PREFLIGHT=PASS' artifacts/signing-preflight.txt
+          grep -q 'RELEASE_SIGNING_CONFIG=INJECTED' artifacts/release-signing-config.txt
+          grep -q 'GRADLE_RELEASE_BUILD=PASS' artifacts/gradle-release-build.log
           grep -q 'APK_SIGNATURE_VERIFICATION=PASS' artifacts/apk-signature-verification.txt
           echo "NIWAY_SIGNED_CANDIDATE=PASS" | tee artifacts/signing-acceptance.txt
           {
