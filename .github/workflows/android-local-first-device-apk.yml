@@ -2,6 +2,7 @@ name: MYFIN Android local-first device APK
 on:
   push:
     branches:
+      - integration/a3-target-seven-commit-merge
       - build/android-local-first-device-apk
       - fix/android-local-first-device-feedback
       - feat/onboarding-ethiopian-profile-reports-integrations
