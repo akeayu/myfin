@@ -1,7 +1,8 @@
 import type { CapacitorConfig } from "@capacitor/cli";
+// NIWAY production Android display identity; retain the established application ID.
 const config: CapacitorConfig = {
   appId: "com.myfin.app",
-  appName: "MYFIN",
+  appName: "NIWAY",
   webDir: "www-app",
   plugins: {
     CapacitorSQLite: { androidIsEncryption: true, iosIsEncryption: true }

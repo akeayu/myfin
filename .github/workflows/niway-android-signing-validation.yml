@@ -1,0 +1,202 @@
+name: NIWAY Android signing validation
+on:
+  push:
+    branches:
+      - feat/niway-production-signing-validation
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'native/android/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - 'capacitor*.ts'
+      - 'vite*.ts'
+      - 'package.json'
+      - '.github/workflows/niway-android-signing-validation.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'native/android/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - 'capacitor*.ts'
+      - 'vite*.ts'
+      - 'package.json'
+      - '.github/workflows/niway-android-signing-validation.yml'
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to validate (must belong to this repository)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: niway-signing-validation-${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+jobs:
+  signed-apk-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NIWAY_TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout exact candidate SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact checkout and initialize evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$NIWAY_TARGET_SHA"
+          mkdir -p artifacts
+          printf 'NIWAY_SOURCE_SHA=%s\n' "$actual" | tee artifacts/source-sha.txt
+      - name: Validate required signing secrets without exposing values
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "SIGNING_SECRET_PREFLIGHT=FAIL missing $name"
+              exit 1
+            fi
+          done
+          umask 077
+          key="$RUNNER_TEMP/niway-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          test -s "$key"
+          keytool -list -v -keystore "$key" -alias "$ANDROID_KEY_ALIAS" -storepass:env ANDROID_KEYSTORE_PASSWORD > "$RUNNER_TEMP/niway-keystore-inspection.txt"
+          grep -q 'Entry type: PrivateKeyEntry' "$RUNNER_TEMP/niway-keystore-inspection.txt"
+          grep -q 'SHA256:' "$RUNNER_TEMP/niway-keystore-inspection.txt"
+          grep -q 'C=ET' "$RUNNER_TEMP/niway-keystore-inspection.txt"
+          sha256sum "$key" | awk '{print "KEYSTORE_FILE_SHA256=" $1}' | tee artifacts/keystore-file-digest.txt
+          grep -E '^(Alias name:|Entry type:|Owner:|Issuer:|Valid from:|Certificate fingerprints:|[[:space:]]+SHA256:)' "$RUNNER_TEMP/niway-keystore-inspection.txt" > artifacts/signing-certificate-public-metadata.txt
+          { echo "SIGNING_SECRET_PREFLIGHT=PASS"; echo "SIGNING_ALIAS_VALID=PASS"; echo "SIGNING_CERTIFICATE_COUNTRY_ET=PASS"; echo "SIGNING_PRIVATE_KEY_ENTRY=PASS"; } | tee artifacts/signing-preflight.txt
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install Node dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run repository typecheck and unit tests
+        run: npm run check
+      - name: Build NIWAY Android web bundle
+        run: npm run build:android-app
+      - name: Generate Android project and install native storage plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp capacitor.app.config.ts capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+          grep -q 'applicationId "com.myfin.app"' android/app/build.gradle
+          if grep -q 'applicationIdSuffix' android/app/build.gradle; then
+            if grep -q 'myfinCiAcceptance.*true' android/app/build.gradle; then
+              echo "Unexpected CI application ID suffix configuration."
+              exit 1
+            fi
+          fi
+          echo "ANDROID_APPLICATION_ID=com.myfin.app" | tee artifacts/android-package-id.txt
+      - name: Configure release signing without writing credentials to source
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cat >> android/app/build.gradle <<'GRADLE'
+
+          // CI-only NIWAY release signing. Credentials are injected through
+          // environment variables and are never committed or printed.
+          android {
+              signingConfigs {
+                  niwayRelease {
+                      storeFile file(System.getenv("NIWAY_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.niwayRelease
+                      minifyEnabled false
+                  }
+              }
+          }
+          GRADLE
+          grep -q 'signingConfig signingConfigs.niwayRelease' android/app/build.gradle
+          echo "RELEASE_SIGNING_CONFIG=INJECTED" | tee artifacts/release-signing-config.txt
+      - name: Assemble signed release APK
+        shell: bash
+        env:
+          NIWAY_KEYSTORE_PATH: ${{ runner.temp }}/niway-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon -p android app:assembleRelease 2>&1 | tee artifacts/gradle-release-build.log
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$apk"
+          mkdir -p artifacts
+          cp "$apk" artifacts/niway-release-candidate.apk
+          echo "GRADLE_RELEASE_BUILD=PASS" | tee -a artifacts/gradle-release-build.log
+      - name: Verify APK package identity and cryptographic signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk"
+          apksigner="$(find "$sdk/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          aapt="$(find "$sdk/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          test -x "$aapt"
+          bash scripts/verify-niway-release-apk.sh artifacts/niway-release-candidate.apk "$apksigner" "$aapt" artifacts/signing-certificate-public-metadata.txt
+      - name: Enforce exact-SHA signed candidate evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(cat artifacts/source-sha.txt)" = "NIWAY_SOURCE_SHA=$NIWAY_TARGET_SHA"
+          test -s artifacts/niway-release-candidate.apk
+          grep -q 'SIGNING_SECRET_PREFLIGHT=PASS' artifacts/signing-preflight.txt
+          grep -q 'RELEASE_SIGNING_CONFIG=INJECTED' artifacts/release-signing-config.txt
+          grep -q 'GRADLE_RELEASE_BUILD=PASS' artifacts/gradle-release-build.log
+          grep -q 'APK_CERTIFICATE_MATCH=PASS' artifacts/apk-certificate-match.txt
+          grep -q 'APK_SIGNATURE_VERIFICATION=PASS' artifacts/apk-signature-verification.txt
+          echo "NIWAY_SIGNED_CANDIDATE=PASS" | tee artifacts/signing-acceptance.txt
+          {
+            echo "## NIWAY signed APK candidate"
+            echo "- Source SHA: $NIWAY_TARGET_SHA"
+            echo "- Package ID: com.myfin.app"
+            echo "- Signature verification: PASS"
+            echo "- Candidate only; no GitHub Release was published."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload signed APK and public verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: niway-signed-release-candidate
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
