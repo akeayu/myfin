@@ -1,0 +1,53 @@
+name: NIWAY A3 migration checks
+on:
+  push:
+    branches:
+      - integration/niway-a2-reconciliation
+  pull_request:
+    branches:
+      - integration/niway-a2-reconciliation
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to validate
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  migration-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Resolve exact target SHA
+        id: target
+        shell: bash
+        env:
+          INPUT_SHA: ${{ inputs.target_sha }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SHA="${INPUT_SHA:-$EVENT_SHA}"
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid target SHA"; exit 1; }
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "NIWAY_A3_TARGET_SHA=$SHA"
+      - name: Checkout exact target
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+      - name: Verify checkout SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL="$(git rev-parse HEAD)"
+          test "$ACTUAL" = "${{ steps.target.outputs.sha }}"
+          echo "Checked out exact SHA: $ACTUAL"
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck and unit tests
+        run: npm run check
