@@ -7,6 +7,8 @@ describe("MYFIN strategic calendar UI contract",()=>{
   expect(html).toContain('id="strategyCalendar"');
   expect(html).toContain('id="strategyDisplayCalendar"');
   expect(html).toContain('id="strategyCalendarTimeline"');
+  expect(html).toContain('id="strategyCadence"');
+  expect(html).toContain('id="strategyCurrentPeriod"');
   expect(html).toContain('id="strategyStart" type="text"');
   expect(html).toContain('id="strategyEnd" type="text"');
   expect(html).toContain('value="ETHIOPIAN" selected');
