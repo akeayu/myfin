@@ -4,6 +4,16 @@ import { readFile } from "node:fs/promises";
 const readRepoFile = (path: string) => readFile(new URL("../" + path, import.meta.url), "utf8");
 
 describe("MYFIN Android acceptance security contract", () => {
+  it("fails closed and recovers PIN/biometric access when Android Keystore keys are invalidated", async () => {
+    const native = await readRepoFile("native/android/MyfinOwnerVaultPlugin.java");
+    expect(native).toContain("protectPinVerifier(derived,false)");
+    expect(native).toContain("The PIN protection key is unavailable");
+    expect(native).toContain("clearPinState()");
+    expect(native).toContain("KeyPermanentlyInvalidatedException");
+    expect(native).toContain("clearBiometricState()");
+    expect(native).toContain("Biometric enrollment is no longer valid");
+  });
+
   it("checks the registered USD account code on first install and after process restart", async () => {
     const main = await readRepoFile("app/main.ts");
     expect(main.match(/account\.code==="4000-USD"&&account\.currency==="USD"/g)).toHaveLength(2);
