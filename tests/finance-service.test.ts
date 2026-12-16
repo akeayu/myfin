@@ -99,6 +99,9 @@ describe("durable finance accounts and transactions",()=>{
     const personal=await service.listAccounts("personal");
     const business=await service.listAccounts("business");
     expect(personal.some(account=>account.code==="1030"&&account.name.includes("Digital wallet"))).toBe(true);
+    const assetGroup=personal.find(account=>account.code==="ASSET-ETB-GROUP");
+    expect(assetGroup).toMatchObject({isPosting:false,normalBalance:"debit"});
+    expect(personal.find(account=>account.code==="1000")?.parentAccountId).toBe(assetGroup?.id);
     expect(business.some(account=>account.code==="1110"&&account.name.includes("Raw materials"))).toBe(true);
     expect(business.some(account=>account.code==="2110"&&account.name.includes("VAT payable"))).toBe(true);
     expect(personal.some(account=>account.code==="2110")).toBe(false);
