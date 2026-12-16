@@ -170,8 +170,8 @@ export class FinanceService {
 
   async listAccountBalances(entityId: FinanceEntity): Promise<readonly FinanceAccountBalance[]> {
     const rows = await this.db.query<{id:string;name:string;accountType:FinanceAccountType;currency:string;isActive:number;debitNetMinor:string}>(
-      "SELECT a.id,a.name,a.account_type AS accountType,a.currency,a.is_active AS isActive,CAST(COALESCE(SUM(CAST(j.debit_minor AS INTEGER)-CAST(j.credit_minor AS INTEGER)),0) AS TEXT) AS debitNetMinor FROM accounts a LEFT JOIN journal_lines j ON j.account_id=a.id AND j.entity_id=a.entity_id WHERE a.entity_id=? GROUP BY a.id,a.name,a.account_type,a.currency,a.is_active ORDER BY a.code",
-      [entityId]
+      "WITH RECURSIVE account_tree(root_id,descendant_id) AS (SELECT id,id FROM accounts WHERE entity_id=? UNION ALL SELECT t.root_id,a.id FROM account_tree t JOIN accounts a ON a.parent_account_id=t.descendant_id AND a.entity_id=?), account_totals AS (SELECT t.root_id,SUM(CAST(j.debit_minor AS INTEGER)-CAST(j.credit_minor AS INTEGER)) AS debitNetMinor FROM account_tree t JOIN journal_lines j ON j.account_id=t.descendant_id AND j.entity_id=? GROUP BY t.root_id) SELECT a.id,a.name,a.account_type AS accountType,a.currency,a.is_active AS isActive,CAST(COALESCE(t.debitNetMinor,0) AS TEXT) AS debitNetMinor FROM accounts a LEFT JOIN account_totals t ON t.root_id=a.id WHERE a.entity_id=? ORDER BY a.code",
+      [entityId,entityId,entityId,entityId]
     );
     return rows.map(row=>({accountId:row.id,name:row.name,accountType:row.accountType,currency:row.currency,balanceMinor:(["asset","expense"].includes(row.accountType)?BigInt(row.debitNetMinor):-BigInt(row.debitNetMinor)).toString(),isActive:Boolean(row.isActive)}));
   }
@@ -246,6 +246,8 @@ export class FinanceService {
 
   /** Deactivate an account without deleting or rewriting its posted ledger history. */
   async deactivateAccount(entityId: FinanceEntity, accountId: string): Promise<boolean> {
+    const children=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND parent_account_id=? AND is_active=1 LIMIT 1",[entityId,accountId]);
+    if(children.length)throw new Error("An account with active child accounts cannot be deactivated.");
     const result = await this.db.run(
       "UPDATE accounts SET is_active=0 WHERE id=? AND entity_id=? AND is_active=1",
       [accountId, entityId]
