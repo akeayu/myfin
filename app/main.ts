@@ -23,6 +23,7 @@ import migration003 from "../migrations/003_finance_command_receipts.sql?raw";
 import migration004 from "../migrations/004_account_lifecycle.sql?raw";
 import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
 import migration006 from "../migrations/006_business_vault_registry.sql?raw";
+import migration007 from "../migrations/007_chart_of_accounts_hierarchy.sql?raw";
 
 type MyfinSmokeMarker = { emit(options: { message: string }): Promise<void> };
 const myfinSmokeMarker = registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker");
@@ -48,7 +49,9 @@ const FINANCE_MIGRATIONS: readonly AsyncSqlMigration[] = [
   {id:"002_outbox_leases.sql",sql:migration002},
   {id:"003_finance_command_receipts.sql",sql:migration003},
   {id:"004_account_lifecycle.sql",sql:migration004},
-  {id:"005_budgets_goals_settings.sql",sql:migration005}
+  {id:"005_budgets_goals_settings.sql",sql:migration005},
+  {id:"006_business_vault_registry.sql",sql:migration006},
+  {id:"007_chart_of_accounts_hierarchy.sql",sql:migration007}
 ];
 
 type EntryType = "income" | "expense" | "transfer";
@@ -58,7 +61,7 @@ const state: { page: string; entity: FinanceEntity; filter: string; selectedTran
   categories: { income: ["ደመወዝ", "ሽያጭ", "የአገልግሎት ገቢ", "ወለድ", "ሌሎች ገቢዎች"], expense: ["ምግብ", "ትራንስፖርት", "መኖሪያ", "ጤና", "ትምህርት", "ደመወዝ", "መገልገያ", "ሌሎች ወጪዎች"] },
   calendarSystem: "ETHIOPIAN", ready: false
 };
-const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብይቶች", accounts:"ሂሳቦች", budgets:"በጀት", reports:"ሪፖርቶች", settings:"ቅንብሮች", profile:"Profile", subscriptions:"Subscriptions", about:"About", transactionDetail:"Transaction details" };
+const labels: Record<string,string> = { dashboard:"ዋና", transactions:"ግብይቶች", accounts:"ሂሳቦች", accountDetail:"Account details", budgets:"በጀት", reports:"ሪፖርቶች", settings:"ቅንብሮች", profile:"Profile", subscriptions:"Subscriptions", about:"About", transactionDetail:"Transaction details" };
 let pendingTransactionKey: string | null = null;
 let pendingCategoryType: "income" | "expense" = "income";
 let apiClient: HttpMyfinApiClient | null = null;
