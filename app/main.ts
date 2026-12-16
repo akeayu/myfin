@@ -717,6 +717,7 @@ async function refresh() {
   console.info("MYFIN_PERFORMANCE:refresh_ms",Math.round(performance.now()-started));
 }
 function render() {
+  const renderStarted=performance.now();
   const income = state.entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const expense = state.entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const etbSummary = state.financialSummary.find(item=>item.currency==="ETB");
@@ -760,6 +761,7 @@ function render() {
   $("workspaceContext").textContent=state.entity==="personal"?"የግል የሥራ ቦታ":(activeBusinessVault?.profile.displayName??"የንግድ የሥራ ቦታ");
   if (state.page === "reports") renderReports(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
+  console.info("MYFIN_RENDER_TIMING:"+state.page+"_ms",Math.round(performance.now()-renderStarted));
 }
 async function openAccountDetail(id:string):Promise<void>{
  const account=state.accounts.find(x=>x.id===id);if(!account||!state.service)return;
