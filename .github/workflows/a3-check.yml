@@ -8,6 +8,7 @@ on:
       - feat/onboarding-ethiopian-profile-reports-integrations
       - perf/startup-and-render-simplification
       - feat/report-export-csv-xlsx-pdf
+      - feat/niway-brand-android-spec-login-diagnostics
   pull_request:
     branches:
       - main
