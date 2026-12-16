@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 300" role="img" aria-labelledby="title desc">
+  <title id="title">ንዋይ NIWAY</title>
+  <desc id="desc">Bilingual NIWAY wordmark with gold Amharic lettering and navy Latin lettering.</desc>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset=".5" stop-color="#D9A52E"/><stop offset="1" stop-color="#A96D12"/></linearGradient>
+  </defs>
+  <g transform="translate(12 16) scale(.48)"><path d="M92 352V190c0-62 50-112 112-112h34c34 0 64 15 84 41l28 37-49 38-28-37c-9-12-21-18-35-18h-34c-28 0-51 23-51 51v162z" fill="url(#gold)"/><path d="M102 385h250c24 0 44-20 44-44v-96h-55v85H102z" fill="url(#gold)"/><path d="M164 352V284h48v68zM238 352V246h48v106zM312 352V207h48v145z" fill="#071735"/><path d="M77 386c111-23 218-83 319-174l42-39-4 62 70-105-124 8 45 26-39 36C286 288 180 344 77 386z" fill="#16B85B"/></g>
+  <path d="M282 42v216" stroke="#D9A52E" stroke-width="3"/>
+  <text x="330" y="135" fill="url(#gold)" font-family="Noto Sans Ethiopic, sans-serif" font-size="100" font-weight="700">ንዋይ</text>
+  <text x="338" y="232" fill="#071735" font-family="Inter, Arial, sans-serif" font-size="82" font-weight="750" letter-spacing="12">NIWAY</text>
+</svg>
