@@ -152,9 +152,45 @@ export class FinanceService {
           const currency = entityProfile ? entityCurrency : defaultCurrency;
           const code = currency === defaultCurrency ? defaultCode : defaultCode + "-" + currency;
           const existingAccount=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entityId,code]);
-          if(!existingAccount.length) await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-            [ID(),entityId,code,name,type,currency,NOW()]);
+          if(!existingAccount.length) await connection.run(
+            "INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at,description,normal_balance,is_posting) VALUES(?,?,?,?,?,?,1,?,'',?,1)",
+            [ID(),entityId,code,name,type,currency,NOW(),(["liability","equity","income"].includes(type)?"credit":"debit")]
+          );
           // Existing account identities and posted journal history are never rewritten.
+        }
+        // Migrations may run before first-time chart seeding. Ensure every
+        // seeded posting account has its class/currency grouping parent without
+        // changing any existing account ID, posted journal line or explicit parent.
+        const groups: readonly [FinanceAccountType,string,string,"debit"|"credit"][] = [
+          ["asset","ASSET","Assets","debit"],
+          ["liability","LIABILITY","Liabilities","credit"],
+          ["equity","EQUITY","Equity","credit"],
+          ["income","INCOME","Income","credit"],
+          ["expense","EXPENSE","Expenses","debit"]
+        ];
+        for(const [type,prefix,title,normalBalance] of groups){
+          const currencies=await connection.query<{currency:string}>(
+            "SELECT DISTINCT currency FROM accounts WHERE entity_id=? AND account_type=? AND is_posting=1 ORDER BY currency",
+            [entityId,type]
+          );
+          for(const {currency} of currencies){
+            const code=prefix+"-"+currency+"-GROUP";
+            let group=await connection.query<{id:string}>(
+              "SELECT id FROM accounts WHERE entity_id=? AND code=? LIMIT 1",[entityId,code]
+            );
+            if(!group.length){
+              const id=ID();
+              await connection.run(
+                "INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at,description,normal_balance,is_posting) VALUES(?,?,?,?,?,?,1,?,?,?,0)",
+                [id,entityId,code,title+" · "+currency,type,currency,NOW(),"Top-level grouping account",normalBalance]
+              );
+              group=[{id}];
+            }
+            await connection.run(
+              "UPDATE accounts SET parent_account_id=? WHERE entity_id=? AND account_type=? AND currency=? AND is_posting=1 AND parent_account_id IS NULL",
+              [group[0]!.id,entityId,type,currency]
+            );
+          }
         }
       }
     });
