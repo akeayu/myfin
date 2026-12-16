@@ -2,6 +2,7 @@ name: MYFIN A3 checks
 on:
   push:
     branches:
+      - integration/a3-target-seven-commit-merge
       - feat/a3-financial-calendar-offline-iroka-foundation
       - fix/a3-keystore-fail-closed-sidecar
       - feat/a3-complete-product-foundation
