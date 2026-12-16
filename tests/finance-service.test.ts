@@ -40,7 +40,7 @@ class FaultingSqlite implements AsyncSqliteDatabase {
 
 async function migrate(native:DatabaseSync):Promise<void>{
   const db=native as unknown as SqliteDatabase;
-  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql"].map(async id=>({
+  const migrations=await Promise.all(["001_finance_and_outbox.sql","002_outbox_leases.sql","003_finance_command_receipts.sql","004_account_lifecycle.sql","005_budgets_goals_settings.sql","006_business_vault_registry.sql","007_chart_of_accounts_hierarchy.sql"].map(async id=>({
     id,sql:await readFile(new URL("../migrations/"+id,import.meta.url),"utf8")
   })));
   applyMigrations(db,migrations);
@@ -53,7 +53,7 @@ describe("durable finance accounts and transactions",()=>{
     native=new DatabaseSync(":memory:");
     await migrate(native);
     service=new FinanceService(new AsyncNodeSqlite(native));
-    await service.initialize();
+    await service.initialize(["personal","business"]);
   });
   afterEach(()=>native.close());
 
@@ -67,10 +67,67 @@ describe("durable finance accounts and transactions",()=>{
   });
 
   async function cashAccount():Promise<string>{
-    const cash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset");
+    const cash=(await service.listAccounts("personal")).find(x=>x.accountType==="asset"&&x.isPosting);
     if(!cash)throw new Error("personal cash account missing");
     return cash.id;
   }
+
+  it("creates a personal workspace by default and does not provision a business before registration",async()=>{
+    const fresh=new DatabaseSync(":memory:");
+    await migrate(fresh);
+    const personalFirst=new FinanceService(new AsyncNodeSqlite(fresh));
+    await personalFirst.initialize();
+    const entities=fresh.prepare("SELECT id FROM entities ORDER BY id").all() as {id:string}[];
+    expect(entities.map(x=>x.id)).toEqual(["personal"]);
+    expect(await personalFirst.listAccounts("business")).toHaveLength(0);
+    expect((await personalFirst.listAccounts("personal")).length).toBeGreaterThan(0);
+    fresh.close();
+  });
+
+  it("creates a distinct chart for each explicitly registered business entity",async()=>{
+    const entityId="business:"+globalThis.crypto.randomUUID();
+    await service.initialize([entityId]);
+    const business=await service.listAccounts(entityId);
+    const personal=await service.listAccounts("personal");
+    expect(business.some(account=>account.code==="1110"&&account.name.includes("Raw materials"))).toBe(true);
+    expect(business.some(account=>account.code==="1100"&&account.name.includes("Trade receivables"))).toBe(true);
+    expect(business.map(account=>account.id)).not.toEqual(personal.map(account=>account.id));
+    expect(await service.listAccounts("business:"+globalThis.crypto.randomUUID())).toHaveLength(0);
+  });
+
+  it("seeds distinct personal and business charts while preserving workspace isolation",async()=>{
+    const personal=await service.listAccounts("personal");
+    const business=await service.listAccounts("business");
+    expect(personal.some(account=>account.code==="1030"&&account.name.includes("Digital wallet"))).toBe(true);
+    const assetGroup=personal.find(account=>account.code==="ASSET-ETB-GROUP");
+    expect(assetGroup).toMatchObject({isPosting:false,normalBalance:"debit"});
+    expect(personal.find(account=>account.code==="1000")?.parentAccountId).toBe(assetGroup?.id);
+    expect(business.some(account=>account.code==="1110"&&account.name.includes("Raw materials"))).toBe(true);
+    expect(business.some(account=>account.code==="2110"&&account.name.includes("VAT payable"))).toBe(true);
+    expect(personal.some(account=>account.code==="2110")).toBe(false);
+    expect(business.some(account=>account.code==="1030")).toBe(false);
+    expect(personal.map(account=>account.code+":"+account.name)).not.toEqual(business.map(account=>account.code+":"+account.name));
+    await service.initialize();
+    expect((await service.listAccounts("personal")).length).toBe(personal.length);
+    expect((await service.listAccounts("business")).length).toBe(business.length);
+  });
+
+  it("corrects a posted transaction with one immutable balanced reversal",async()=>{
+    const cash=await cashAccount();
+    const original=await service.recordTransaction({entityId:"personal",type:"income",amount:"125.75",accountId:cash,category:"Test income",note:"Original entry",effectiveDate:"2026-12-12",idempotencyKey:"correction-original-001"});
+    const reversal=await service.reverseTransaction("personal",original.id,"2026-12-13","correction-reversal-001");
+    expect(reversal.reversesEntryId).toBe(original.id);
+    expect(reversal.status).toBe("posted");
+    expect(reversal.lines).toHaveLength(original.lines.length);
+    expect(reversal.lines.map(line=>[line.accountId,line.debitMinor.toString(),line.creditMinor.toString()]).sort())
+      .toEqual(original.lines.map(line=>[line.accountId,line.creditMinor.toString(),line.debitMinor.toString()]).sort());
+    const replay=await service.reverseTransaction("personal",original.id,"2026-12-13","correction-reversal-001");
+    expect(replay.id).toBe(reversal.id);
+    await expect(service.reverseTransaction("personal",original.id,"2026-12-14","correction-reversal-002"))
+      .rejects.toThrow(/already has a posted correction reversal/i);
+    const entries=await service.listTransactions("personal");
+    expect(entries.filter(entry=>entry.id===original.id||entry.id===reversal.id)).toHaveLength(2);
+  });
 
   it("seeds entities and default charts atomically and safely retries after interruption",async()=>{
     const fresh=new DatabaseSync(":memory:");
@@ -84,10 +141,12 @@ describe("durable finance accounts and transactions",()=>{
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:0});
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:0});
     const recovered=new FinanceService(new AsyncNodeSqlite(fresh));
-    await recovered.initialize();
-    await recovered.initialize();
+    await recovered.initialize(["personal","business"]);
+    await recovered.initialize(["personal","business"]);
     expect(fresh.prepare("SELECT COUNT(*) AS count FROM entities").get()).toMatchObject({count:2});
-    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({count:36});
+    expect(fresh.prepare("SELECT COUNT(*) AS count FROM accounts").get()).toMatchObject({
+      count:(await recovered.listAccounts("personal")).length+(await recovered.listAccounts("business")).length
+    });
     fresh.close();
   });
 
@@ -123,8 +182,37 @@ describe("durable finance accounts and transactions",()=>{
     expect(await service.deactivateAccount("personal",account.id)).toBe(true);
     expect(await service.deactivateAccount("personal",account.id)).toBe(false);
     expect((await service.listAccounts("personal")).some(x=>x.id===account.id)).toBe(false);
-    expect(()=>native.prepare("UPDATE accounts SET name='Changed' WHERE id=?").run(account.id)).toThrow(/identity fields are immutable/i);
+    expect(()=>native.prepare("UPDATE accounts SET account_type='liability' WHERE id=?").run(account.id)).toThrow(/core identity fields are immutable/i);
     expect(()=>native.prepare("DELETE FROM accounts WHERE id=?").run(account.id)).toThrow(/cannot be deleted/i);
+  });
+
+  it("supports a non-posting parent and a posting child in the same account class",async()=>{
+    const parent=await service.createAccount({entityId:"personal",name:"Current assets",accountType:"asset",isPosting:false,description:"Short-term resources"});
+    const child=await service.createAccount({entityId:"personal",name:"Cash on hand",accountType:"asset",parentAccountId:parent.id});
+    expect((await service.listAccounts("personal")).find(x=>x.id===parent.id)).toMatchObject({isPosting:false,description:"Short-term resources"});
+    expect((await service.listAccounts("personal")).find(x=>x.id===child.id)).toMatchObject({parentAccountId:parent.id,isPosting:true,normalBalance:"debit"});
+    await expect(service.createAccount({entityId:"personal",name:"Wrong class",accountType:"liability",parentAccountId:parent.id})).rejects.toThrow(/same account type/i);
+    const usdParent=await service.createAccount({entityId:"personal",name:"USD cash group",accountType:"asset",currency:"USD",isPosting:false});
+    await expect(service.createAccount({entityId:"personal",name:"ETB under USD",accountType:"asset",currency:"ETB",parentAccountId:usdParent.id})).rejects.toThrow(/same currency/i);
+  });
+  it("rejects circular parent changes and duplicate codes while preserving account IDs",async()=>{
+    const parent=await service.createAccount({entityId:"personal",name:"Asset group",accountType:"asset",isPosting:false});
+    const child=await service.createAccount({entityId:"personal",name:"Cash child",accountType:"asset",parentAccountId:parent.id});
+    await expect(service.updateAccount("personal",parent.id,{name:"Asset group",code:parent.code,parentAccountId:child.id})).rejects.toThrow(/circular/i);
+    await expect(service.updateAccount("personal",child.id,{name:"Cash child",code:parent.code,parentAccountId:parent.id})).rejects.toThrow(/already used/i);
+    const edited=await service.updateAccount("personal",child.id,{name:"Operating cash",code:"A-1001",parentAccountId:parent.id});
+    expect(edited).toMatchObject({id:child.id,name:"Operating cash",code:"A-1001"});
+  });
+
+  it("rolls posted balances up to grouping parents without double-posting to them",async()=>{
+    const parent=await service.createAccount({entityId:"personal",name:"Cash group",accountType:"asset",isPosting:false});
+    const child=await service.createAccount({entityId:"personal",name:"Cash child",accountType:"asset",parentAccountId:parent.id});
+    await service.recordTransaction({entityId:"personal",type:"income",amount:"10.00",accountId:child.id,category:"COA rollup",idempotencyKey:"coa-rollup-test-01"});
+    const balances=await service.listAccountBalances("personal");
+    expect(balances.find(x=>x.accountId===parent.id)?.balanceMinor).toBe("1000");
+    expect(balances.find(x=>x.accountId===child.id)?.balanceMinor).toBe("1000");
+    await expect(service.recordTransaction({entityId:"personal",type:"income",amount:"1.00",accountId:parent.id,category:"Invalid group posting",idempotencyKey:"coa-group-posting-01"})).rejects.toThrow(/active asset account/i);
+    await expect(service.deactivateAccount("personal",parent.id)).rejects.toThrow(/child accounts/i);
   });
 
   it("posts transfers between active asset accounts as balanced double-entry journals",async()=>{
@@ -235,7 +323,7 @@ describe("encrypted budget and savings domain", () => {
 describe("ledger-derived account balances and net worth",()=>{
   let native:DatabaseSync;
   let service:FinanceService;
-  beforeEach(async()=>{native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize();});
+  beforeEach(async()=>{native=new DatabaseSync(":memory:");await migrate(native);service=new FinanceService(new AsyncNodeSqlite(native));await service.initialize(["personal","business"]);});
   afterEach(()=>native.close());
   it("calculates balances from journal lines and treats transfers as net-worth neutral",async()=>{
     const accounts=await service.listAccounts("personal");

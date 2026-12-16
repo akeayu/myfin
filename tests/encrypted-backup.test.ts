@@ -58,6 +58,15 @@ describe("MYFIN encrypted backup", () => {
     expect(target.state()).toEqual({ exists: true, secretStored: true, encrypted: true });
   });
 
+  it("refuses a backup for a different workspace before touching keys or storage", async () => {
+    const source = makeHarness();
+    const serialized = await source.service.exportBackup("myfin_business_0123456789abcdef0123456789abcdef", "correct-horse-battery-staple");
+    const target = makeHarness();
+    await expect(target.service.restoreBackup(serialized, "correct-horse-battery-staple", "myfin_finance_v2")).rejects.toThrow(/different MYFIN workspace/);
+    expect(target.keyVault.restoreRecoveryEnvelope).not.toHaveBeenCalled();
+    expect(target.sqlite.importFromJson).not.toHaveBeenCalled();
+  });
+
   it("rejects a restored database that fails independent SQLCipher key verification", async () => {
     const source = makeHarness();
     const serialized = await source.service.exportBackup("myfin_test", "correct-horse-battery-staple");

@@ -5,6 +5,13 @@ export interface NativeOwnerVaultPort {
   hasOwner(): Promise<{ hasOwner: boolean }>;
   enroll(options: { displayName: string; locale: "am" | "en"; credential: string }): Promise<LocalOwnerSession>;
   unlock(options: { credential: string }): Promise<LocalOwnerSession>;
+  hasPin(): Promise<{ hasPin: boolean }>;
+  setPin(options: { pin: string }): Promise<void>;
+  unlockWithPin(options: { pin: string }): Promise<LocalOwnerSession>;
+  biometricStatus(): Promise<{ enabled: boolean; available: boolean }>;
+  enableBiometric(): Promise<void>;
+  unlockWithBiometric(): Promise<LocalOwnerSession>;
+  disableBiometric(): Promise<void>;
   currentSession(): Promise<{ session: LocalOwnerSession | null }>;
   isUnlocked(): Promise<{ unlocked: boolean }>;
   lock(): Promise<{ locked: boolean }>;
@@ -40,6 +47,19 @@ export class AndroidLocalOwnerVault implements LocalOwnerVault {
     }
     return validated;
   }
+
+  async hasPin(): Promise<boolean> { return (await this.native.hasPin()).hasPin === true; }
+
+  async setPin(pin: string): Promise<void> { await this.native.setPin({ pin }); }
+
+  async unlockWithPin(pin: string): Promise<LocalOwnerSession> {
+    return this.validateSession(await this.native.unlockWithPin({ pin }));
+  }
+
+  async biometricStatus(): Promise<{enabled:boolean;available:boolean}> { return this.native.biometricStatus(); }
+  async enableBiometric(): Promise<void> { await this.native.enableBiometric(); }
+  async unlockWithBiometric(): Promise<LocalOwnerSession> { return this.validateSession(await this.native.unlockWithBiometric()); }
+  async disableBiometric(): Promise<void> { await this.native.disableBiometric(); }
 
   async currentSession(): Promise<LocalOwnerSession | null> {
     const state = await this.native.currentSession();

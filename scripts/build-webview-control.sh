@@ -87,7 +87,9 @@ public final class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
-                Log.i("WEBVIEW_CONTROL", message.message());
+                if ("MYFIN_WEBVIEW_CONTROL_JS_EXECUTED".equals(message.message())) {
+                    Log.i("WEBVIEW_CONTROL", "MYFIN_WEBVIEW_CONTROL_JS_EXECUTED");
+                }
                 return true;
             }
         });

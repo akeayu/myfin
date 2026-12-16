@@ -43,7 +43,7 @@ if adb shell pm path "$PACKAGE" 2>/dev/null | grep -q '^package:'; then
 fi
 adb install "$APK" | tee "$EVIDENCE/install-first.txt"
 adb logcat -c
-adb logcat -v threadtime > "$EVIDENCE/first-install.log" 2>&1 &
+adb logcat -b main -v threadtime -s MYFIN_ANDROID_SMOKE:I > "$EVIDENCE/first-install.log" 2>&1 &
 LOGCAT_PID=$!
 stop_logcat() {
   if [ -n "${LOGCAT_PID:-}" ]; then
@@ -87,7 +87,7 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 adb logcat -c
-adb logcat -v threadtime > "$EVIDENCE/process-restart.log" 2>&1 &
+adb logcat -b main -v threadtime -s MYFIN_ANDROID_SMOKE:I > "$EVIDENCE/process-restart.log" 2>&1 &
 LOGCAT_PID=$!
 timeout 120s adb shell am start -W -n "$ACTIVITY" | tee "$EVIDENCE/restart-launch.txt"
 wait_marker "MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS" "$EVIDENCE/process-restart.log"
@@ -97,7 +97,7 @@ if grep -Fq "MYFIN_FULL_APP_ACCEPTANCE:FAIL" "$EVIDENCE/first-install.log" "$EVI
   echo "FAIL: acceptance failure marker found."
   exit 1
 fi
-timeout 10s adb logcat -b crash -d -t 1000 -v threadtime > "$EVIDENCE/crash-logcat.txt" 2>&1 || true
+
 adb devices -l > "$EVIDENCE/adb-devices.txt" 2>&1 || true
 {
   echo "FIRST_INSTALL=PASS"

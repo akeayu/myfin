@@ -5,6 +5,8 @@ on:
       - fix/a3-emulator-exact-sha-acceptance
       - feat/a3-complete-product-foundation
       - feat/a3-complete-ui-calendar-accounting
+      - feat/onboarding-ethiopian-profile-reports-integrations
+      - fix/android-local-first-device-feedback
     paths:
       - 'app/**'
       - 'src/**'
@@ -16,9 +18,11 @@ on:
       - 'vite*.ts'
       - 'package.json'
       - '.github/workflows/android-app-shell.yml'
+      - '.github/workflows/android-owner-vault-acceptance.yml'
   pull_request:
     branches:
       - feat/a3-integrated-full-app-account-transactions
+      - feat/v1-android-local-first-startup
     paths:
       - 'app/**'
       - 'src/**'
@@ -29,6 +33,7 @@ on:
       - 'vite*.ts'
       - 'package.json'
       - '.github/workflows/android-app-shell.yml'
+      - '.github/workflows/android-owner-vault-acceptance.yml'
   workflow_dispatch:
     inputs:
       target_sha:
@@ -69,7 +74,9 @@ jobs:
           java-version: "21"
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Run typecheck and unit tests
+      - name: Run focused finance and COA tests
+        run: npx vitest run tests/finance-service.test.ts
+      - name: Run typecheck and complete unit tests
         run: npm run check
       - name: Build full MYFIN app with CI-only acceptance entrypoint
         run: VITE_MYFIN_LOCAL_FIRST=0 VITE_MYFIN_ACCEPTANCE=1 npm run build:android-app
@@ -88,7 +95,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon -p android app:assembleDebug -PmyfinLocalFirst=false
+          bash scripts/gradle-build-with-maven-retry.sh -p android app:assembleDebug -PmyfinLocalFirst=false
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           mkdir -p evidence
@@ -105,12 +112,16 @@ jobs:
           unzip -p "$APK" assets/public/index.html | grep -q 'Sign in to MYFIN'
           unzip -p "$APK" assets/public/index.html | grep -q 'Financial reports'
           unzip -p "$APK" assets/public/index.html | grep -q 'Create budget'
+          unzip -p "$APK" assets/public/index.html | grep -q 'id="welcomeTutorial"'
+          unzip -p "$APK" assets/public/index.html | grep -q 'data-tutorial-step="0"'
+          unzip -p "$APK" assets/public/index.html | grep -q 'id="exportReportCsv"'
           JS_ASSETS="$(unzip -Z1 "$APK" | grep -E '^assets/public/assets/.*[.]js$' || true)"
           test -n "$JS_ASSETS"
           BUNDLE="$(mktemp)"
           while IFS= read -r JS; do unzip -p "$APK" "$JS" >> "$BUNDLE"; done <<< "$JS_ASSETS"
           grep -q 'Create your MYFIN account' "$BUNDLE"
           grep -q 'Recover your account' "$BUNDLE"
+          grep -q 'myfin:onboarding:tutorial:v3' "$BUNDLE"
           grep -q 'MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS' "$BUNDLE"
           grep -q 'MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS' "$BUNDLE"
           PLACEHOLDERS="$( { unzip -p "$APK" assets/public/index.html; cat "$BUNDLE"; } | grep -Eio 'test mode|demo page|coming soon|sample balance' | sort -u || true )"
@@ -167,7 +178,7 @@ jobs:
           node scripts/patch-android-manifest.mjs
           npx cap sync android
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon -p android app:assembleDebug
+          bash scripts/gradle-build-with-maven-retry.sh -p android app:assembleDebug
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           cp "$APK" evidence/myfin-normal-auth.apk
@@ -192,7 +203,7 @@ jobs:
             sed -i 's/<string name="app_name">[^<]*<\/string>/<string name="app_name">MYFIN UI Preview<\/string>/' android/app/src/main/res/values/strings.xml
           fi
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon -p android app:assembleDebug
+          bash scripts/gradle-build-with-maven-retry.sh -p android app:assembleDebug
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           cp "$APK" evidence/myfin-ui-preview.apk

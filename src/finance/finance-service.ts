@@ -1,13 +1,14 @@
-import { postJournalEntry, sha256Hex } from "../ledger/posting-service.js";
+import { postJournalEntry, sha256Hex, type LedgerRepository } from "../ledger/posting-service.js";
 import type { CalendarSystem, JournalEntryInput, PostedJournalEntry } from "../ledger/ledger.js";
 import type { AsyncSqliteDatabase } from "../storage/capacitor.js";
 import { currencyCode, parseDecimalAmount } from "../domain/money.js";
 
-export type FinanceEntity = "personal" | "business";
+export type FinanceEntity = string;
 export type FinanceAccountType = "asset" | "liability" | "equity" | "income" | "expense";
 export interface FinanceAccount {
   readonly id: string; readonly entityId: string; readonly code: string; readonly name: string;
   readonly accountType: FinanceAccountType; readonly currency: string; readonly isActive: boolean;
+  readonly parentAccountId: string | null; readonly description: string; readonly normalBalance: "debit" | "credit"; readonly isPosting: boolean;
 }
 export interface FinanceAccountBalance { readonly accountId: string; readonly name: string; readonly accountType: FinanceAccountType; readonly currency: string; readonly balanceMinor: string; readonly isActive: boolean; }
 export interface FinancialSummary { readonly currency: string; readonly assetsMinor: string; readonly liabilitiesMinor: string; readonly netWorthMinor: string; }
@@ -15,6 +16,7 @@ export interface FinanceTransaction {
   readonly id: string; readonly entityId: string; readonly type: "income" | "expense" | "transfer";
   readonly amountMinor: string; readonly currency: string; readonly effectiveDate: string;
   readonly recordedAt: string; readonly accountId: string; readonly category: string; readonly note: string;
+  readonly isReversed?: boolean;
 }
 interface TransactionIntent {
   readonly entityId: FinanceEntity;
@@ -46,10 +48,6 @@ interface FinanceCommandRow {
 }
 const NOW = () => new Date().toISOString();
 const ID = () => globalThis.crypto.randomUUID();
-const ENTITIES: readonly { id: FinanceEntity; name: string }[] = [
-  { id: "personal", name: "የግል ፋይናንስ" },
-  { id: "business", name: "የንግድ ፋይናንስ" }
-];
 
 function validateIdempotencyKey(value: string): string {
   const key = value.trim();
@@ -67,58 +65,149 @@ function validateEffectiveDate(value: string): string {
 export class FinanceService {
   constructor(private readonly db: AsyncSqliteDatabase) {}
 
-  /**
-   * Seeds the two local workspaces as one atomic unit. A process interruption
-   * cannot leave a half-created workspace or a partially seeded chart.
-   */
-  async initialize(entities: readonly FinanceEntity[] = ENTITIES.map(entity => entity.id)): Promise<void> {
+  /** Seeds only requested finance entities atomically; new users start personal-only. */
+  async initialize(entities: readonly FinanceEntity[] = ["personal"], options: { entityProfiles?: Readonly<Record<string, { displayName?: string; baseCurrency?: string }>> } = {}): Promise<void> {
     await this.db.transaction(async connection => {
-      for (const entity of ENTITIES.filter(item => entities.includes(item.id))) {
-        const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entity.id]);
+      for (const entityId of [...new Set(entities)]) {
+        if (!/^[a-zA-Z0-9:_-]{2,96}$/.test(entityId)) throw new Error("Invalid finance entity identifier.");
+        const entityProfile = options.entityProfiles?.[entityId];
+        const entityName = entityProfile?.displayName ?? (entityId === "personal" ? "የግል ፋይናንስ" : "የንግድ ፋይናንስ");
+        const entityCurrency = currencyCode(entityProfile?.baseCurrency ?? "ETB");
+        const existing = await connection.query<{ id: string }>("SELECT id FROM entities WHERE id=?", [entityId]);
         if (!existing.length) {
           await connection.run("INSERT INTO entities(id,display_name,base_currency,created_at) VALUES(?,?,?,?)",
-            [entity.id, entity.name, "ETB", NOW()]);
+            [entityId, entityName, entityCurrency, NOW()]);
+        } else if (entityProfile) {
+          // Entity presentation/base currency may be corrected during provisioning;
+          // account identities and posted ledger history remain immutable.
+          await connection.run("UPDATE entities SET display_name=?,base_currency=? WHERE id=?",
+            [entityName, entityCurrency, entityId]);
         }
-        const defaults: readonly [string,string,string,FinanceAccountType][] = [
-          ["1000", "ጥሬ ገንዘብ", "ETB", "asset"],
-          ["1010", "የባንክ ሂሳብ · Bank account", "ETB", "asset"],
-          ["1100", "የሚሰበሰብ ሂሳብ · Accounts receivable", "ETB", "asset"],
-          ["1200", "ዕቃ ክምችት · Inventory", "ETB", "asset"],
-          ["1500", "ቋሚ ንብረት · Equipment", "ETB", "asset"],
-          ["2000", "የሚከፈል ሂሳብ · Accounts payable", "ETB", "liability"],
-          ["2100", "የብድር ዕዳ · Loans payable", "ETB", "liability"],
-          ["3000", "የባለቤት ካፒታል · Owner capital", "ETB", "equity"],
-          ["3100", "የተያዘ ትርፍ · Retained earnings", "ETB", "equity"],
-          ["4000", "የሽያጭ ገቢ · Sales revenue", "ETB", "income"],
-          ["4100", "የአገልግሎት ገቢ · Service income", "ETB", "income"],
-          ["4200", "ሌሎች ገቢዎች · Other income", "ETB", "income"],
-          ["5000", "የሽያጭ ወጪ · Cost of sales", "ETB", "expense"],
-          ["5100", "ደመወዝ · Salaries", "ETB", "expense"],
-          ["5200", "ኪራይ · Rent", "ETB", "expense"],
-          ["5300", "የመገልገያ ክፍያ · Utilities", "ETB", "expense"],
-          ["5400", "ትራንስፖርት · Transport", "ETB", "expense"],
-          ["5900", "ሌሎች ወጪዎች · Other expenses", "ETB", "expense"]
+        // Personal and business ledgers receive separate chart templates. Existing
+        // account IDs and posted journal history are never deleted or rewritten.
+        const personalDefaults: readonly [string,string,string,FinanceAccountType][] = [
+          ["1000","ጥሬ ገንዘብ","ETB","asset"],
+          ["1010","የባንክ ሂሳብ · Bank account","ETB","asset"],
+          ["1100","የሚሰበሰብ የግል ሂሳብ · Personal receivables","ETB","asset"],
+          ["1200","የግል ቁጠባ · Savings","ETB","asset"],
+          ["1500","የግል ቋሚ ንብረት · Personal property","ETB","asset"],
+          ["2000","የግል ብድር · Personal loans payable","ETB","liability"],
+          ["2100","የክሬዲት ካርድ ዕዳ · Credit card payable","ETB","liability"],
+          ["3000","የግል ካፒታል · Personal capital","ETB","equity"],
+          ["3100","የተጠራቀመ የግል ሀብት · Personal reserves","ETB","equity"],
+          ["4000","ደመወዝ · Salary income","ETB","income"],
+          ["4100","የኢንቨስትመንት ገቢ · Investment income","ETB","income"],
+          ["4200","ሌሎች የግል ገቢዎች · Other personal income","ETB","income"],
+          ["5000","የቤተሰብ ወጪ · Household expenses","ETB","expense"],
+          ["5100","ምግብ · Food","ETB","expense"],
+          ["5200","መኖሪያ · Housing","ETB","expense"],
+          ["5300","ጤና · Healthcare","ETB","expense"],
+          ["5400","ትምህርት · Education","ETB","expense"],
+          ["5900","ሌሎች የግል ወጪዎች · Other personal expenses","ETB","expense"],
+          ["1020","የግል ኢንቨስትመንቶች · Investments","ETB","asset"],
+          ["1030","ዲጂታል ቦርሳ · Digital wallet","ETB","asset"],
+          ["2020","የቤት ብድር · Mortgage payable","ETB","liability"],
+          ["4020","የኪራይና ዲቪደንድ ገቢ · Rental and dividend income","ETB","income"],
+          ["5500","ትራንስፖርት · Transport","ETB","expense"]
         ];
-        for (const [code,name,currency,type] of defaults) {
-          const exists=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entity.id,code]);
-          if(!exists.length) await connection.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-            [ID(), entity.id, code, name, type, currency, NOW()]);
+        const businessDefaults: readonly [string,string,string,FinanceAccountType][] = [
+          ["1000","ጥሬ ገንዘብ","ETB","asset"],
+          ["1010","የባንክ ሂሳብ · Bank account","ETB","asset"],
+          ["1100","የደንበኛ ተቀባይ ሂሳብ · Trade receivables","ETB","asset"],
+          ["1200","የሸቀጦች ክምችት · Merchandise inventory","ETB","asset"],
+          ["1500","ማሽነሪና መሳሪያ · Plant and equipment","ETB","asset"],
+          ["2000","የአቅራቢ ተከፋይ ሂሳብ · Trade payables","ETB","liability"],
+          ["2100","የንግድ ብድር · Business loans payable","ETB","liability"],
+          ["3000","የባለቤቶች ካፒታል · Owners capital","ETB","equity"],
+          ["3100","የተያዘ ትርፍ · Retained earnings","ETB","equity"],
+          ["4000","የሽያጭ ገቢ · Sales revenue","ETB","income"],
+          ["4100","የአገልግሎት ገቢ · Service revenue","ETB","income"],
+          ["4200","ሌሎች የንግድ ገቢዎች · Other business income","ETB","income"],
+          ["5000","የተሸጡ ዕቃዎች ዋጋ · Cost of goods sold","ETB","expense"],
+          ["5100","የሰራተኛ ደመወዝ · Payroll expense","ETB","expense"],
+          ["5200","የንግድ ቦታ ኪራይ · Business rent","ETB","expense"],
+          ["5300","የንግድ መገልገያ ክፍያ · Utilities","ETB","expense"],
+          ["5400","የሎጂስቲክስ ወጪ · Logistics","ETB","expense"],
+          ["5900","ሌሎች የንግድ ወጪዎች · Other business expenses","ETB","expense"],
+          ["1110","ጥሬ ዕቃ · Raw materials","ETB","asset"],
+          ["1120","በሂደት ላይ ያለ ምርት · Work in progress","ETB","asset"],
+          ["1130","የተጠናቀቀ ምርት · Finished goods","ETB","asset"],
+          ["1140","ቅድመ ክፍያዎች · Prepaid expenses","ETB","asset"],
+          ["1510","የንግድ ተሽከርካሪዎች · Business vehicles","ETB","asset"],
+          ["2110","የተጨመረ እሴት ታክስ ተከፋይ · VAT payable","ETB","liability"],
+          ["2120","ተቀናሽ ታክስ ተከፋይ · Withholding tax payable","ETB","liability"],
+          ["2130","የደመወዝ ግብርና ተቀናሽ ተከፋይ · Payroll liabilities","ETB","liability"],
+          ["2140","የደንበኛ ቅድመ ክፍያ · Customer advances","ETB","liability"],
+          ["3200","ተጨማሪ የባለቤት ካፒታል · Additional owners capital","ETB","equity"],
+          ["4300","የውጭ ሽያጭ ገቢ · Export sales","ETB","income"],
+          ["5500","የገበያ ማስታወቂያ · Marketing","ETB","expense"],
+          ["5600","የንብረት ዋጋ ቅነሳ · Depreciation","ETB","expense"],
+          ["5700","የንግድ መድን · Business insurance","ETB","expense"],
+          ["5800","የባንክና የክፍያ ክፍያዎች · Bank and payment fees","ETB","expense"]
+        ];
+        const defaults = entityId === "personal" ? personalDefaults : businessDefaults;
+        for (const [defaultCode,name,defaultCurrency,type] of defaults) {
+          // Never rewrite immutable account currency on a partially provisioned vault.
+          // Add distinct currency-specific seed rows when the registered currency differs.
+          const currency = entityProfile ? entityCurrency : defaultCurrency;
+          const code = currency === defaultCurrency ? defaultCode : defaultCode + "-" + currency;
+          const existingAccount=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=?", [entityId,code]);
+          if(!existingAccount.length) await connection.run(
+            "INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at,description,normal_balance,is_posting) VALUES(?,?,?,?,?,?,1,?,'',?,1)",
+            [ID(),entityId,code,name,type,currency,NOW(),(["liability","equity","income"].includes(type)?"credit":"debit")]
+          );
+          // Existing account identities and posted journal history are never rewritten.
+        }
+        // Migrations may run before first-time chart seeding. Ensure every
+        // seeded posting account has its class/currency grouping parent without
+        // changing any existing account ID, posted journal line or explicit parent.
+        const groups: readonly [FinanceAccountType,string,string,"debit"|"credit"][] = [
+          ["asset","ASSET","Assets","debit"],
+          ["liability","LIABILITY","Liabilities","credit"],
+          ["equity","EQUITY","Equity","credit"],
+          ["income","INCOME","Income","credit"],
+          ["expense","EXPENSE","Expenses","debit"]
+        ];
+        for(const [type,prefix,title,normalBalance] of groups){
+          const currencies=await connection.query<{currency:string}>(
+            "SELECT DISTINCT currency FROM accounts WHERE entity_id=? AND account_type=? AND is_posting=1 ORDER BY currency",
+            [entityId,type]
+          );
+          for(const {currency} of currencies){
+            const code=prefix+"-"+currency+"-GROUP";
+            let group=await connection.query<{id:string}>(
+              "SELECT id FROM accounts WHERE entity_id=? AND code=? LIMIT 1",[entityId,code]
+            );
+            if(!group.length){
+              const id=ID();
+              await connection.run(
+                "INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at,description,normal_balance,is_posting) VALUES(?,?,?,?,?,?,1,?,?,?,0)",
+                [id,entityId,code,title+" · "+currency,type,currency,NOW(),"Top-level grouping account",normalBalance]
+              );
+              group=[{id}];
+            }
+            await connection.run(
+              "UPDATE accounts SET parent_account_id=? WHERE entity_id=? AND account_type=? AND currency=? AND is_posting=1 AND parent_account_id IS NULL",
+              [group[0]!.id,entityId,type,currency]
+            );
+          }
         }
       }
     });
   }
 
   async listAccounts(entityId: FinanceEntity): Promise<readonly FinanceAccount[]> {
-    return this.db.query<FinanceAccount>(
-      "SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive FROM accounts WHERE entity_id=? AND is_active=1 ORDER BY code",
+    const rows=await this.db.query<FinanceAccount>(
+      "SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive,parent_account_id AS parentAccountId,description,normal_balance AS normalBalance,is_posting AS isPosting FROM accounts WHERE entity_id=? AND is_active=1 ORDER BY code",
       [entityId]
     );
+    return rows.map(account=>({...account,isActive:Boolean(account.isActive),isPosting:Boolean(account.isPosting)}));
   }
 
   async listAccountBalances(entityId: FinanceEntity): Promise<readonly FinanceAccountBalance[]> {
     const rows = await this.db.query<{id:string;name:string;accountType:FinanceAccountType;currency:string;isActive:number;debitNetMinor:string}>(
-      "SELECT a.id,a.name,a.account_type AS accountType,a.currency,a.is_active AS isActive,CAST(COALESCE(SUM(CAST(j.debit_minor AS INTEGER)-CAST(j.credit_minor AS INTEGER)),0) AS TEXT) AS debitNetMinor FROM accounts a LEFT JOIN journal_lines j ON j.account_id=a.id AND j.entity_id=a.entity_id WHERE a.entity_id=? GROUP BY a.id,a.name,a.account_type,a.currency,a.is_active ORDER BY a.code",
-      [entityId]
+      "WITH RECURSIVE account_tree(root_id,descendant_id) AS (SELECT id,id FROM accounts WHERE entity_id=? UNION ALL SELECT t.root_id,a.id FROM account_tree t JOIN accounts a ON a.parent_account_id=t.descendant_id AND a.entity_id=?), account_totals AS (SELECT t.root_id,SUM(CAST(j.debit_minor AS INTEGER)-CAST(j.credit_minor AS INTEGER)) AS debitNetMinor FROM account_tree t JOIN journal_lines j ON j.account_id=t.descendant_id AND j.entity_id=? GROUP BY t.root_id) SELECT a.id,a.name,a.account_type AS accountType,a.currency,a.is_active AS isActive,CAST(COALESCE(t.debitNetMinor,0) AS TEXT) AS debitNetMinor FROM accounts a LEFT JOIN account_totals t ON t.root_id=a.id WHERE a.entity_id=? ORDER BY a.code",
+      [entityId,entityId,entityId,entityId]
     );
     return rows.map(row=>({accountId:row.id,name:row.name,accountType:row.accountType,currency:row.currency,balanceMinor:(["asset","expense"].includes(row.accountType)?BigInt(row.debitNetMinor):-BigInt(row.debitNetMinor)).toString(),isActive:Boolean(row.isActive)}));
   }
@@ -139,21 +228,45 @@ export class FinanceService {
     return [...totals.entries()].map(([currency,value])=>({currency,assetsMinor:value.assets.toString(),liabilitiesMinor:value.liabilities.toString(),netWorthMinor:(value.assets-value.liabilities).toString()}));
   }
 
-  async createAccount(input: { entityId: FinanceEntity; name: string; accountType: FinanceAccountType; currency?: string }): Promise<FinanceAccount> {
-    const name = input.name.trim();
-    if (name.length < 2 || name.length > 80) throw new Error("Account name must contain 2–80 characters.");
-    const currency = currencyCode(input.currency ?? "ETB");
-    const validTypes: readonly string[] = ["asset","liability","equity","income","expense"];
-    if (!validTypes.includes(input.accountType)) throw new Error("Unsupported account type.");
-    const baseCode: Record<FinanceAccountType,number>={asset:1000,liability:2000,equity:3000,income:4000,expense:5000};
-    const existing = await this.db.query<{ maximum: string | number | null }>("SELECT MAX(CAST(code AS INTEGER)) AS maximum FROM accounts WHERE entity_id=? AND account_type=?", [input.entityId,input.accountType]);
-    const nextCode = String(Math.max(baseCode[input.accountType], Number(existing[0]?.maximum ?? baseCode[input.accountType]-1) + 1));
-    const account: FinanceAccount = { id: ID(), entityId: input.entityId, code: nextCode, name, accountType: input.accountType, currency, isActive: true };
-    await this.db.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-      [account.id, account.entityId, account.code, account.name, account.accountType, account.currency, NOW()]);
+  async createAccount(input: { entityId: FinanceEntity; name: string; accountType: FinanceAccountType; currency?: string; parentAccountId?: string | null; description?: string; normalBalance?: "debit" | "credit"; isPosting?: boolean }): Promise<FinanceAccount> {
+    const name=input.name.trim(); if(name.length<2||name.length>80)throw new Error("Account name must contain 2–80 characters.");
+    const currency=currencyCode(input.currency??"ETB"), types:readonly string[]=["asset","liability","equity","income","expense"];
+    if(!types.includes(input.accountType))throw new Error("Unsupported account type.");
+    const parentId=input.parentAccountId?.trim()||null, posting=input.isPosting??true;
+    if(parentId){const p=(await this.db.query<{account_type:string;is_posting:number;currency:string}>("SELECT account_type,is_posting,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1",[parentId,input.entityId]))[0];if(!p)throw new Error("Parent account must be active and belong to this workspace.");if(p.account_type!==input.accountType)throw new Error("Parent and child accounts must use the same account type.");if(p.currency!==currency)throw new Error("Parent and child accounts must use the same currency.");if(p.is_posting)throw new Error("A posting account cannot contain child accounts.");}
+    if(!posting){const activity=await this.db.query<{id:string}>("SELECT id FROM journal_lines WHERE account_id=? AND entity_id=? LIMIT 1",[parentId??"",input.entityId]);if(activity.length)throw new Error("An account with posted activity cannot become a grouping account.");}
+    const base:Record<FinanceAccountType,number>={asset:1000,liability:2000,equity:3000,income:4000,expense:5000};
+    const max=await this.db.query<{maximum:string|number|null}>("SELECT MAX(CAST(code AS INTEGER)) AS maximum FROM accounts WHERE entity_id=? AND account_type=?",[input.entityId,input.accountType]);
+    const code=String(Math.max(base[input.accountType],Number(max[0]?.maximum??base[input.accountType]-1)+1));
+    const account:FinanceAccount={id:ID(),entityId:input.entityId,code,name,accountType:input.accountType,currency,isActive:true,parentAccountId:parentId,description:(input.description??"").trim().slice(0,500),normalBalance:input.normalBalance??(["asset","expense"].includes(input.accountType)?"debit":"credit"),isPosting:posting};
+    await this.db.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at,parent_account_id,description,normal_balance,is_posting) VALUES(?,?,?,?,?,?,1,?,?,?,?,?)",[account.id,account.entityId,account.code,account.name,account.accountType,account.currency,NOW(),parentId,account.description,account.normalBalance,posting?1:0]);
     return account;
   }
 
+  async updateAccount(entityId:FinanceEntity,accountId:string,input:{name:string;code:string;description?:string;parentAccountId?:string|null;isPosting?:boolean;normalBalance?:"debit"|"credit"}):Promise<FinanceAccount>{
+    const current=(await this.db.query<any>("SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive,parent_account_id AS parentAccountId,description,normal_balance AS normalBalance,is_posting AS isPosting FROM accounts WHERE id=? AND entity_id=?",[accountId,entityId]))[0] as FinanceAccount|undefined;
+    if(!current)throw new Error("Account was not found in this workspace.");
+    const name=input.name.trim(),code=input.code.trim(),description=(input.description??current.description).trim();
+    if(name.length<2||name.length>80)throw new Error("Account name must contain 2–80 characters.");
+    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{1,19}$/.test(code))throw new Error("Account code must be 2–20 letters, numbers, dots, underscores or hyphens.");
+    if(description.length>500)throw new Error("Account description cannot exceed 500 characters.");
+    const parentId=input.parentAccountId===undefined?current.parentAccountId:(input.parentAccountId?.trim()||null);
+    if(parentId===accountId)throw new Error("An account cannot be its own parent.");
+    if(parentId){const p=(await this.db.query<{account_type:string;is_posting:number;currency:string}>("SELECT account_type,is_posting,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1",[parentId,entityId]))[0];if(!p)throw new Error("Parent account must be active and belong to this workspace.");if(p.account_type!==current.accountType)throw new Error("Parent and child accounts must use the same account type.");if(p.currency!==current.currency)throw new Error("Parent and child accounts must use the same currency.");
+      const cycle=await this.db.query<{id:string}>("WITH RECURSIVE ancestors(id,parent_account_id) AS (SELECT id,parent_account_id FROM accounts WHERE id=? AND entity_id=? UNION ALL SELECT a.id,a.parent_account_id FROM accounts a JOIN ancestors x ON a.id=x.parent_account_id WHERE a.entity_id=?) SELECT id FROM ancestors WHERE id=? LIMIT 1",[parentId,entityId,entityId,accountId]);if(cycle.length)throw new Error("Parent change would create a circular account hierarchy.");if(p.is_posting)throw new Error("A posting account cannot contain child accounts.");}
+    const posting=input.isPosting??current.isPosting;
+    if(posting){const children=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE parent_account_id=? AND entity_id=? LIMIT 1",[accountId,entityId]);if(children.length)throw new Error("An account with child accounts cannot become a posting account.");}
+    else {const activity=await this.db.query<{id:string}>("SELECT id FROM journal_lines WHERE account_id=? AND entity_id=? LIMIT 1",[accountId,entityId]);if(activity.length)throw new Error("An account with posted activity cannot become a grouping account.");}
+    const duplicate=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=? AND id<>? LIMIT 1",[entityId,code,accountId]);if(duplicate.length)throw new Error("That account code is already used in this workspace.");
+    const normal=input.normalBalance??current.normalBalance;if(normal!=="debit"&&normal!=="credit")throw new Error("Normal balance must be debit or credit.");
+    await this.db.run("UPDATE accounts SET code=?,name=?,description=?,parent_account_id=?,normal_balance=?,is_posting=? WHERE id=? AND entity_id=?",[code,name,description,parentId,normal,posting?1:0,accountId,entityId]);
+    return {...current,code,name,description,parentAccountId:parentId,normalBalance:normal,isPosting:posting};
+  }
+
+  async listAccountActivity(entityId:FinanceEntity,accountId:string):Promise<readonly {id:string;effectiveDate:string;debitMinor:string;creditMinor:string;currency:string;memo:string|null}[]>{
+    const exists=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=?",[accountId,entityId]);if(!exists.length)throw new Error("Account was not found in this workspace.");
+    return this.db.query("SELECT e.id,e.effective_date AS effectiveDate,CAST(l.debit_minor AS TEXT) AS debitMinor,CAST(l.credit_minor AS TEXT) AS creditMinor,l.currency,l.memo FROM journal_lines l JOIN journal_entries e ON e.id=l.journal_entry_id WHERE l.account_id=? AND l.entity_id=? AND e.status='posted' ORDER BY e.effective_date DESC,e.recorded_at DESC LIMIT 100",[accountId,entityId]);
+  }
   private async ensureCategoryAccount(entityId:FinanceEntity,accountType:"income"|"expense",currency:string,category:string):Promise<string> {
     return this.db.transaction(async connection=>{
       const existing=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND name=? AND is_active=1 ORDER BY code LIMIT 1",[entityId,accountType,currency,category]);
@@ -169,6 +282,8 @@ export class FinanceService {
 
   /** Deactivate an account without deleting or rewriting its posted ledger history. */
   async deactivateAccount(entityId: FinanceEntity, accountId: string): Promise<boolean> {
+    const children=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND parent_account_id=? AND is_active=1 LIMIT 1",[entityId,accountId]);
+    if(children.length)throw new Error("An account with active child accounts cannot be deactivated.");
     const result = await this.db.run(
       "UPDATE accounts SET is_active=0 WHERE id=? AND entity_id=? AND is_active=1",
       [accountId, entityId]
@@ -207,7 +322,7 @@ export class FinanceService {
 
     if (!command) {
       const accountRows = await this.db.query<{ id: string; account_type: string; currency: string }>(
-        "SELECT id,account_type,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1",
+        "SELECT id,account_type,currency FROM accounts WHERE id=? AND entity_id=? AND is_active=1 AND is_posting=1",
         [intent.accountId, intent.entityId]
       );
       const cash = accountRows[0];
@@ -299,6 +414,68 @@ export class FinanceService {
     return { processed, failed };
   }
 
+  private ledgerRepository(allowInactiveAccounts=false): LedgerRepository {
+    return {
+      transaction: work => this.db.transaction(async connection => work({
+        findPostedByIdempotencyKey: async (entityId,key) => {
+          const rows=await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",[entityId,key]);
+          return rows[0]?this.readPosted(connection,rows[0]):null;
+        },
+        findPostedById: async id => {
+          const rows=await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND status='posted'",[id]);
+          return rows[0]?this.readPosted(connection,rows[0]):null;
+        },
+        assertAccountsBelongToEntity: async (entityId,lines) => {
+          for(const line of lines){
+            const rows=await connection.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_posting=1"+(allowInactiveAccounts?"":" AND is_active=1"),[line.accountId,entityId,line.currency]);
+            if(!rows.length)throw new Error("Account is missing or outside this workspace.");
+          }
+        },
+        insertPostedEntry: async posted => {
+          await connection.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?,?,'draft',NULL,NULL)",
+            [posted.id,posted.entityId,posted.idempotencyKey,posted.effectiveDate,posted.recordedAt,posted.calendarSystem,posted.calendarAlgorithmVersion,posted.sourceReference,posted.reversesEntryId??null]);
+          for(const [index,line] of posted.lines.entries()){
+            await connection.run("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor,memo) VALUES(?,?,?,?,?,?,?,?)",
+              [posted.id+":"+index,posted.id,posted.entityId,line.accountId,line.currency,line.debitMinor,line.creditMinor,line.memo??null]);
+          }
+          const updated=await connection.run("UPDATE journal_entries SET status='posted',posted_at=?,content_hash=? WHERE id=? AND status='draft'",[posted.postedAt,posted.contentHash,posted.id]);
+          if(updated.changes!==1)throw new Error("Journal posting did not commit exactly one entry.");
+        }
+      }))
+    };
+  }
+
+  /** Correct a posted record by adding an immutable, balanced reversal. */
+  async reverseTransaction(entityId:FinanceEntity,entryId:string,effectiveDate:string,idempotencyKey:string):Promise<PostedJournalEntry>{
+    const key=validateIdempotencyKey(idempotencyKey),date=validateEffectiveDate(effectiveDate);
+    const rows=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND entity_id=? AND status='posted'",[entryId,entityId]);
+    if(!rows[0])throw new Error("The selected posted transaction was not found in this workspace.");
+    const original=await this.readPosted(this.db,rows[0]);
+    const replay=await this.db.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'",[entityId,key]);
+    if(replay[0]){
+      if(replay[0].reverses_entry_id!==entryId)throw new Error("This idempotency key is already bound to a different ledger command.");
+      return this.readPosted(this.db,replay[0]);
+    }
+    const prior=await this.db.query<{id:string}>("SELECT id FROM journal_entries WHERE reverses_entry_id=? AND status='posted' LIMIT 1",[entryId]);
+    if(prior.length)throw new Error("This transaction already has a posted correction reversal.");
+    let originalType:"income"|"expense"|"transfer";
+    try{
+      const meta=JSON.parse(original.sourceReference.slice("MYFIN_UI:".length)) as {type:string};
+      if(meta.type!=="income"&&meta.type!=="expense"&&meta.type!=="transfer")throw new Error("Unsupported transaction type.");
+      originalType=meta.type;
+    }catch{throw new Error("Only MYFIN app transactions can be corrected here.");}
+    const reversalType=originalType==="income"?"expense":originalType==="expense"?"income":"transfer";
+    const digest=await sha256Hex(entityId+":"+entryId+":"+key);
+    const reversal:JournalEntryInput={
+      id:"reversal_"+digest.slice(0,48),entityId,idempotencyKey:key,effectiveDate:date,recordedAt:NOW(),
+      calendarSystem:original.calendarSystem,calendarAlgorithmVersion:original.calendarAlgorithmVersion,
+      sourceReference:"MYFIN_UI:"+JSON.stringify({type:reversalType,category:"Correction reversal",note:"Reversal of "+entryId}),
+      reversesEntryId:entryId,
+      lines:original.lines.map(line=>({accountId:line.accountId,currency:line.currency,debitMinor:line.creditMinor,creditMinor:line.debitMinor,memo:"Correction reversal"}))
+    };
+    return (await postJournalEntry(reversal,this.ledgerRepository(true))).entry;
+  }
+
   private async processStoredCommand(command: FinanceCommandRow): Promise<PostedJournalEntry> {
     const payload = JSON.parse(command.payload_json) as StoredTransactionCommand;
     if (payload.version !== 1 || payload.intent.entityId !== command.entity_id ||
@@ -323,35 +500,7 @@ export class FinanceService {
         { accountId: intent.accountId, currency: intent.currency as JournalEntryInput["lines"][number]["currency"], debitMinor: 0n, creditMinor: BigInt(intent.amountMinor), ...(intent.note ? { memo: intent.note } : {}) }
       ]
     };
-    const result = await postJournalEntry(entry, {
-      transaction: work => this.db.transaction(async connection => work({
-        findPostedByIdempotencyKey: async (entityId, key) => {
-          const rows = await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE entity_id=? AND idempotency_key=? AND status='posted'", [entityId, key]);
-          if (!rows[0]) return null;
-          return this.readPosted(connection, rows[0]);
-        },
-        findPostedById: async id => {
-          const rows = await connection.query<any>("SELECT id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,posted_at,content_hash,reverses_entry_id FROM journal_entries WHERE id=? AND status='posted'", [id]);
-          return rows[0] ? this.readPosted(connection, rows[0]) : null;
-        },
-        assertAccountsBelongToEntity: async (entityId, lines) => {
-          for (const line of lines) {
-            const rows = await connection.query<{ id: string }>("SELECT id FROM accounts WHERE id=? AND entity_id=? AND currency=? AND is_active=1", [line.accountId, entityId, line.currency]);
-            if (!rows.length) throw new Error("Account is missing, inactive, or outside this workspace.");
-          }
-        },
-        insertPostedEntry: async posted => {
-          await connection.run("INSERT INTO journal_entries(id,entity_id,idempotency_key,effective_date,recorded_at,calendar_system,calendar_algorithm_version,source_reference,reverses_entry_id,status,posted_at,content_hash) VALUES(?,?,?,?,?,?,?,?,?,'draft',NULL,NULL)",
-            [posted.id,posted.entityId,posted.idempotencyKey,posted.effectiveDate,posted.recordedAt,posted.calendarSystem,posted.calendarAlgorithmVersion,posted.sourceReference,posted.reversesEntryId ?? null]);
-          for (const [index,line] of posted.lines.entries()) {
-            await connection.run("INSERT INTO journal_lines(id,journal_entry_id,entity_id,account_id,currency,debit_minor,credit_minor,memo) VALUES(?,?,?,?,?,?,?,?)",
-              [posted.id+":"+index,posted.id,posted.entityId,line.accountId,line.currency,line.debitMinor,line.creditMinor,line.memo ?? null]);
-          }
-          const updated = await connection.run("UPDATE journal_entries SET status='posted',posted_at=?,content_hash=? WHERE id=? AND status='draft'", [posted.postedAt,posted.contentHash,posted.id]);
-          if (updated.changes !== 1) throw new Error("Journal posting did not commit exactly one entry.");
-        }
-      }))
-    });
+    const result = await postJournalEntry(entry,this.ledgerRepository());
 
     await this.db.transaction(async connection => {
       const updated = await connection.run(
@@ -376,6 +525,8 @@ export class FinanceService {
       [entityId]
     );
     const output: FinanceTransaction[] = [];
+    const reversedRows=await this.db.query<{reverses_entry_id:string}>("SELECT reverses_entry_id FROM journal_entries WHERE entity_id=? AND status='posted' AND reverses_entry_id IS NOT NULL",[entityId]);
+    const reversedIds=new Set(reversedRows.map(row=>row.reverses_entry_id));
     for (const row of rows) {
       if (!String(row.source_reference).startsWith("MYFIN_UI:")) continue;
       const metadata = JSON.parse(String(row.source_reference).slice(9)) as { type: "income"|"expense"|"transfer"; category: string; note: string };
@@ -384,7 +535,7 @@ export class FinanceService {
       const amountLine = lines.find((line:any) => Number(line.debit_minor) > 0 || Number(line.credit_minor) > 0);
       output.push({ id: row.id, entityId, type: metadata.type, amountMinor: String(amountLine?.debit_minor ?? amountLine?.credit_minor ?? "0"),
         currency: String(amountLine?.currency ?? "ETB"), effectiveDate: row.effective_date, recordedAt: row.recorded_at,
-        accountId: String(cashLine?.account_id ?? ""), category: metadata.category, note: metadata.note });
+        accountId: String(cashLine?.account_id ?? ""), category: metadata.category, note: metadata.note, isReversed:reversedIds.has(String(row.id)) });
     }
     return output;
   }

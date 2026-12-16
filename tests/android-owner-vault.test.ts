@@ -12,6 +12,13 @@ function fake(): NativeOwnerVaultPort {
     hasOwner: vi.fn(async () => ({ hasOwner: false })),
     enroll: vi.fn(async () => active),
     unlock: vi.fn(async () => active),
+    hasPin: vi.fn(async () => ({ hasPin: false })),
+    setPin: vi.fn(async () => undefined),
+    unlockWithPin: vi.fn(async () => active),
+    biometricStatus: vi.fn(async () => ({ enabled: false, available: true })),
+    enableBiometric: vi.fn(async () => undefined),
+    unlockWithBiometric: vi.fn(async () => active),
+    disableBiometric: vi.fn(async () => undefined),
     currentSession: vi.fn(async () => ({ session: active })),
     isUnlocked: vi.fn(async () => ({ unlocked: true })),
     lock: vi.fn(async () => ({ locked: true })),
@@ -29,6 +36,22 @@ describe("Android local owner bridge", () => {
     expect(native.enroll).toHaveBeenCalledWith({ displayName: "Local Owner", locale: "en", credential: "strong-passphrase" });
     expect(native.currentSession).not.toHaveBeenCalled();
   });
+  it("passes PIN setup and unlock directly to native code",async()=>{
+    const native=fake(),vault=new AndroidLocalOwnerVault(native);
+    expect(await vault.hasPin()).toBe(false);
+    await vault.setPin("123456");
+    expect(native.setPin).toHaveBeenCalledWith({pin:"123456"});
+    expect((await vault.unlockWithPin("123456")).owner.ownerId).toBe("owner-1");
+  });
+  it("uses native biometric state and keeps unlock session validation",async()=>{
+    const native=fake(),vault=new AndroidLocalOwnerVault(native);
+    expect(await vault.biometricStatus()).toEqual({enabled:false,available:true});
+    await vault.enableBiometric();
+    expect(native.enableBiometric).toHaveBeenCalledOnce();
+    expect((await vault.unlockWithBiometric()).owner.ownerId).toBe("owner-1");
+    await vault.disableBiometric();
+    expect(native.disableBiometric).toHaveBeenCalledOnce();
+  });
   it("rejects a wrong owner identity and immediately locks the native vault", async () => {
     const native = fake();
     await expect(new AndroidLocalOwnerVault(native).unlock({ ownerId: "different-owner", unlockCredential: "strong-passphrase" })).rejects.toThrow(/does not match/);
@@ -43,6 +66,56 @@ describe("Android local owner bridge", () => {
     await expect(vault.unlock({ ownerId: "", unlockCredential: "wrong-passphrase" })).rejects.toThrow(/Unable to unlock/);
     expect(await vault.currentSession()).toBeNull();
     expect(await vault.isUnlocked()).toBe(false);
+  });
+  it("keeps a correct-passphrase unlock pending through a slow native KDF and validates its eventual session", async () => {
+    vi.useFakeTimers();
+    try {
+      const native = fake();
+      native.unlock = vi.fn(() => new Promise<LocalOwnerSession>(resolve => {
+        setTimeout(() => resolve(active), 20_000);
+      }));
+      const vault = new AndroidLocalOwnerVault(native);
+      let settled = false;
+      const pending = vault.unlock({ ownerId: "", unlockCredential: "correct-passphrase" })
+        .then(session => { settled = true; return session; });
+
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toEqual(active);
+      expect(settled).toBe(true);
+      expect(native.unlock).toHaveBeenCalledWith({ credential: "correct-passphrase" });
+      expect(native.lock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps a correct PIN unlock pending through a slow native KDF and validates its eventual session", async () => {
+    vi.useFakeTimers();
+    try {
+      const native = fake();
+      native.unlockWithPin = vi.fn(() => new Promise<LocalOwnerSession>(resolve => {
+        setTimeout(() => resolve(active), 20_000);
+      }));
+      const vault = new AndroidLocalOwnerVault(native);
+      let settled = false;
+      const pending = vault.unlockWithPin("482913").then(session => {
+        settled = true;
+        return session;
+      });
+
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(pending).resolves.toEqual(active);
+      expect(settled).toBe(true);
+      expect(native.unlockWithPin).toHaveBeenCalledWith({ pin: "482913" });
+      expect(native.lock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("requires unlock again after process restart and clears session on explicit lock", async () => {
     const native = fake();

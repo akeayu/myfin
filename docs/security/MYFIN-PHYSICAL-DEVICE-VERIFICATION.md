@@ -28,9 +28,23 @@ Record handset model, Android version, build SHA, APK SHA-256, date and test out
 - [ ] Record an expense transaction; confirm only expense categories appear and Add New opens the in-app modal.
 - [ ] Confirm custom categories persist after process restart and map to income/expense CoA accounts after posting.
 - [ ] Confirm the Accounts page groups Assets, Liabilities, Equity, Income and Expenses.
-- [ ] Force-stop and reopen; confirm encrypted local data is reopened.
+- [ ] Set a 6–12 digit local PIN from Settings while the owner vault is unlocked; confirm the passphrase remains available.
+- [ ] Lock the vault; verify a wrong PIN is rejected and the correct PIN opens the same encrypted finance database.
+- [ ] Enable biometric unlock; authenticate with the device's enrolled strong biometric and confirm the same database opens.
+- [ ] Cancel biometric authentication and verify the vault remains locked; use PIN/passphrase fallback.
+- [ ] Change or remove the enrolled biometric in Android settings; verify biometric unlock fails closed and passphrase/PIN recovery remains available.
+- [ ] Confirm each quick action, navigation destination, account class and transaction type has its own abstract icon.
+- [ ] Record real income/expense data and confirm the dashboard bar chart, category donut, income/expense pie and six-month trend update from ledger entries.
+- [ ] Confirm charts show an honest empty state when no relevant ledger data exists; no synthetic values are shown.
+- [ ] Switch Amharic/English and verify security controls, chart titles, labels and empty states follow the selected language.
+- [ ] Force-stop and reopen; confirm encrypted local data is reopened and the owner gate returns locked.
 - [ ] Capture screenshots and any errors.
 
 ## Current status
 
 CI emulator acceptance does not replace this handset test. Physical-device validation remains **pending** until the handset model, Android version and actual results are recorded. Remote login, email recovery and subscription checkout are optional compatibility/online features and are not prerequisites for the local-first ledger.
+
+
+## Side-by-side correction validation
+
+The physical-device correction APK is built with application ID `com.myfin.app.devicefix`. Install it alongside the existing `com.myfin.app` application; do not uninstall, clear storage, or overwrite the existing installation. The validation package has a separate Android app sandbox, SQLCipher database and Keystore namespace, so it does not automatically contain the existing finance records. Use synthetic test records in this side-by-side build. A same-package update requires a stable signing certificate matching the installed APK and is not authorized by this validation workflow.

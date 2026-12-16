@@ -156,6 +156,20 @@ public class MyfinKeyVaultPlugin extends Plugin {
         return getContext().getDatabasePath(database + "SQLite.db");
     }
 
+    private boolean hasProtectedDatabaseArtifacts() {
+        java.io.File root = databaseFile("myfin_finance_v2").getParentFile();
+        if (root == null) return false;
+        java.io.File[] files = root.listFiles((directory, name) -> name.startsWith("myfin_") && name.endsWith("SQLite.db"));
+        return files != null && files.length > 0;
+    }
+
+    private boolean hasBusinessDatabaseArtifacts() {
+        java.io.File root = databaseFile("myfin_finance_v2").getParentFile();
+        if (root == null) return false;
+        java.io.File[] files = root.listFiles((directory, name) -> name.startsWith("myfin_business_") && name.endsWith("SQLite.db"));
+        return files != null && files.length > 0;
+    }
+
     private void refuseProvisioningIfDatabaseArtifactsExist(String database) {
         java.io.File file = databaseFile(database);
         String path = file.getAbsolutePath();
@@ -165,7 +179,17 @@ public class MyfinKeyVaultPlugin extends Plugin {
                 throw new IllegalStateException("MYFIN encrypted database artifacts exist but the active Keystore key is missing. Refusing to generate a replacement key; restore the original key and database together.");
             }
         }
+        if (hasProtectedDatabaseArtifacts()) {
+            throw new IllegalStateException("Other protected MYFIN database files exist but the shared Android Keystore key is missing. Refusing to generate a replacement key.");
+        }
     }
+
+    private static final String BUSINESS_PEPPER_ALIAS = "myfin.business.password.pepper.v1";
+    private static final java.util.Set<String> UNLOCKED_BUSINESS_DATABASES =
+        java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final int BUSINESS_PASSWORD_ITERATIONS = 600000;
+    private static final int BUSINESS_MAX_FAILURES = 5;
+    private static final long BUSINESS_BASE_LOCK_MS = 30000L;
 
     private void requireOwnerUnlocked() {
         if (BuildConfig.MYFIN_LOCAL_FIRST && !MyfinOwnerVaultPlugin.isUnlocked()) {
@@ -173,10 +197,173 @@ public class MyfinKeyVaultPlugin extends Plugin {
         }
     }
 
+    private void validateBusinessDatabase(String database) {
+        if (database == null || !database.matches("myfin_business_[a-f0-9]{32}"))
+            throw new IllegalArgumentException("Invalid MYFIN business database identifier.");
+    }
+
+    private String activePreference(String database) {
+        return ACTIVE;
+    }
+    private String pendingPreference(String database) {
+        return PENDING;
+    }
+    private String pendingIdPreference(String database) {
+        return PENDING_ID;
+    }
+    private String businessPreference(String field, String database) {
+        validateBusinessDatabase(database);
+        return "business_" + field + "_" + database;
+    }
+
+    private byte[] businessPasswordVerifier(char[] password, byte[] salt) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(password, salt, BUSINESS_PASSWORD_ITERATIONS, 256);
+        byte[] derived;
+        try { derived = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(); }
+        finally { spec.clearPassword(); }
+        try {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            java.security.Key pepper = store.getKey(BUSINESS_PEPPER_ALIAS, null);
+            if (pepper == null) {
+                javax.crypto.KeyGenerator generator = javax.crypto.KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore");
+                generator.init(new KeyGenParameterSpec.Builder(BUSINESS_PEPPER_ALIAS, KeyProperties.PURPOSE_SIGN)
+                    .setDigests(KeyProperties.DIGEST_SHA256).build());
+                pepper = generator.generateKey();
+            }
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(pepper);
+            return mac.doFinal(derived);
+        } finally { java.util.Arrays.fill(derived, (byte) 0); }
+    }
+
+    private void requireBusinessPassword(String database) {
+        validateBusinessDatabase(database);
+        String mode = prefs().getString(businessPreference("password_mode", database), null);
+        if (!"personal".equals(mode) && !"business".equals(mode))
+            throw new SecurityException("Business vault password mode is not configured.");
+        if ("business".equals(mode) && !UNLOCKED_BUSINESS_DATABASES.contains(database))
+            throw new SecurityException("Unlock this business vault with its business password first.");
+    }
+
+    @PluginMethod
+    public synchronized void configureBusinessPassword(PluginCall call) {
+        char[] password = null;
+        byte[] salt = null, verifier = null;
+        try {
+            requireOwnerUnlocked();
+            String database = call.getString("database", "");
+            validateBusinessDatabase(database);
+            String mode = call.getString("mode", "");
+            if (!"personal".equals(mode) && !"business".equals(mode))
+                throw new IllegalArgumentException("Choose personal-password or business-specific-password access.");
+            String modePreference = businessPreference("password_mode", database);
+            if (prefs().contains(modePreference) || databaseFile(database).exists())
+                throw new IllegalStateException("An existing business vault cannot have its password mode replaced without a verified migration.");
+            if (prefs().getString(PENDING, null) != null)
+                throw new IllegalStateException("Finish the pending owner database-key rotation before registering a business.");
+            SharedPreferences.Editor editor = prefs().edit()
+                .putString(businessPreference("password_mode", database), mode);
+            if ("business".equals(mode)) {
+                String value = call.getString("password", "");
+                if (value.length() < 10 || value.length() > 128)
+                    throw new IllegalArgumentException("Use a business password between 10 and 128 characters.");
+                password = value.toCharArray();
+                salt = new byte[16];
+                new SecureRandom().nextBytes(salt);
+                verifier = businessPasswordVerifier(password, salt);
+                editor.putString(businessPreference("password_salt", database), Base64.encodeToString(salt, Base64.NO_WRAP))
+                    .putString(businessPreference("password_verifier", database), Base64.encodeToString(verifier, Base64.NO_WRAP));
+            } else {
+                editor.remove(businessPreference("password_salt", database))
+                    .remove(businessPreference("password_verifier", database));
+            }
+            if (!editor.commit()) throw new IllegalStateException("Unable to persist business vault password policy.");
+            UNLOCKED_BUSINESS_DATABASES.add(database);
+            call.resolve();
+        } catch (Exception e) { call.reject("Unable to configure business vault password policy.", e); }
+        finally {
+            if (password != null) java.util.Arrays.fill(password, '\0');
+            if (salt != null) java.util.Arrays.fill(salt, (byte) 0);
+            if (verifier != null) java.util.Arrays.fill(verifier, (byte) 0);
+        }
+    }
+
+    @PluginMethod
+    public synchronized void unlockBusinessDatabase(PluginCall call) {
+        char[] password = null;
+        byte[] derived = null, expected = null, actual = null;
+        try {
+            requireOwnerUnlocked();
+            String database = call.getString("database", "");
+            validateBusinessDatabase(database);
+            if (!"business".equals(prefs().getString(businessPreference("password_mode", database), null)))
+                throw new IllegalStateException("This business uses the personal MYFIN password.");
+            long now = System.currentTimeMillis();
+            String lockedKey = businessPreference("locked_until", database);
+            long lockedUntil = prefs().getLong(lockedKey, 0L);
+            if (now < lockedUntil) throw new SecurityException("Business unlock is temporarily unavailable. Wait and try again.");
+            String value = call.getString("password", "");
+            if (value.length() < 10 || value.length() > 128) throw new IllegalArgumentException("Enter the business password.");
+            password = value.toCharArray();
+            byte[] salt = Base64.decode(prefs().getString(businessPreference("password_salt", database), ""), Base64.NO_WRAP);
+            expected = Base64.decode(prefs().getString(businessPreference("password_verifier", database), ""), Base64.NO_WRAP);
+            actual = businessPasswordVerifier(password, salt);
+            boolean valid = java.security.MessageDigest.isEqual(expected, actual);
+            if (!valid) {
+                String failuresKey = businessPreference("failures", database);
+                int failures = prefs().getInt(failuresKey, 0) + 1;
+                long delay = failures < BUSINESS_MAX_FAILURES ? 0L :
+                    Math.min(15 * 60 * 1000L, BUSINESS_BASE_LOCK_MS * (1L << Math.min(8, failures - BUSINESS_MAX_FAILURES)));
+                if (!prefs().edit().putInt(failuresKey, failures).putLong(lockedKey, delay == 0L ? 0L : now + delay).commit())
+                    throw new IllegalStateException("Unable to persist business unlock throttle state.");
+                throw new SecurityException("Incorrect business password.");
+            }
+            if (!prefs().edit().remove(businessPreference("failures", database)).remove(lockedKey).commit())
+                throw new IllegalStateException("Unable to reset business unlock throttle state.");
+            UNLOCKED_BUSINESS_DATABASES.add(database);
+            JSObject result = new JSObject(); result.put("unlocked", true); call.resolve(result);
+        } catch (Exception e) { call.reject(e.getMessage() == null ? "Unable to unlock business vault." : e.getMessage(), e); }
+        finally {
+            if (password != null) java.util.Arrays.fill(password, '\0');
+            if (derived != null) java.util.Arrays.fill(derived, (byte) 0);
+            if (expected != null) java.util.Arrays.fill(expected, (byte) 0);
+            if (actual != null) java.util.Arrays.fill(actual, (byte) 0);
+        }
+    }
+
+    public static void lockAllBusinessDatabases() { UNLOCKED_BUSINESS_DATABASES.clear(); }
+
+    @PluginMethod
+    public synchronized void businessVaultStatus(PluginCall call) {
+        try {
+            String database = call.getString("database", "");
+            validateBusinessDatabase(database);
+            String mode = prefs().getString(businessPreference("password_mode", database), null);
+            JSObject result = new JSObject();
+            result.put("mode", mode == null ? "unconfigured" : mode);
+            result.put("unlocked", UNLOCKED_BUSINESS_DATABASES.contains(database));
+            call.resolve(result);
+        } catch (Exception e) { call.reject("Unable to inspect business vault status.", e); }
+    }
+
+    @PluginMethod
+    public synchronized void lockBusinessDatabase(PluginCall call) {
+        try {
+            String database = call.getString("database", "");
+            validateBusinessDatabase(database);
+            UNLOCKED_BUSINESS_DATABASES.remove(database);
+            JSObject result = new JSObject(); result.put("locked", true); call.resolve(result);
+        } catch (Exception e) { call.reject("Unable to lock business vault.", e); }
+    }
+
     private byte[] activeKey(String database) throws Exception {
         requireOwnerUnlocked();
+        if (database != null && database.startsWith("myfin_business_")) requireBusinessPassword(database);
+        String activePref = activePreference(database);
         trace("ACTIVE_KEY_PREF_READ_BEGIN");
-        String stored = prefs().getString(ACTIVE, null);
+        String stored = prefs().getString(activePref, null);
         trace("ACTIVE_KEY_PREF_READ_COMPLETE stored=" + (stored != null));
         if (stored == null) {
             refuseProvisioningIfDatabaseArtifactsExist(database);
@@ -185,7 +372,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             trace("ACTIVE_KEY_NEW_WRAP_BEGIN");
             String wrapped = Base64.encodeToString(wrap(key), Base64.NO_WRAP);
             trace("ACTIVE_KEY_NEW_WRAP_COMPLETE");
-            if (!prefs().edit().putString(ACTIVE, wrapped).commit())
+            if (!prefs().edit().putString(activePref, wrapped).commit())
                 throw new IllegalStateException("Unable to persist wrapped MYFIN database key.");
             trace("ACTIVE_KEY_NEW_PREF_COMMIT_COMPLETE");
             return key;
@@ -218,9 +405,10 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String database = call.getString("database", "");
             java.io.File file = databaseFile(database);
             if (!file.isFile()) throw new IllegalStateException("The fail-closed probe requires an existing database file.");
-            original = prefs().getString(ACTIVE, null);
+            String activePref = activePreference(database);
+            original = prefs().getString(activePref, null);
             if (original == null) throw new IllegalStateException("The fail-closed probe requires an active wrapped key.");
-            if (!prefs().edit().remove(ACTIVE).commit()) throw new IllegalStateException("Unable to stage missing-key probe.");
+            if (!prefs().edit().remove(activePref).commit()) throw new IllegalStateException("Unable to stage missing-key probe.");
             boolean refused = false;
             try {
                 activeKey(database);
@@ -228,14 +416,14 @@ public class MyfinKeyVaultPlugin extends Plugin {
                 refused = expected.getMessage() != null && expected.getMessage().contains("artifacts exist");
             }
             if (!refused) throw new IllegalStateException("MYFIN silently provisioned a replacement key when an existing database had no active key.");
-            if (prefs().contains(ACTIVE)) throw new IllegalStateException("MYFIN persisted a replacement key during the missing-key probe.");
+            if (prefs().contains(activePref)) throw new IllegalStateException("MYFIN persisted a replacement key during the missing-key probe.");
             JSObject ret = new JSObject();
             ret.put("protected", true);
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("MYFIN missing-key fail-closed probe failed.", e);
         } finally {
-            if (original != null && !prefs().edit().putString(ACTIVE, original).commit()) {
+            if (original != null && !prefs().edit().putString(activePreference(call.getString("database", "")), original).commit()) {
                 android.util.Log.e("MyfinKeyVault", "CRITICAL: unable to restore original wrapped key after debug probe.");
             }
         }
@@ -249,7 +437,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             String database = call.getString("database", "");
             java.io.File file = databaseFile(database);
             if (!file.isFile()) throw new IllegalStateException("The alias-loss probe requires an existing encrypted database file.");
-            String wrapped = prefs().getString(ACTIVE, null);
+            String wrapped = prefs().getString(activePreference(database), null);
             if (wrapped == null) throw new IllegalStateException("The alias-loss probe requires an active wrapped database key.");
             KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
             ks.load(null);
@@ -264,7 +452,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
                     expected.getMessage().contains("wrapping key is missing");
             }
             if (!refused) throw new IllegalStateException("MYFIN did not fail closed after actual Android Keystore alias loss.");
-            if (!wrapped.equals(prefs().getString(ACTIVE, null)))
+            if (!wrapped.equals(prefs().getString(activePreference(database), null)))
                 throw new IllegalStateException("MYFIN modified the existing wrapped database key after alias loss.");
             ks.load(null);
             if (ks.containsAlias(ALIAS))
@@ -394,15 +582,20 @@ public class MyfinKeyVaultPlugin extends Plugin {
     @PluginMethod
     public void prepareDatabaseKeyRotation(PluginCall call) {
         try {
-            if (prefs().getString(PENDING, null) != null) throw new IllegalStateException("A database-key rotation is already pending.");
             String database = call.getString("database", "");
+            if (database.startsWith("myfin_business_") || hasBusinessDatabaseArtifacts())
+                throw new IllegalStateException("Owner database-key rotation is paused while business vault databases exist. A coordinated all-database rotation is required.");
+            String pendingPref = pendingPreference(database);
+            String pendingIdPref = pendingIdPreference(database);
+            if (prefs().getString(pendingPref, null) != null || (!database.startsWith("myfin_business_") && prefs().getString(PENDING, null) != null)) throw new IllegalStateException("A database-key rotation is already pending.");
             byte[] oldKey = activeKey(database);
             byte[] newKey = new byte[KEY_BYTES];
             new SecureRandom().nextBytes(newKey);
             String rotationId = java.util.UUID.randomUUID().toString();
             boolean saved = prefs().edit()
-                .putString(PENDING, Base64.encodeToString(wrap(newKey), Base64.NO_WRAP))
-                .putString(PENDING_ID, rotationId).commit();
+                .putString(pendingPref, Base64.encodeToString(wrap(newKey), Base64.NO_WRAP))
+                .putString(pendingIdPref, rotationId)
+                .putString("pending_rotation_database", database).commit();
             if (!saved) throw new IllegalStateException("Unable to persist staged database-key rotation.");
             JSObject ret = new JSObject();
             ret.put("rotationId", rotationId);
@@ -416,11 +609,16 @@ public class MyfinKeyVaultPlugin extends Plugin {
     public void getPendingDatabaseKeyRotation(PluginCall call) {
         try {
             String database = call.getString("database", "");
-            String pending = prefs().getString(PENDING, null);
+            String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            if (pendingDatabase == null && !database.startsWith("myfin_business_") && prefs().getString(PENDING, null) != null) {
+                pendingDatabase = database;
+                prefs().edit().putString("pending_rotation_database", database).commit();
+            }
+            String pending = database.equals(pendingDatabase) ? prefs().getString(pendingPreference(database), null) : null;
             JSObject ret = new JSObject();
             ret.put("pending", pending != null);
             if (pending != null) {
-                ret.put("rotationId", prefs().getString(PENDING_ID, ""));
+                ret.put("rotationId", prefs().getString(pendingIdPreference(database), ""));
                 ret.put("oldSecret", Base64.encodeToString(activeKey(database), Base64.NO_WRAP));
                 ret.put("newSecret", Base64.encodeToString(unwrap(Base64.decode(pending, Base64.NO_WRAP)), Base64.NO_WRAP));
             }
@@ -433,11 +631,15 @@ public class MyfinKeyVaultPlugin extends Plugin {
         try {
             requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
-            String pendingId = prefs().getString(PENDING_ID, null);
-            String pending = prefs().getString(PENDING, null);
+            String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            if (pendingDatabase == null) throw new IllegalStateException("No pending database was recorded.");
+            String pendingId = prefs().getString(pendingIdPreference(pendingDatabase), null);
+            String pending = prefs().getString(pendingPreference(pendingDatabase), null);
             if (pending == null || pendingId == null || !pendingId.equals(rotationId))
                 throw new IllegalStateException("MYFIN key-rotation receipt does not match the pending operation.");
-            if (!prefs().edit().putString(ACTIVE, pending).remove(PENDING).remove(PENDING_ID).commit())
+            if (!prefs().edit().putString(activePreference(pendingDatabase), pending)
+                .remove(pendingPreference(pendingDatabase)).remove(pendingIdPreference(pendingDatabase))
+                .remove("pending_rotation_database").commit())
                 throw new IllegalStateException("Unable to commit MYFIN database-key rotation.");
             call.resolve();
         } catch (Exception e) { call.reject("Unable to commit MYFIN database-key rotation.", e); }
@@ -448,10 +650,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
         try {
             requireOwnerUnlocked();
             String rotationId = call.getString("rotationId", "");
-            String pendingId = prefs().getString(PENDING_ID, null);
+            String pendingDatabase = prefs().getString("pending_rotation_database", null);
+            if (pendingDatabase == null) throw new IllegalStateException("No pending database was recorded.");
+            String pendingId = prefs().getString(pendingIdPreference(pendingDatabase), null);
             if (pendingId == null || !pendingId.equals(rotationId))
                 throw new IllegalStateException("MYFIN key-rotation receipt does not match the pending operation.");
-            if (!prefs().edit().remove(PENDING).remove(PENDING_ID).commit())
+            if (!prefs().edit().remove(pendingPreference(pendingDatabase)).remove(pendingIdPreference(pendingDatabase))
+                .remove("pending_rotation_database").commit())
                 throw new IllegalStateException("Unable to clear staged MYFIN key rotation.");
             call.resolve();
         } catch (Exception e) { call.reject("Unable to abort MYFIN database-key rotation.", e); }
@@ -511,6 +716,80 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void writeEncryptedBackupFile(PluginCall call) {
+        try {
+            requireOwnerUnlocked();
+            String content = call.getString("content", "");
+            if (content.length() < 64 || content.length() > 100000000)
+                throw new IllegalArgumentException("Invalid encrypted MYFIN backup size.");
+            java.io.File file = new java.io.File(getContext().getCacheDir(), "myfin-encrypted-backup.json");
+            try (java.io.FileOutputStream output = new java.io.FileOutputStream(file, false)) {
+                output.write(content.getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            if (!file.isFile() || file.length() < 64 || file.length() > 100000000)
+                throw new IllegalStateException("Staged encrypted MYFIN backup failed size verification.");
+            JSObject ret = new JSObject();
+            ret.put("saved", true);
+            ret.put("bytes", file.length());
+            call.resolve(ret);
+        } catch (Exception e) { call.reject("Unable to stage encrypted MYFIN backup for export.", e); }
+    }
+
+    @PluginMethod
+    public void exportEncryptedBackupFile(PluginCall call) {
+        try {
+            requireOwnerUnlocked();
+            java.io.File file = new java.io.File(getContext().getCacheDir(), "myfin-encrypted-backup.json");
+            if (!file.isFile() || file.length() < 64 || file.length() > 100000000)
+                throw new IllegalStateException("No complete encrypted MYFIN backup is staged for export.");
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "MYFIN-encrypted-backup.json");
+            startActivityForResult(call, intent, "handleUserEncryptedBackupExport");
+        } catch (Exception e) { call.reject("Unable to open Android encrypted-backup destination picker.", e); }
+    }
+
+    @ActivityCallback
+    private void handleUserEncryptedBackupExport(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result == null || result.getResultCode() != Activity.RESULT_OK ||
+            result.getData() == null || result.getData().getData() == null) {
+            call.reject("Encrypted MYFIN backup export was cancelled; the staged copy remains available for retry.");
+            return;
+        }
+        Uri destination = result.getData().getData();
+        java.io.File source = new java.io.File(getContext().getCacheDir(), "myfin-encrypted-backup.json");
+        long copied = 0;
+        try {
+            requireOwnerUnlocked();
+            if (!source.isFile() || source.length() < 64 || source.length() > 100000000)
+                throw new IllegalStateException("The staged encrypted MYFIN backup is missing or invalid.");
+            long expected = source.length();
+            try (java.io.FileInputStream input = new java.io.FileInputStream(source);
+                 java.io.OutputStream output = getContext().getContentResolver().openOutputStream(destination, "w")) {
+                if (output == null) throw new IllegalStateException("Android did not provide a writable backup destination.");
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, count);
+                    copied += count;
+                }
+                output.flush();
+            }
+            if (copied != expected || copied < 64)
+                throw new IllegalStateException("Encrypted MYFIN backup export size verification failed.");
+            if (!source.delete()) throw new IllegalStateException("Backup was exported but the temporary staging file could not be removed.");
+            JSObject ret = new JSObject();
+            ret.put("saved", true);
+            ret.put("bytes", copied);
+            ret.put("uri", destination.toString());
+            call.resolve(ret);
+        } catch (Exception e) { call.reject("Encrypted MYFIN backup export failed; the staged copy was preserved when possible.", e); }
+    }
+
+    @PluginMethod
     public void exportRecoveryEnvelope(PluginCall call) {
         trace("RECOVERY_EXPORT_CALL_BEGIN");
         char[] passphrase = call.getString("passphrase", "").toCharArray();
@@ -563,7 +842,8 @@ public class MyfinKeyVaultPlugin extends Plugin {
             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(derived, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
             byte[] key = cipher.doFinal(ciphertext);
             if (key.length != KEY_BYTES) throw new IllegalArgumentException("Invalid recovered database key.");
-            String current = prefs().getString(ACTIVE, null);
+            String activePref = activePreference(database);
+            String current = prefs().getString(activePref, null);
             if (current == null) refuseProvisioningIfDatabaseArtifactsExist(database);
             if (current != null) {
                 byte[] currentKey = unwrap(Base64.decode(current, Base64.NO_WRAP));
@@ -573,7 +853,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
                 return;
             }
             String wrapped = Base64.encodeToString(wrap(key), Base64.NO_WRAP);
-            if (!prefs().edit().putString(ACTIVE, wrapped).commit()) throw new IllegalStateException("Unable to persist recovered key.");
+            if (!prefs().edit().putString(activePref, wrapped).commit()) throw new IllegalStateException("Unable to persist recovered key.");
             call.resolve();
         } catch (Exception e) { call.reject("Recovery failed; existing local key was not intentionally changed.", e); }
         finally { if (spec != null) spec.clearPassword(); java.util.Arrays.fill(passphrase, '\0'); }

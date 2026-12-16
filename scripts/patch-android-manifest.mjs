@@ -77,11 +77,13 @@ const lifecycle = [
 for (const [name, marker] of lifecycle) {
   const signature = new RegExp("public\\s+void\\s+" + name + "\\s*\\(");
   if (!signature.test(activity)) {
-    const lockCall = name === "onPause" || name === "onStop" || name === "onDestroy"
-      ? "        MyfinOwnerVaultPlugin.lockForLifecycle();\n" : "";
-    const callback = name === "onStart" || name === "onResume"
-      ? "        super." + name + "();\n        " + marker
-      : lockCall + "        " + marker + "\n        super." + name + "();";
+    // onPause is not an inactivity signal. Activity stops receive a five-minute
+    // grace period; onStart/onResume cancel it when the app returns.
+    const lifecycleCall = name === "onStop" || name === "onDestroy"
+      ? "        MyfinOwnerVaultPlugin.scheduleLifecycleLock();\n"
+      : name === "onStart" || name === "onResume"
+        ? "        MyfinOwnerVaultPlugin.cancelLifecycleLock();\n" : "";
+    const callback = "        super." + name + "();\n" + lifecycleCall + "        " + marker;
     const method = "    @Override\n    public void " + name + "() {\n" + callback + "\n    }";
     const classClose = activity.lastIndexOf("}");
     if (classClose < 0) throw new Error("MainActivity closing brace not found.");
@@ -93,9 +95,13 @@ for (const [name, marker] of lifecycle) {
     if (!activity.includes("NATIVE_ACTIVITY_" + name.toUpperCase())) insertions.push(marker);
     const methodEnd = activity.indexOf("}", openBrace);
     const methodBody = activity.slice(openBrace, methodEnd < 0 ? activity.length : methodEnd);
-    if ((name === "onPause" || name === "onStop" || name === "onDestroy") &&
-        !methodBody.includes("MyfinOwnerVaultPlugin.lockForLifecycle();")) {
-      insertions.push("MyfinOwnerVaultPlugin.lockForLifecycle();");
+    if ((name === "onStop" || name === "onDestroy") &&
+        !methodBody.includes("MyfinOwnerVaultPlugin.scheduleLifecycleLock();")) {
+      insertions.push("MyfinOwnerVaultPlugin.scheduleLifecycleLock();");
+    }
+    if ((name === "onStart" || name === "onResume") &&
+        !methodBody.includes("MyfinOwnerVaultPlugin.cancelLifecycleLock();")) {
+      insertions.push("MyfinOwnerVaultPlugin.cancelLifecycleLock();");
     }
     if (insertions.length) activity = activity.slice(0, openBrace) + "\n        " + insertions.join("\n        ") + activity.slice(openBrace);
   }
@@ -108,6 +114,7 @@ console.log("PASS: onCreate marker insertion is unconditional and plugin-registr
 const appGradlePath = "android/app/build.gradle";
 let appGradle = await readFile(appGradlePath, "utf8");
 const localFirstBuildConfigField = 'buildConfigField "boolean", "MYFIN_LOCAL_FIRST", (!project.hasProperty("myfinLocalFirst") || project.property("myfinLocalFirst").toString().toBoolean()).toString()';
+const deviceValidationSuffix = 'applicationIdSuffix project.hasProperty("myfinCiAcceptance") && project.property("myfinCiAcceptance").toString().toBoolean() ? ".ciacceptance" : (project.hasProperty("myfinDeviceValidation") && project.property("myfinDeviceValidation").toString().toBoolean() ? ".devicefix" : "")';
 if (!/android\s*\{/.test(appGradle)) throw new Error("Android Gradle block not found.");
 if (!appGradle.includes("buildFeatures { buildConfig true }")) {
   appGradle = appGradle.replace(/android\s*\{/, match => match + "\n    buildFeatures { buildConfig true }");
@@ -118,9 +125,13 @@ if (/buildConfigField\s+"boolean",\s*"MYFIN_LOCAL_FIRST"/.test(appGradle)) {
 } else {
   appGradle = appGradle.replace(/defaultConfig\s*\{/, match => match + "\n        " + localFirstBuildConfigField);
 }
+if (!appGradle.includes("applicationIdSuffix")) {
+  appGradle = appGradle.replace(/defaultConfig\s*\{/, match => match + "\n        " + deviceValidationSuffix);
+}
 const nativeDependencies = [
   "    implementation 'net.zetetic:sqlcipher-android:4.17.0@aar'",
-  '    implementation "androidx.sqlite:sqlite:2.4.0"'
+  '    implementation "androidx.sqlite:sqlite:2.4.0"',
+  '    implementation "androidx.biometric:biometric:1.1.0"'
 ];
 const missingNativeDependencies = nativeDependencies.filter(line => !appGradle.includes(line));
 if (missingNativeDependencies.length > 0) {
