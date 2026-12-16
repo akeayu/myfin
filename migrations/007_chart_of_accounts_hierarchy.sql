@@ -26,6 +26,9 @@ WHERE is_posting=1 AND parent_account_id IS NULL;
 DROP TRIGGER IF EXISTS account_identity_no_update;
 CREATE TRIGGER account_core_identity_no_update BEFORE UPDATE OF entity_id,account_type,currency,created_at ON accounts BEGIN SELECT RAISE(ABORT,'account core identity fields are immutable'); END;
 CREATE TRIGGER account_type_currency_locked_after_posting BEFORE UPDATE OF account_type,currency ON accounts WHEN EXISTS(SELECT 1 FROM journal_lines WHERE account_id=OLD.id AND entity_id=OLD.entity_id) BEGIN SELECT RAISE(ABORT,'account type and currency cannot change after posted ledger activity'); END;
+CREATE TRIGGER account_parent_must_be_valid_insert BEFORE INSERT ON accounts WHEN NEW.parent_account_id IS NOT NULL BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM accounts p WHERE p.id=NEW.parent_account_id AND p.entity_id=NEW.entity_id AND p.currency=NEW.currency AND p.is_active=1 AND p.is_posting=0 AND p.account_type=NEW.account_type) THEN RAISE(ABORT,'invalid parent account') END;
+END;
 CREATE TRIGGER account_parent_must_be_valid BEFORE UPDATE OF parent_account_id ON accounts WHEN NEW.parent_account_id IS NOT NULL BEGIN
  SELECT CASE WHEN NEW.parent_account_id=NEW.id THEN RAISE(ABORT,'account cannot parent itself') END;
  SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM accounts p WHERE p.id=NEW.parent_account_id AND p.entity_id=NEW.entity_id AND p.currency=NEW.currency AND p.is_active=1 AND p.is_posting=0 AND p.account_type=NEW.account_type) THEN RAISE(ABORT,'invalid parent account') END;
