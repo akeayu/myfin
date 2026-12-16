@@ -228,3 +228,56 @@ Keep original database names in the new app sandbox. Do not rename databases or 
 ## 9. Immediate next action
 
 Create a new reconciliation branch from the then-current `main` SHA and execute the approved merge sequence there, preserving both feature histories. Resolve the six modified paths and verify the final tree before beginning A3 implementation. Do not merge to `main`, publish, or deploy.
+
+
+## 10. A2 integration execution result — 2026-12-16
+
+**A2 integration sequence: executed on the dedicated reconciliation branch.** The source branches were not merged into `main`.
+
+### 10.1 Branch and commit graph
+
+- Reconciliation branch: `integration/niway-a2-reconciliation`.
+- Branch creation base (then-current `main`): `a1a503b770979b916a3fb03be90eca81ece8236f`.
+- Branding/auth merge commit: `ff50d91ee1ea5617f06ac1cfd869704cee9258f9`; parents are the base `a1a503b770979b916a3fb03be90eca81ece8236f` and branding/auth head `7373e6be6c4e50d2f4288e73107eec26def154c2`.
+- Signing-history merge commit: `4b9494d1f8a97ffa8030894260fb67b2b788688b`; parents are the branding/auth integration commit `ff50d91ee1ea5617f06ac1cfd869704cee9258f9` and signing candidate `4e29630f5d80f3d79e48d606d62ea63c2196f06b`.
+- Final reconciliation resolution commit and **A3 implementation baseline**: `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9` (parent `4b9494d1f8a97ffa8030894260fb67b2b788688b`).
+
+Both source histories are ancestors of the final baseline. GitHub compare reports the final branch as ahead of each source branch with zero commits behind. The recursive final tree contains 140 tracked blobs and is not truncated.
+
+### 10.2 Conflict and tree resolution decisions
+
+The full tree comparison identified 15 divergent paths between the branding/auth and signing-candidate trees. This is broader than the 11-file list returned by the compare endpoint; three files present only on branding/auth were explicitly retained.
+
+- Kept the latest `main` versions of `.github/workflows/a3-check.yml` and `.github/workflows/android-sqlcipher.yml` to retain the newer mainline CI checkout/trigger decisions.
+- Kept the branding/auth version of `.github/workflows/android-owner-vault-acceptance.yml`, excluding the unrelated `fix/niway-auth-diagnostics-perf-base` trigger.
+- Kept the branding/auth versions of `.github/workflows/android-local-first-device-apk.yml`, `app/index.html`, `scripts/patch-android-manifest.mjs`, and `tests/matrix-onboarding-ui-contract.test.ts`. These preserve the report-export workflow and its corresponding tests, as well as the safer existing Gradle failure handling.
+- Kept branding/auth `app/main.ts`. It contains the owner-startup and PIN/biometric/password diagnostic stages while retaining the native CSV/XLSX/PDF report-export integration. The signing-candidate variant removed that export integration and was therefore not used for this path.
+- Kept signing-candidate `capacitor.app.config.ts` and `capacitor.config.ts` for the NIWAY display identity and `www-app` web target. Both retain `com.myfin.app` intentionally until the separately specified cross-package migration is implemented and verified.
+- Combined `package.json`: NIWAY package name and description from the signing candidate, with the required `exceljs`, `jspdf`, `jspdf-autotable`, and Argon2 dependencies retained from branding/auth.
+- Restored branding/auth-only `native/android/MyfinReportExportPlugin.java`, `src/reports/export-builders.ts`, and `tests/report-export-builders.test.ts`; these were absent from the signing-candidate tree.
+- Retained the signing-only `.github/workflows/niway-android-signing-validation.yml` and `scripts/verify-niway-release-apk.sh`, plus the shared NIWAY master assets and brand specification.
+
+### 10.3 Verification and remaining gates
+
+- Final branch head verified: `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9`.
+- Final recursive tree: 140 blobs; `truncated=false`.
+- `app/main.ts`: report-export integration and owner/auth diagnostic stages present.
+- `package.json`: `name=niway`; export dependencies and Argon2 dependency present.
+- Capacitor display identity: NIWAY; application ID deliberately remains `com.myfin.app` at this A2 baseline.
+- Signing validation workflow and APK verifier are present and still assert the current old package ID. They must be updated during A3 when the target package is implemented.
+- No GitHub Actions runs or status checks were returned for the final baseline SHA. Build, unit tests, emulator acceptance, signing, and exact-SHA validation are therefore **not yet proven**.
+- PR #28 is closed as merged into the reconciliation branch with merge commit `ff50d91ee1ea5617f06ac1cfd869704cee9258f9`.
+- PR #27 remains open and draft against `main`; it was not merged or retargeted.
+- `main` was not moved by the integration operation. No release, publication, or deployment occurred.
+
+### 10.4 Updated phase status
+
+| Phase | Status |
+|---|---|
+| A1 source inventory and branch-specific naming scan | Complete |
+| A2 branch reconciliation and encrypted migration contract | Complete |
+| A3 implementation | Not started; baseline is `656c49a75270f6c6c0a9dedfaf70a9ffab3cacd9` |
+| A4 exact-SHA validation | Pending A3 implementation |
+| A5 merge to `main`, release, and deployment | Not authorized |
+
+The A3 implementation must start from the exact baseline SHA above. Do not substitute either original feature-branch SHA or the earlier signed APK SHA.
