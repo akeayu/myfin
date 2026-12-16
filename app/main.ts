@@ -607,7 +607,7 @@ function navigate(page: string) {
   state.page = page;
   document.querySelectorAll(".page").forEach(node => node.classList.toggle("active", node.id === page));
   document.querySelectorAll<HTMLElement>("[data-go]").forEach(node => node.classList.toggle("active", node.dataset.go === page));
-  if (state.ready && ["transactions", "accounts", "reports"].includes(page)) render();
+  if (state.ready && ["dashboard", "transactions", "accounts", "reports"].includes(page)) render();
   if (page === "budgets" && state.ready) void refreshBudgets().catch(error => toast(error instanceof Error ? error.message : "Budgets could not be loaded."));
   if (page === "reports" && state.ready) void renderStrategicPlan();
   if (page === "profile" && state.ready) {
@@ -760,6 +760,7 @@ function render() {
   $("today").textContent = todayLabel + " · " + (state.entity==="personal"?"የግል የሥራ ቦታ":"የንግድ የሥራ ቦታ");
   $("workspaceContext").textContent=state.entity==="personal"?"የግል የሥራ ቦታ":(activeBusinessVault?.profile.displayName??"የንግድ የሥራ ቦታ");
   if (state.page === "reports") renderReports(income,expense);
+  else if (state.page === "dashboard") renderCharts(income,expense);
   applyLanguage($<HTMLSelectElement>("language").value==="en"?"en":"am");
   console.info("MYFIN_RENDER_TIMING:"+state.page+"_ms",Math.round(performance.now()-renderStarted));
 }
