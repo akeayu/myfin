@@ -564,6 +564,9 @@ function applyLanguage(language: "am"|"en") {
   });
   Object.assign(translations,{
     "Move existing MYFIN data to NIWAY":"ያለውን የMYFIN ውሂብ ወደ NIWAY ያስተላልፉ",
+    "Create one authenticated bundle containing your personal ledger and every registered business ledger. Unlock each business vault before exporting if it uses a separate password. This export does not remove or modify MYFIN data.":"የግል እና ሁሉንም የተመዘገቡ የንግድ መዝገቦች የያዘ በማረጋገጫ የተጠበቀ ጥቅል ይፍጠሩ። የተለየ የይለፍ ቃል የሚጠይቅ የንግድ ማከማቻ ካለ ከማውጣትዎ በፊት ይክፈቱት። ይህ ማውጣት MYFIN ውሂብን አያስወግድም ወይም አይቀይርም።",
+    "Confirm migration passphrase":"የማስተላለፊያ የይለፍ ሐረጉን ያረጋግጡ",
+    "Keep the passphrase separately. It is not stored by either application.":"የይለፍ ሐረጉን በተለየ ቦታ ያስቀምጡ። በሁለቱም መተግበሪያዎች አይቀመጥም።",
     "Import your encrypted personal and business workspaces before a new finance database is created. Your old MYFIN installation remains unchanged.":"አዲስ የፋይናንስ ዳታቤዝ ከመፈጠሩ በፊት የተመሰጠሩ የግልና የንግድ የሥራ ቦታዎችን ያስገቡ። የድሮው MYFIN መተግበሪያ አይቀየርም።",
     "Migration passphrase · 12+ characters":"የማስተላለፊያ የይለፍ ሐረግ · 12+ ቁምፊዎች",
     "Choose encrypted migration bundle":"የተመሰጠረ የማስተላለፊያ ጥቅል ይምረጡ",

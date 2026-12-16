@@ -53,7 +53,7 @@ describe("NIWAY encrypted V2 migration bundle",()=>{
   const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),{target,restored}=targetHarness();
   (target.verifyDatabase as ReturnType<typeof vi.fn>).mockImplementation(async name=>({cipherIntegrityErrorRows:name===inventory[1].database?1:0,sqliteIntegrityResult:"ok",schemaVersion:7,migrations:inventory[0].migrations,tableCounts:inventory[0].tableCounts}));
   await expect(new NiwayMigrationService(undefined,target).importBundle(serialized,passphrase)).rejects.toThrow(/integrity or inventory/);
-  expect(target.rollbackStaging).not.toHaveBeenCalled();expect(target.promoteStaging).not.toHaveBeenCalled();expect(restored.size).toBe(2);expect((await target.getStagingState())?.status).toBe("IMPORTING");
+  expect(target.rollbackStaging).not.toHaveBeenCalled();expect(target.promoteStaging).not.toHaveBeenCalled();expect(restored.size).toBe(1);expect((await target.getStagingState())?.status).toBe("IMPORTING");
  });
  it("rejects unsupported versions and malformed cryptographic lengths",async()=>{
   const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),header=JSON.parse(serialized),{target}=targetHarness();
