@@ -1,4 +1,5 @@
 name: MYFIN Android package and exact-SHA emulator acceptance
+# Keep the integration branch eligible for exact-SHA package acceptance.
 on:
   push:
     branches:
