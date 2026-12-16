@@ -189,6 +189,8 @@ describe("durable finance accounts and transactions",()=>{
     expect((await service.listAccounts("personal")).find(x=>x.id===parent.id)).toMatchObject({isPosting:false,description:"Short-term resources"});
     expect((await service.listAccounts("personal")).find(x=>x.id===child.id)).toMatchObject({parentAccountId:parent.id,isPosting:true,normalBalance:"debit"});
     await expect(service.createAccount({entityId:"personal",name:"Wrong class",accountType:"liability",parentAccountId:parent.id})).rejects.toThrow(/same account type/i);
+    const usdParent=await service.createAccount({entityId:"personal",name:"USD cash group",accountType:"asset",currency:"USD",isPosting:false});
+    await expect(service.createAccount({entityId:"personal",name:"ETB under USD",accountType:"asset",currency:"ETB",parentAccountId:usdParent.id})).rejects.toThrow(/same currency/i);
   });
   it("rejects circular parent changes and duplicate codes while preserving account IDs",async()=>{
     const parent=await service.createAccount({entityId:"personal",name:"Asset group",accountType:"asset",isPosting:false});
