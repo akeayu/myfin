@@ -898,7 +898,7 @@ async function boot() {
       await localOwnerVault.lock().catch(() => undefined);
       $("application").hidden = true;
       $("ownerLockButton").hidden = true;
-      showLocalOwnerGate(true);
+      await showLocalOwnerGate(true);
       authError("Workspace startup failed at " + startupStage + ": " + message);
       console.error("MYFIN_LOCAL_FIRST_STARTUP:FAIL_CLOSED", { stage: startupStage, error });
       return;
