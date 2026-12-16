@@ -14,6 +14,18 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(native).toContain("Biometric enrollment is no longer valid");
   });
 
+  it("keeps backup import out of authentication and prevents duplicate startup migrations", async () => {
+    const html = await readRepoFile("app/index.html");
+    const app = await readRepoFile("app/main.ts");
+    expect(html).not.toContain("ownerBackupFile");
+    expect(html).not.toContain("ownerUnlockBackupFile");
+    expect(html).not.toContain("Restore an encrypted backup (optional)");
+    expect(app).not.toContain("restoreSelectedBackup");
+    expect(app.match(/id:"006_business_vault_registry\.sql"/g)).toHaveLength(1);
+    expect(app).toContain("await applyAsyncMigrations(db, FINANCE_MIGRATIONS);");
+    expect(app).not.toContain("...FINANCE_MIGRATIONS,");
+  });
+
   it("checks the registered USD account code on first install and after process restart", async () => {
     const main = await readRepoFile("app/main.ts");
     expect(main.match(/account\.code==="4000-USD"&&account\.currency==="USD"/g)).toHaveLength(2);
