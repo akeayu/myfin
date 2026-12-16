@@ -20,7 +20,7 @@ describe("MYFIN dual-calendar strategic calendar",()=>{
   expect(strategicCalendarPeriod("annual",anchor).endDate).toBe(anchor);
  });
  it("builds five annual periods without changing canonical Gregorian dates",()=>{
-  const plan={startDate:"2026-09-11",endDate:"2031-09-10",calendarSystem:"ETHIOPIAN" as const},ec=buildFiveYearStrategicCalendar(plan,"ETHIOPIAN","am","2028-01-01"),gc=buildFiveYearStrategicCalendar(plan,"GREGORIAN","en","2028-01-01");
+  const plan={startDate:"2026-09-11",endDate:"2031-09-11",calendarSystem:"ETHIOPIAN" as const},ec=buildFiveYearStrategicCalendar(plan,"ETHIOPIAN","am","2028-01-01"),gc=buildFiveYearStrategicCalendar(plan,"GREGORIAN","en","2028-01-01");
   expect(ec).toHaveLength(5);expect(ec[0]?.startDate).toBe(plan.startDate);expect(ec[4]?.endDate).toBe(plan.endDate);expect(ec[1]?.label).toContain("ዓ.ም.");
   expect(gc).toHaveLength(5);expect(gc.every(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.startDate))).toBe(true);expect(ec.filter(x=>x.progress==="current")).toHaveLength(1);
  });
