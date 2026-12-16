@@ -14,6 +14,20 @@ on:
       - 'vite*.ts'
       - 'package.json'
       - '.github/workflows/niway-android-signing-validation.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'src/**'
+      - 'native/android/**'
+      - 'scripts/**'
+      - 'migrations/**'
+      - 'tests/**'
+      - 'capacitor*.ts'
+      - 'vite*.ts'
+      - 'package.json'
+      - '.github/workflows/niway-android-signing-validation.yml'
   workflow_dispatch:
     inputs:
       target_sha:
@@ -23,19 +37,19 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: niway-signing-validation-${{ inputs.target_sha || github.sha }}
+  group: niway-signing-validation-${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 jobs:
   signed-apk-validation:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      NIWAY_TARGET_SHA: ${{ inputs.target_sha || github.sha }}
+      NIWAY_TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact candidate SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha || github.sha }}
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Verify exact checkout and initialize evidence
         shell: bash
@@ -165,7 +179,7 @@ jobs:
           grep -q '^Verifies$' artifacts/apk-signature-verification.txt
           grep -Eq 'V[0-9]+ Signer: certificate SHA-256 digest:' artifacts/apk-signature-verification.txt
           expected_cert="$(awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}' artifacts/signing-certificate-public-metadata.txt)"
-          actual_cert="$(sed -nE 's/.*Signer: certificate SHA-256 digest: ([0-9A-Fa-f]+).*/\\1/p' artifacts/apk-signature-verification.txt | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          actual_cert="$(awk -F': ' '/Signer: certificate SHA-256 digest:/ {print tolower($2); exit}' artifacts/apk-signature-verification.txt)"
           test -n "$expected_cert"
           test -n "$actual_cert"
           test "$expected_cert" = "$actual_cert"
