@@ -187,6 +187,100 @@ async function sha256(value: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** Returns true only after the outer trigger BEGIN/END pair is closed. */
+function hasCompleteTrigger(sql: string): boolean {
+  let depth = 0;
+  let i = 0;
+  while (i < sql.length) {
+    const char = sql[i]!;
+    if (char === "'" || char === '"' || char === "`") {
+      const quote = char;
+      i++;
+      while (i < sql.length) {
+        if (sql[i] === quote) {
+          if (sql[i + 1] === quote) { i += 2; continue; }
+          i++;
+          break;
+        }
+        if (sql[i] === "\\" && quote !== "'") i++;
+        i++;
+      }
+      continue;
+    }
+    if (char === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < sql.length && sql[i] !== "\n") i++;
+      continue;
+    }
+    if (char === "/" && sql[i + 1] === "*") {
+      i += 2;
+      while (i < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) i++;
+      i = Math.min(sql.length, i + 2);
+      continue;
+    }
+    if (/[A-Za-z_]/.test(char)) {
+      const start = i++;
+      while (i < sql.length && /[A-Za-z0-9_]/.test(sql[i]!)) i++;
+      const token = sql.slice(start, i).toUpperCase();
+      if (token === "BEGIN" || token === "CASE") depth++;
+      else if (token === "END" && depth > 0) {
+        depth--;
+        if (depth === 0) {
+          while (i < sql.length && /\s/.test(sql[i]!)) i++;
+          if (sql[i] === ";") return true;
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+  return false;
+}
+
+/** Execute migration statements without splitting SQLite trigger bodies at internal semicolons. */
+async function executeMigrationSql(tx: AsyncSqliteDatabase, sql: string): Promise<void> {
+  const lines = sql.split(/\r?\n/);
+  let ordinary = "";
+  let trigger = "";
+  let inTrigger = false;
+  const flushOrdinary = async (): Promise<void> => {
+    const statements = ordinary.split(";");
+    ordinary = statements.pop() ?? "";
+    for (const statement of statements) {
+      if (statement.trim()) await tx.execute(statement.trim());
+    }
+  };
+  for (const line of lines) {
+    if (!inTrigger && /^\s*CREATE\s+TRIGGER\b/i.test(line)) {
+      await flushOrdinary();
+      inTrigger = true;
+      trigger = line + "\n";
+      if (hasCompleteTrigger(trigger)) {
+        await tx.run(trigger.trim());
+        trigger = "";
+        inTrigger = false;
+      }
+      continue;
+    }
+    if (inTrigger) {
+      trigger += line + "\n";
+      if (hasCompleteTrigger(trigger)) {
+        await tx.run(trigger.trim());
+        trigger = "";
+        inTrigger = false;
+      }
+    } else {
+      // SQL line comments are not executable statements. Drop them before
+      // semicolon buffering so comment text cannot be sent to SQLite.
+      if (/^\s*--/.test(line)) continue;
+      ordinary += line + "\n";
+      await flushOrdinary();
+    }
+  }
+  if (inTrigger) throw new Error("Unterminated SQLite trigger in migration.");
+  if (ordinary.trim()) await tx.execute(ordinary.trim());
+}
+
 /** Applies immutable migrations using asynchronous plugin operations. */
 export async function applyAsyncMigrations(db: AsyncSqliteDatabase, migrations: readonly AsyncSqlMigration[]): Promise<AppliedAsyncMigration[]> {
   await db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)");
@@ -204,7 +298,7 @@ export async function applyAsyncMigrations(db: AsyncSqliteDatabase, migrations: 
       continue;
     }
     await db.transaction(async tx => {
-      await tx.execute(migration.sql);
+      await executeMigrationSql(tx, migration.sql);
       await tx.run("INSERT INTO schema_migrations(id, checksum, applied_at) VALUES(?,?,?)", [migration.id, checksum, new Date().toISOString()]);
     });
   }

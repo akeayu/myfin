@@ -14,6 +14,10 @@ export interface RecoveryEnvelopeV1 {
 
 interface NativeKeyVault {
   getOrCreateDatabaseKey(options: { database: string }): Promise<{ secret: string }>;
+  configureBusinessPassword(options: { database: string; mode: "personal" | "business"; password?: string }): Promise<void>;
+  unlockBusinessDatabase(options: { database: string; password: string }): Promise<{ unlocked: boolean }>;
+  lockBusinessDatabase(options: { database: string }): Promise<{ locked: boolean }>;
+  businessVaultStatus(options: { database: string }): Promise<{ mode: "unconfigured" | "personal" | "business"; unlocked: boolean }>;
   verifyMissingKeyFailsClosed(options: { database: string }): Promise<{ protected: boolean }>;
   verifyKeystoreAliasLossFailsClosed(options: { database: string }): Promise<{ protected: boolean; aliasAbsent: boolean; wrappedKeyPreserved: boolean }>;
   getKeystoreDiagnostics(): Promise<{ insideSecureHardware: boolean; securityLevel: string; strongBoxBacked: boolean; androidApi: number; deviceModel: string }>;
@@ -25,6 +29,9 @@ interface NativeKeyVault {
   abortDatabaseKeyRotation(options: { rotationId: string }): Promise<void>;
   writeSmokeBackupFile(options: { content: string }): Promise<{ saved: boolean }>;
   readSmokeBackupFile(): Promise<{ content: string | null }>;
+  exportSmokeBackupFile(): Promise<{ saved: boolean; bytes: number; uri: string }>;
+  writeEncryptedBackupFile(options: { content: string }): Promise<{ saved: boolean; bytes: number }>;
+  exportEncryptedBackupFile(): Promise<{ saved: boolean; bytes: number; uri: string }>;
   verifyDatabaseKey(options: { database: string; secret: string }): Promise<{
     valid: boolean;
     cipherIntegrityErrorRows: number;
@@ -33,6 +40,8 @@ interface NativeKeyVault {
 }
 
 const nativeVault = registerPlugin<NativeKeyVault>("MyfinKeyVault");
+interface NativeSmokeMarker { emit(options: { message: string }): Promise<void> }
+const nativeSmokeMarker = registerPlugin<NativeSmokeMarker>("MyfinSmokeMarker");
 
 function requireAndroid(): void {
   if (!/android/i.test(globalThis.navigator?.userAgent ?? "")) {
@@ -73,6 +82,36 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     return result.secret;
   }
 
+  async configureBusinessPassword(database: string, mode: "personal" | "business", password?: string): Promise<void> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    if (mode === "business" && (!password || password.length < 10 || password.length > 128)) {
+      throw new Error("Use a business password between 10 and 128 characters.");
+    }
+    await nativeVault.configureBusinessPassword({ database, mode, ...(password ? { password } : {}) });
+  }
+
+  async unlockBusinessDatabase(database: string, password: string): Promise<void> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    if (password.length < 10 || password.length > 128) throw new Error("Enter the business password.");
+    const result = await nativeVault.unlockBusinessDatabase({ database, password });
+    if (result.unlocked !== true) throw new Error("Business vault did not confirm unlock.");
+  }
+
+  async lockBusinessDatabase(database: string): Promise<void> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    const result = await nativeVault.lockBusinessDatabase({ database });
+    if (result.locked !== true) throw new Error("Business vault did not confirm lock.");
+  }
+
+  async businessVaultStatus(database: string): Promise<{ mode: "unconfigured" | "personal" | "business"; unlocked: boolean }> {
+    requireAndroid();
+    if (!/^myfin_business_[a-f0-9]{32}$/.test(database)) throw new Error("Invalid business database identifier.");
+    return nativeVault.businessVaultStatus({ database });
+  }
+
   async exportRecoveryEnvelope(passphrase: string, database: string): Promise<RecoveryEnvelopeV1> {
     requireAndroid();
     if (passphrase.length < 12) throw new Error("Use a recovery passphrase of at least 12 characters.");
@@ -96,6 +135,20 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     return nativeVault.getKeystoreDiagnostics();
   }
 
+  async stageEncryptedBackup(content: string): Promise<void> {
+    requireAndroid();
+    if (content.length < 64 || content.length > 100000000) throw new Error("Encrypted MYFIN backup size is invalid.");
+    const result = await nativeVault.writeEncryptedBackupFile({ content });
+    if (result.saved !== true || result.bytes < 64) throw new Error("Android did not stage the encrypted MYFIN backup.");
+  }
+
+  async exportEncryptedBackupFile(): Promise<{ saved: boolean; bytes: number; uri: string }> {
+    requireAndroid();
+    const result = await nativeVault.exportEncryptedBackupFile();
+    if (result.saved !== true || result.bytes < 64 || !result.uri) throw new Error("Android did not confirm encrypted backup export.");
+    return result;
+  }
+
   async verifyDatabaseKey(database: string, secret: string): Promise<boolean> {
     requireAndroid();
     try {
@@ -103,17 +156,15 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
       const valid = result.valid === true &&
         result.cipherIntegrityErrorRows === 0 &&
         result.sqliteIntegrityResult === "ok";
-      // Publish only non-secret integrity evidence so the Android smoke gate
-      // can independently inspect the exact SQLCipher and SQLite results.
-      console.info(
-        "MYFIN_SQLCIPHER_VERIFY database=" + database +
-        " cipherIntegrityErrorRows=" + String(result.cipherIntegrityErrorRows) +
-        " sqliteIntegrityResult=" + String(result.sqliteIntegrityResult) +
-        " valid=" + String(valid)
-      );
+      // Publish only fixed, non-secret acceptance evidence through the native
+      // marker allowlist. Never forward SQLCipher/plugin diagnostics to WebView Logcat.
+      if (valid && (database === "myfin_android_smoke" || database === "myfin_journal_smoke")) {
+        const message = "MYFIN_SQLCIPHER_VERIFY database=" + database +
+          " cipherIntegrityErrorRows=0 sqliteIntegrityResult=ok valid=true";
+        await nativeSmokeMarker.emit({ message }).catch(() => undefined);
+      }
       return valid;
     } catch {
-      console.error("MYFIN_SQLCIPHER_VERIFY_ERROR database=" + database);
       return false;
     }
   }
@@ -122,6 +173,13 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
     requireAndroid();
     const result = await nativeVault.writeSmokeBackupFile({ content });
     if (!result.saved) throw new Error("Android did not persist the encrypted MYFIN smoke backup.");
+  }
+
+  async exportSmokeBackupFile(): Promise<{ saved: boolean; bytes: number }> {
+    requireAndroid();
+    const result = await nativeVault.exportSmokeBackupFile();
+    if (result.saved !== true || result.bytes < 64) throw new Error("Android did not confirm a complete encrypted backup export.");
+    return { saved: true, bytes: result.bytes };
   }
 
   async readSmokeBackupFile(): Promise<string | null> {

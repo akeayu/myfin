@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-set -x
 
 CONTROL_APK="build/webview-control/app/build/outputs/apk/debug/app-debug.apk"
 CONTROL_PACKAGE="org.myfin.webviewcontrol"
@@ -31,7 +30,7 @@ timeout 120s adb shell am start -n "$CONTROL_PACKAGE/.MainActivity"
 
 seen=0
 for attempt in $(seq 1 90); do
-  log="$(timeout 20s adb logcat -d -v brief -t 4000 2>/dev/null || true)"
+  log="$(timeout 20s adb logcat -b main -d -v brief -s WEBVIEW_CONTROL:I -t 1000 2>/dev/null || true)"
   if grep -Fq "$MARKER" <<<"$log"; then
     seen=1
     break
@@ -46,8 +45,7 @@ if [ "$seen" -ne 1 ]; then
   echo "FAIL: standalone WebView control did not emit its JavaScript execution marker."
   timeout 30s adb shell dumpsys activity exit-info "$CONTROL_PACKAGE" 2>&1 | tail -n 120 || true
   timeout 30s adb shell dumpsys webviewupdate 2>&1 || true
-  timeout 30s adb logcat -b crash -d -v threadtime 2>&1 | tail -n 300 || true
-  timeout 30s adb logcat -b all -d -v threadtime -t 12000 2>&1 | grep -Ei 'webview|chromium|crash|fatal|sigtrap|org[.]myfin|renderer|tombstone|libc|DEBUG' | tail -n 1000 || true
+  timeout 20s adb logcat -b main -d -v brief -s WEBVIEW_CONTROL:I -t 1000 2>&1 | tail -n 40 || true
   exit 1
 fi
 
@@ -57,7 +55,7 @@ if timeout 10s adb shell pidof "$CONTROL_PACKAGE" >/dev/null 2>&1; then
   echo "PASS: standalone control process and renderer host remained alive for 10 seconds."
 else
   echo "FAIL: standalone control process exited after JavaScript execution."
-  timeout 30s adb logcat -b crash -d -v threadtime 2>&1 | tail -n 300 || true
+  timeout 20s adb logcat -b main -d -v brief -s WEBVIEW_CONTROL:I -t 1000 2>&1 | tail -n 40 || true
   exit 1
 fi
 
