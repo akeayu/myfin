@@ -26,6 +26,12 @@ The native plugin stores `files/niway-migration/journal.json` using fsynced temp
 
 A process interruption does not automatically delete partially imported data. On resume, the same authenticated bundle can be selected again. A database that exists but missed its final checkpoint is re-opened and checked against the authenticated schema version, migration checksums, table counts, SQLCipher page integrity, and SQLite integrity before it is marked verified. An explicit abort removes only the staged NIWAY databases and their staged wrapped key; it cannot touch the old app sandbox.
 
+### V1 compatibility and V2 migration
+
+- The first-run gate accepts existing `MYFIN-ENCRYPTED-BACKUP` V1 files for the personal database. The legacy 600,000-iteration PBKDF2/AES-GCM reader is retained and its restore is wrapped in the same durable NIWAY staging journal and integrity checks.
+- V1 is single-database only; it cannot restore business ledgers. The UI directs users to use a V2 bundle for the complete personal-plus-business migration.
+- V2 remains the preferred path and includes every registered business database, its migration/checksum inventory, table counts, and non-secret owner metadata.
+
 ### Startup and owner/business re-enrollment
 
 - The first-run migration gate runs before the normal local finance database boot path. The user must import or explicitly choose a fresh workspace.

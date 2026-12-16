@@ -309,7 +309,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             }
             org.json.JSONObject journal = new org.json.JSONObject(new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
             org.json.JSONArray databases = journal.optJSONArray("databases");
-            if (!"PROMOTED".equals(journal.optString("status")) || databases == null || !databases.toList().contains(database))
+            if (!"PROMOTED".equals(journal.optString("status")) || databases == null || !migrationJsonArrayContains(databases, database))
                 throw new SecurityException("The promoted NIWAY migration does not authorize this business database.");
             String mode = call.getString("mode", "");
             if (!"personal".equals(mode) && !"business".equals(mode)) throw new IllegalArgumentException("Invalid migrated business password mode.");
@@ -429,6 +429,12 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     
+    private static boolean migrationJsonArrayContains(org.json.JSONArray array, String value) {
+        if (array == null) return false;
+        for (int i = 0; i < array.length(); i++) if (value.equals(array.optString(i))) return true;
+        return false;
+    }
+
     @PluginMethod
     public synchronized void getMigrationDatabaseKey(PluginCall call) {
         try {
@@ -445,7 +451,7 @@ public class MyfinKeyVaultPlugin extends Plugin {
             }
             org.json.JSONObject journal = new org.json.JSONObject(new String(journalBytes, java.nio.charset.StandardCharsets.UTF_8));
             org.json.JSONArray databases = journal.optJSONArray("databases");
-            if (!"IMPORTING".equals(journal.optString("status")) || databases == null || !databases.toList().contains(database))
+            if (!"IMPORTING".equals(journal.optString("status")) || databases == null || !migrationJsonArrayContains(databases, database))
                 throw new SecurityException("The active migration journal does not authorize this database.");
             String wrapped = prefs().getString(ACTIVE, null);
             if (wrapped == null) throw new IllegalStateException("The recovered NIWAY database key has not been staged.");

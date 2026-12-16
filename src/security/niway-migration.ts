@@ -123,7 +123,7 @@ function validateRecoveryEnvelope(envelope: RecoveryEnvelopeV1): void {
 }
 function validateDatabasePayload(item: DatabaseEntry): void {
   validateRecoveryEnvelope(item.recovery);
-  if (typeof item.expData !== "string" || base64ToBytes(item.expData.replace(/\\s/g, "")).length < 32) {
+  if (typeof item.expData !== "string" || base64ToBytes(item.expData.replace(/\s/g, "")).length < 32) {
     throw new Error("Invalid encrypted database payload for " + item.database);
   }
 }
@@ -182,6 +182,69 @@ export class NiwayMigrationService {
       salt: bytesToBase64(salt), nonce: bytesToBase64(nonce), ciphertext: bytesToBase64(new Uint8Array(ciphertext))
     };
     return JSON.stringify(result);
+  }
+
+  async importLegacyV1Backup(serialized: string, passphrase: string): Promise<{ readonly restoredDatabases: readonly string[] }> {
+    if (!this.target) throw new Error("Migration import is unavailable in this application context.");
+    requirePassphrase(passphrase);
+    if (serialized.length > 100_000_000) throw new Error("MYFIN V1 backup exceeds the supported import size.");
+    let backup: { magic: string; version: number; kdf: string; iterations: number; cipher: string; salt: string; iv: string; ciphertext: string };
+    try { backup = JSON.parse(serialized); }
+    catch { throw new Error("MYFIN V1 backup is not valid JSON."); }
+    if (backup.magic !== "MYFIN-ENCRYPTED-BACKUP" || backup.version !== 1 ||
+      backup.kdf !== KDF || backup.iterations !== ITERATIONS || backup.cipher !== CIPHER) {
+      throw new Error("Unsupported legacy MYFIN V1 backup format.");
+    }
+    const salt = base64ToBytes(backup.salt), iv = base64ToBytes(backup.iv), ciphertext = base64ToBytes(backup.ciphertext);
+    if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16) throw new Error("MYFIN V1 backup cryptographic field lengths are invalid.");
+    const key = await deriveKey(passphrase, salt);
+    let clear: ArrayBuffer;
+    try { clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buffer(iv) }, key, buffer(ciphertext)); }
+    catch { throw new Error("MYFIN V1 backup authentication failed; verify the passphrase and file integrity."); }
+    let payload: {
+      magic: string; version: number; database: string; createdAt: string;
+      recovery: RecoveryEnvelopeV1; sqliteExport: Record<string, unknown>;
+    };
+    try { payload = JSON.parse(decoder.decode(clear)); }
+    catch { throw new Error("MYFIN V1 backup payload is malformed."); }
+    if (payload.magic !== "MYFIN-ENCRYPTED-BACKUP" || payload.version !== 1 ||
+      payload.database !== PERSONAL_DB || !Number.isFinite(Date.parse(payload.createdAt)) ||
+      typeof payload.sqliteExport?.expData !== "string" ||
+      base64ToBytes(payload.sqliteExport.expData.replace(/\s/g, "")).length < 32) {
+      throw new Error("MYFIN V1 backup payload is invalid or is not the personal finance database. Use a V2 bundle for all business workspaces.");
+    }
+    validateRecoveryEnvelope(payload.recovery);
+    const digest = await crypto.subtle.digest("SHA-256", encoder.encode(serialized));
+    const bundleId = "V1" + bytesToBase64(new Uint8Array(digest)).replace(/=+$/g, "").slice(0, 42);
+    const names = [PERSONAL_DB];
+    const staging = await this.target.getStagingState();
+    if (staging?.status === "PROMOTED" && staging.bundleId === bundleId) return { restoredDatabases: names };
+    if (staging?.status === "IMPORTING" && (staging.bundleId !== bundleId || JSON.stringify([...staging.databases].sort()) !== JSON.stringify(names))) {
+      throw new Error("A different NIWAY migration is already staged. Resume or explicitly abort it first.");
+    }
+    if (staging?.status !== "IMPORTING") {
+      if (await this.target.hasDatabase(PERSONAL_DB)) throw new Error("Restore refused: the NIWAY personal database already exists.");
+      await this.target.beginStaging(bundleId, names);
+    }
+    if (await this.target.hasDatabase(PERSONAL_DB)) {
+      const existing = await this.target.verifyDatabase(PERSONAL_DB);
+      if (existing.cipherIntegrityErrorRows !== 0 || existing.sqliteIntegrityResult !== "ok" ||
+        existing.schemaVersion < 1 || existing.migrations.length < 1) {
+        throw new Error("The interrupted V1 personal database failed SQLCipher, SQLite, or schema verification.");
+      }
+      await this.target.markDatabaseVerified(bundleId, PERSONAL_DB);
+    } else {
+      await this.target.restoreRecoveryEnvelope(PERSONAL_DB, payload.recovery, passphrase);
+      await this.target.importEncryptedDatabase(PERSONAL_DB, payload.sqliteExport.expData as string);
+      const verified = await this.target.verifyDatabase(PERSONAL_DB);
+      if (verified.cipherIntegrityErrorRows !== 0 || verified.sqliteIntegrityResult !== "ok" ||
+        verified.schemaVersion < 1 || verified.migrations.length < 1) {
+        throw new Error("Restored V1 personal database failed SQLCipher, SQLite, or schema verification.");
+      }
+      await this.target.markDatabaseVerified(bundleId, PERSONAL_DB);
+    }
+    await this.target.promoteStaging(bundleId, names, { migrationFormat: "V1" });
+    return { restoredDatabases: names };
   }
 
   async importBundle(serialized: string, passphrase: string): Promise<{ readonly restoredDatabases: readonly string[] }> {

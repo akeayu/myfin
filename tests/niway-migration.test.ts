@@ -7,6 +7,17 @@ const inventory = [
  { database:"myfin_finance_v2",schemaVersion:7,migrations:[{id:"001_finance_and_outbox.sql",checksum:"a".repeat(64)}],tableCounts:{accounts:3,journal_entries:8} },
  { database:"myfin_business_0123456789abcdef0123456789abcdef",schemaVersion:7,migrations:[{id:"001_finance_and_outbox.sql",checksum:"a".repeat(64)}],tableCounts:{accounts:2,journal_entries:4} }
 ] as const;
+
+async function createV1Backup(database="myfin_finance_v2"): Promise<string> {
+ const payload={magic:"MYFIN-ENCRYPTED-BACKUP",version:1,database,createdAt:"2026-12-16T00:00:00.000Z",recovery,sqliteExport:{expData:"c2FtcGxlLWVuY3J5cHRlZC1zcWxpdGUtZXhwb3J0LWRhdGE="}};
+ const salt=new Uint8Array(16).fill(7),iv=new Uint8Array(12).fill(9);
+ const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(passphrase),"PBKDF2",false,["deriveKey"]);
+ const key=await crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:600000},material,{name:"AES-GCM",length:256},false,["encrypt"]);
+ const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(payload)));
+ const base64=(bytes:Uint8Array)=>{let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary)};
+ return JSON.stringify({magic:"MYFIN-ENCRYPTED-BACKUP",version:1,kdf:"PBKDF2-HMAC-SHA256",iterations:600000,cipher:"AES-256-GCM",salt:base64(salt),iv:base64(iv),ciphertext:base64(new Uint8Array(ciphertext))});
+}
+
 function sourceHarness(): MigrationSourcePort {
  return { listDatabases:vi.fn(async()=>inventory),exportEncryptedDatabase:vi.fn(async()=>({expData:"c2FtcGxlLWVuY3J5cHRlZC1zcWxpdGUtZXhwb3J0LWRhdGE="})),exportRecoveryEnvelope:vi.fn(async()=>recovery),exportOwnerMetadata:vi.fn(async()=>({ownerId:"owner-1",locale:"am",calendar:"ETHIOPIAN"})) };
 }
@@ -27,6 +38,23 @@ function targetHarness() {
  return {target,restored,get staging(){return staging}};
 }
 describe("NIWAY encrypted V2 migration bundle",()=>{
+
+ it("imports the existing encrypted V1 personal backup through the durable NIWAY staging journal",async()=>{
+  const serialized=await createV1Backup(),{target,restored}=targetHarness();
+  const result=await new NiwayMigrationService(undefined,target).importLegacyV1Backup(serialized,passphrase);
+  expect(result.restoredDatabases).toEqual(["myfin_finance_v2"]);
+  expect(restored.has("myfin_finance_v2")).toBe(true);
+  expect(target.restoreRecoveryEnvelope).toHaveBeenCalledOnce();
+  expect(target.promoteStaging).toHaveBeenCalledOnce();
+ });
+ it("rejects wrong V1 passphrases and non-personal V1 database exports before staging",async()=>{
+  const serialized=await createV1Backup(),{target}=targetHarness();
+  await expect(new NiwayMigrationService(undefined,target).importLegacyV1Backup(serialized,"wrong-password")).rejects.toThrow(/authentication failed/);
+  const business=await createV1Backup("myfin_business_0123456789abcdef0123456789abcdef");
+  await expect(new NiwayMigrationService(undefined,target).importLegacyV1Backup(business,passphrase)).rejects.toThrow(/V2 bundle/);
+  expect(target.beginStaging).not.toHaveBeenCalled();
+ });
+
  it("exports and restores personal and business databases without plaintext exports",async()=>{
   const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),header=JSON.parse(serialized);
   expect(header).toMatchObject({magic:"NIWAY-MIGRATION-BUNDLE",version:2,sourceApplicationId:"com.myfin.app",targetApplicationId:"com.niway.app",cipher:"AES-256-GCM",iterations:600000});

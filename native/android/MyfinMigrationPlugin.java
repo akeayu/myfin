@@ -65,6 +65,11 @@ public final class MyfinMigrationPlugin extends Plugin {
         android.system.Os.rename(temporary.getAbsolutePath(), destination.getAbsolutePath());
         try (java.io.FileInputStream ignored = new java.io.FileInputStream(destination)) { /* verify durable destination exists */ }
     }
+    private static boolean containsString(JSONArray array, String value) throws Exception {
+        for (int i = 0; i < array.length(); i++) if (value.equals(array.optString(i))) return true;
+        return false;
+    }
+
     private static boolean validDatabase(String name) {
         return "myfin_finance_v2".equals(name) || (name != null && name.matches("myfin_business_[a-f0-9]{32}"));
     }
@@ -126,11 +131,11 @@ public final class MyfinMigrationPlugin extends Plugin {
         try {
             String bundleId = call.getString("bundleId", ""), database = call.getString("database", "");
             JSONObject journal = requireActiveJournal(bundleId);
-            if (!validDatabase(database) || !journal.getJSONArray("databases").toList().contains(database))
+            if (!validDatabase(database) || !containsString(journal.getJSONArray("databases"), database))
                 throw new IllegalArgumentException("Database is not part of the active migration.");
             JSONArray verified = journal.optJSONArray("verified");
             if (verified == null) verified = new JSONArray();
-            if (!verified.toList().contains(database)) verified.put(database);
+            if (!containsString(verified, database)) verified.put(database);
             journal.put("verified", verified);
             writeJournal(journal);
             call.resolve();
@@ -144,7 +149,7 @@ public final class MyfinMigrationPlugin extends Plugin {
             JSONObject journal = requireActiveJournal(bundleId);
             JSONArray databases = journal.getJSONArray("databases"), verified = journal.getJSONArray("verified");
             if (databases.length() != verified.length()) throw new IllegalStateException("Not every migration database has passed verification.");
-            for (int i = 0; i < databases.length(); i++) if (!verified.toList().contains(databases.getString(i)))
+            for (int i = 0; i < databases.length(); i++) if (!containsString(verified, databases.getString(i)))
                 throw new IllegalStateException("Migration promotion is blocked by an unverified database.");
             JSONObject metadata = call.getObject("ownerMetadata");
             if (metadata == null) metadata = new JSONObject();

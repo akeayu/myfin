@@ -567,7 +567,7 @@ function applyLanguage(language: "am"|"en") {
     "Create one authenticated bundle containing your personal ledger and every registered business ledger. Unlock each business vault before exporting if it uses a separate password. This export does not remove or modify MYFIN data.":"የግል እና ሁሉንም የተመዘገቡ የንግድ መዝገቦች የያዘ በማረጋገጫ የተጠበቀ ጥቅል ይፍጠሩ። የተለየ የይለፍ ቃል የሚጠይቅ የንግድ ማከማቻ ካለ ከማውጣትዎ በፊት ይክፈቱት። ይህ ማውጣት MYFIN ውሂብን አያስወግድም ወይም አይቀይርም።",
     "Confirm migration passphrase":"የማስተላለፊያ የይለፍ ሐረጉን ያረጋግጡ",
     "Keep the passphrase separately. It is not stored by either application.":"የይለፍ ሐረጉን በተለየ ቦታ ያስቀምጡ። በሁለቱም መተግበሪያዎች አይቀመጥም።",
-    "Import your encrypted personal and business workspaces before a new finance database is created. Your old MYFIN installation remains unchanged.":"አዲስ የፋይናንስ ዳታቤዝ ከመፈጠሩ በፊት የተመሰጠሩ የግልና የንግድ የሥራ ቦታዎችን ያስገቡ። የድሮው MYFIN መተግበሪያ አይቀየርም።",
+    "Import a V1 personal backup or a V2 bundle containing personal and business workspaces before a new finance database is created. Your old MYFIN installation remains unchanged.":"አዲስ ዳታቤዝ ከመፈጠሩ በፊት የV1 የግል ቅጂ ወይም የግልና የንግድ ውሂብ የያዘ የV2 ጥቅል ያስገቡ። የድሮው MYFIN መተግበሪያ አይቀየርም።",
     "Migration passphrase · 12+ characters":"የማስተላለፊያ የይለፍ ሐረግ · 12+ ቁምፊዎች",
     "Choose encrypted migration bundle":"የተመሰጠረ የማስተላለፊያ ጥቅል ይምረጡ",
     "Continue without importing":"ሳያስገቡ ይቀጥሉ",
@@ -1159,8 +1159,12 @@ function wireEvents() {
       $("niwayMigrationStatus").textContent="Choose the encrypted bundle. The old MYFIN installation will not be modified.";
       selected=await niwayMigrationBridge.selectBundle();
       $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
-      const result=await new NiwayMigrationService(undefined,niwayMigrationBridge).importBundle(selected.serialized,passphrase);
-      $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). Create a new NIWAY owner credential to finish setup.";
+      const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge);
+      const selectedHeader=JSON.parse(selected.serialized) as {magic?:string};
+      const result=selectedHeader.magic==="MYFIN-ENCRYPTED-BACKUP"
+        ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
+        : await migrationService.importBundle(selected.serialized,passphrase);
+      $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). Create a new NIWAY owner credential to finish setup. V1 files contain only the personal database; use a V2 bundle for all business workspaces.";
       $<HTMLInputElement>("niwayMigrationPassphrase").value="";$("niwayMigrationPanel").hidden=true;await showLocalOwnerGate(false);
     }catch(error){$("niwayMigrationStatus").textContent=error instanceof Error?error.message:"NIWAY migration import failed. Existing data was preserved.";}
     finally{if(selected)await niwayMigrationBridge.deleteSelectedBundle(selected.importId).catch(()=>undefined);button.disabled=false;}
