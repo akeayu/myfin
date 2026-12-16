@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.util.Base64;
-import com.getcapacitor.ActivityResult;
+import androidx.activity.result.ActivityResult;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -46,7 +46,7 @@ public class MyfinReportExportPlugin extends Plugin {
         intent.putExtra(Intent.EXTRA_TITLE, fileName);
         pendingBytes = bytes;
         pendingFileName = fileName;
-        getBridge().startActivityForResult(call, intent, "handleSaveFileResult");
+        startActivityForResult(call, intent, "handleSaveFileResult");
     }
 
     @ActivityCallback
