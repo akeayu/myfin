@@ -135,7 +135,8 @@ jobs:
             exit 1
           fi
           # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
-          sudo apt-get install --yes --no-install-recommends acl libpulse0
+          command -v setfacl >/dev/null
+          echo "PASS: runner-provided ACL utility is available."
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           ls -l /dev/kvm | tee evidence/kvm-device.txt
