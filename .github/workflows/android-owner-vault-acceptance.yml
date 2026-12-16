@@ -2,6 +2,7 @@ name: MYFIN Android owner-vault exact-SHA acceptance
 on:
   push:
     branches:
+      - integration/a3-target-seven-commit-merge
       - feat/onboarding-ethiopian-profile-reports-integrations
       - fix/a3-exact-sha-gradle-full-app-acceptance
   workflow_dispatch:
