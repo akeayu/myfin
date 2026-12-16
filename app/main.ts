@@ -13,6 +13,7 @@ import { BusinessVaultService, type LocalBusinessProfile, type OpenBusinessVault
 import { daysInEthiopianMonth, ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
 import { calendarDateToGregorian, calendarMonthNames, formatCalendarDate, formatEthiopianDate } from "../src/calendar/ethiopian-locale.js";
 import { compareDailyPractice, compareStrategicObjectives, reportingRange, trailingReportingMonths, validateFiveYearPlan, type StrategicPlan } from "../src/reports/reporting-periods.js";
+import { buildFiveYearStrategicCalendar } from "../src/calendar/strategic-calendar.js";
 import { MYFIN_APP_ECOSYSTEM } from "../src/integration/app-ecosystem.js";
 import { SUBSCRIPTION_CATALOG } from "../src/subscriptions/catalog.js";
 import type { CalendarSystem } from "../src/ledger/ledger.js";
@@ -987,16 +988,28 @@ async function renderStrategicPlan() {
   const rows=await state.settingsDb.query<{setting_key:string;setting_value:string}>("SELECT setting_key,setting_value FROM app_settings WHERE setting_key IN (?,?,?)",["strategy.plan","strategy.actual","strategy.dailyPracticeLog"]);
   const values=new Map(rows.map(x=>[x.setting_key,x.setting_value]));
   const planRaw=values.get("strategy.plan"),actualRaw=values.get("strategy.actual"),logRaw=values.get("strategy.dailyPracticeLog");
-  const summary=$("strategyPlanSummary");
+  const summary=$("strategyPlanSummary"),timeline=$("strategyCalendarTimeline");
   if(planRaw){try{
-    const plan=JSON.parse(planRaw) as StrategicPlan,objective=plan.objectives[0];
+    const plan=JSON.parse(planRaw) as StrategicPlan & {calendarSystem?:"ETHIOPIAN"|"GREGORIAN"},objective=plan.objectives[0];
+    const calendar=$<HTMLSelectElement>("strategyDisplayCalendar").value as "ETHIOPIAN"|"GREGORIAN";
+    const locale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+    const startParts=plan.startDate.split("-").map(Number),endParts=plan.endDate.split("-").map(Number);
+    const startG={year:startParts[0]!,month:startParts[1]!,day:startParts[2]!},endG={year:endParts[0]!,month:endParts[1]!,day:endParts[2]!};
+    const other=calendar==="ETHIOPIAN"?"GREGORIAN":"ETHIOPIAN";
+    const dual=(date:{year:number;month:number;day:number})=>formatCalendarDate(date,calendar,locale)+" · "+formatCalendarDate(date,other,locale);
+    const basis=plan.calendarSystem??"GREGORIAN";
+    $<HTMLSelectElement>("strategyCalendar").value=basis;
+    summary.innerHTML="<article class='plan-card'><h3>"+escapeHtml(plan.title)+"</h3><p><b>"+(locale==="am"?"የዕቅድ ጊዜ":"Plan period")+"</b><br>"+escapeHtml(dual(startG))+" → "+escapeHtml(dual(endG))+"</p><small>"+(locale==="am"?"የተመዘገበው የቀን መሠረት":"Plan date basis")+": "+(basis==="ETHIOPIAN"?"E.C.":"G.C.")+" · ISO Gregorian storage</small>"+(objective?"<p>"+escapeHtml(objective.title)+" · "+(actualRaw??String(objective.baseline))+" / "+objective.target+" "+escapeHtml(objective.unit)+"</p>":"")+"</article>";
+    const periods=buildFiveYearStrategicCalendar(plan,calendar,locale,localTodayIso());
+    timeline.innerHTML=periods.map((period,index)=>"<article class='plan-card'><h3>"+(locale==="am"?"ዓመት ":"Year ")+(index+1)+" · "+period.year+"</h3><p>"+escapeHtml(dual({year:Number(period.startDate.slice(0,4)),month:Number(period.startDate.slice(5,7)),day:Number(period.startDate.slice(8,10))}))+"<br>→ "+escapeHtml(dual({year:Number(period.endDate.slice(0,4)),month:Number(period.endDate.slice(5,7)),day:Number(period.endDate.slice(8,10))}))+"</p><small>"+(period.progress==="current"?(locale==="am"?"አሁን ያለበት":"Current"):period.progress==="completed"?(locale==="am"?"ተጠናቋል":"Completed"):(locale==="am"?"ወደፊት":"Upcoming"))+"</small></article>").join("");
     if(objective){
       const actual=actualRaw===undefined?objective.baseline:Number(actualRaw);
       const item=compareStrategicObjectives(plan,[{objectiveId:objective.id,actual}])[0]!;
       $("strategyActual").value=String(actual);
-      summary.innerHTML="<article class=\"plan-card\"><h3>"+escapeHtml(plan.title)+"</h3><p>"+escapeHtml(objective.title)+" · "+actual+" / "+objective.target+" "+escapeHtml(objective.unit)+"</p><div class=\"progress-track\"><div class=\"progress-fill\" style=\"width:"+item.progressPercent+"%\"></div></div><small>"+Math.round(item.progressPercent)+"% of five-year target · remaining "+item.variance+" "+escapeHtml(objective.unit)+"</small></article>";
+      summary.innerHTML+="<p class='muted'>"+Math.round(item.progressPercent)+"% · "+(locale==="am"?"የአምስት ዓመት ግብ እድገት":"Five-year objective progress")+" · "+(locale==="am"?"ቀሪ":"Remaining")+" "+item.variance+" "+escapeHtml(objective.unit)+"</p><div class='progress-track'><div class='progress-fill' style='width:"+item.progressPercent+"%'></div></div>";
     }
-  }catch{summary.textContent="Saved strategic plan could not be read.";}}
+  }catch{summary.textContent="Saved strategic plan could not be read.";timeline.innerHTML="";}}
+  else{summary.textContent="";timeline.innerHTML="";}
   if(logRaw){try{
     const log=JSON.parse(logRaw) as {date:string;planned:number;completed:number}[];
     const today=localTodayIso(),cutoff=new Date(new Date(today+"T00:00:00Z").getTime()-6*86400000).toISOString().slice(0,10);
@@ -1052,7 +1065,8 @@ function wireEvents() {
   $("exportReportCsv").addEventListener("click",async()=>{const button=$<HTMLButtonElement>("exportReportCsv");button.disabled=true;try{await exportCurrentReport();toast("Report exported.");}catch(error){toast(error instanceof Error?error.message:"Report export failed.");}finally{button.disabled=false;}});
   $("printReport").addEventListener("click",()=>window.print());
   $("backToTransactions").addEventListener("click",()=>navigate("transactions"));
-  $("strategyPlanForm").addEventListener("submit",async event=>{event.preventDefault();try{const plan:StrategicPlan={id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyTitle").value.trim(),startDate:$<HTMLInputElement>("strategyStart").value,endDate:$<HTMLInputElement>("strategyEnd").value,objectives:[{id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyObjective").value.trim(),metric:"user-defined",baseline:Number($<HTMLInputElement>("strategyBaseline").value),target:Number($<HTMLInputElement>("strategyTarget").value),unit:"user-defined"}]};validateFiveYearPlan(plan);await saveSetting("strategy.plan",JSON.stringify(plan));await saveSetting("strategy.actual",String(plan.objectives[0]!.baseline));await renderStrategicPlan();toast("Five-year strategic plan saved securely.");}catch(error){toast(error instanceof Error?error.message:"Strategic plan could not be saved.");}});
+  $("strategyDisplayCalendar").addEventListener("change",()=>void renderStrategicPlan());
+  $("strategyPlanForm").addEventListener("submit",async event=>{event.preventDefault();try{const calendar=$<HTMLSelectElement>("strategyCalendar").value as "ETHIOPIAN"|"GREGORIAN";const readDate=(id:string)=>{const parts=$<HTMLInputElement>(id).value.trim().split("-").map(Number);if(parts.length!==3||parts.some(value=>!Number.isInteger(value)))throw new Error("Enter a valid YYYY-MM-DD date in the selected calendar.");return formatIsoDate(calendarDateToGregorian({year:parts[0]!,month:parts[1]!,day:parts[2]!,calendar}));};const plan:StrategicPlan & {calendarSystem:"ETHIOPIAN"|"GREGORIAN"}={id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyTitle").value.trim(),startDate:readDate("strategyStart"),endDate:readDate("strategyEnd"),calendarSystem:calendar,objectives:[{id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyObjective").value.trim(),metric:"user-defined",baseline:Number($<HTMLInputElement>("strategyBaseline").value),target:Number($<HTMLInputElement>("strategyTarget").value),unit:"user-defined"}]};validateFiveYearPlan(plan);await saveSetting("strategy.plan",JSON.stringify(plan));await saveSetting("strategy.actual",String(plan.objectives[0]!.baseline));$<HTMLSelectElement>("strategyDisplayCalendar").value=calendar;await renderStrategicPlan();toast("Five-year strategic plan saved securely.");}catch(error){toast(error instanceof Error?error.message:"Strategic plan could not be saved.");}});
   $("strategyActualForm").addEventListener("submit",async event=>{event.preventDefault();try{const rows=await state.settingsDb.query<{setting_value:string}>("SELECT setting_value FROM app_settings WHERE setting_key=? LIMIT 1",["strategy.plan"]);if(!rows[0])throw new Error("Create a five-year plan before updating its progress.");const plan=JSON.parse(rows[0].setting_value) as StrategicPlan;const actual=Number($<HTMLInputElement>("strategyActual").value);if(!Number.isFinite(actual))throw new Error("Enter a valid measured result.");await saveSetting("strategy.actual",String(actual));await renderStrategicPlan();}catch(error){toast(error instanceof Error?error.message:"Strategic progress could not be updated.");}});
   $("dailyPracticeForm").addEventListener("submit",async event=>{event.preventDefault();try{const planned=Number($<HTMLInputElement>("practicePlanned").value),completed=Number($<HTMLInputElement>("practiceCompleted").value);compareDailyPractice(planned,completed);const today=localTodayIso(),rows=await state.settingsDb.query<{setting_value:string}>("SELECT setting_value FROM app_settings WHERE setting_key=? LIMIT 1",["strategy.dailyPracticeLog"]);let log:{date:string;planned:number;completed:number}[]=[];if(rows[0]){const parsed=JSON.parse(rows[0].setting_value);if(Array.isArray(parsed))log=parsed;}log=log.filter(item=>item.date!==today);log.push({date:today,planned,completed});await saveSetting("strategy.dailyPracticeLog",JSON.stringify(log.slice(-4000)));await renderStrategicPlan();}catch(error){toast(error instanceof Error?error.message:"Daily practice could not be recorded.");}});
   renderEcosystemApps();
