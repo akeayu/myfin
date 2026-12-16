@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: myfin-android-device-apk
+  group: myfin-android-device-apk-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   build-device-apk:

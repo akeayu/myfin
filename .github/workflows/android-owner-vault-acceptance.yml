@@ -140,8 +140,10 @@ jobs:
           set -euo pipefail
           test -c /dev/kvm
           # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
-          command -v setfacl >/dev/null
-          echo "PASS: runner-provided ACL utility is available."
+          sudo apt-get -o Dir::Etc::sourcelist="sources.list.d/ubuntu.sources" \
+            -o Dir::Etc::sourceparts="-" \
+            -o APT::Get::List-Cleanup="0" update
+          sudo apt-get install --yes acl libpulse0
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
       - name: Execute owner enrollment, lock, business-vault and process-restart acceptance
