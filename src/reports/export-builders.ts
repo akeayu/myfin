@@ -27,7 +27,7 @@ const transactionRows = (r: ReportExportInput) => r.rows.map(x => [x.date,x.disp
 const decimalMinor=(value:string):bigint=>{const negative=value.startsWith("-");const [whole="",fraction=""]=value.replace(/^-/,"").split(".");const units=BigInt(whole||"0")*100n+BigInt((fraction+"00").slice(0,2));return negative?-units:units;};
 const minorDecimal=(value:bigint):string=>{const negative=value<0n,absolute=negative?-value:value;return (negative?"-":"")+(absolute/100n).toString()+"."+(absolute%100n).toString().padStart(2,"0");};
 export function buildCsv(r: ReportExportInput): Uint8Array {
-  const cell=(v:unknown)=>{const s=String(v??"");const safe=/^\\s*[=+@-]/.test(s)?"'"+s:s;return '"'+safe.replaceAll('"','""')+'"';};
+  const cell=(v:unknown)=>{const s=String(v??"");const safe=/^-?\d+(?:\.\d+)?$/.test(s)?s:/^\s*[=+@-]/.test(s)?"'"+s:s;return '"'+safe.replaceAll('"','""')+'"';};
   const categoryTotals=new Map<string,bigint>();
   for(const row of r.rows){const key=row.type+" | "+row.category;categoryTotals.set(key,(categoryTotals.get(key)??0n)+decimalMinor(row.amount));}
   const lines:unknown[][]=[...commonHeader(r),[],["CATEGORY BREAKDOWN"],["Type","Category","Total","Currency"],...[...categoryTotals.entries()].map(([key,total])=>[...key.split(" | "),minorDecimal(total),r.currency]),[],["TRANSACTION TIMELINE"],transactionHeaders,...transactionRows(r),[],["ACCOUNTS"],["Account","Type","Currency","Balance","Active"],...r.accounts.map(x=>[x.name,x.type,x.currency,x.balance,x.active?"Yes":"No"]),[],["BUDGETS"],["Budget","Category","Currency","Amount","Start","End"],...r.budgets.map(x=>[x.name,x.category,x.currency,x.amount,x.start,x.end]),[],["SAVINGS GOALS"],["Goal","Currency","Target","Saved","Target date","Status"],...r.goals.map(x=>[x.name,x.currency,x.target,x.saved,x.targetDate,x.status])];
@@ -46,10 +46,10 @@ export async function buildXlsx(r: ReportExportInput): Promise<Uint8Array> {
   transactions.autoFilter={from:"A1",to:"J"+Math.max(1,r.rows.length+1)};
   transactions.views=[{state:"frozen",ySplit:1}];
   transactions.columns=[{width:22},{width:22},{width:28},{width:14},{width:24},{width:40},{width:18},{width:12},{width:30},{width:12}];
-  const categoryTotals=new Map<string,number>();
-  for(const row of r.rows){const key=row.type+" | "+row.category;categoryTotals.set(key,(categoryTotals.get(key)??0)+Number(row.amount));}
+  const categoryTotals=new Map<string,bigint>();
+  for(const row of r.rows){const key=row.type+" | "+row.category;categoryTotals.set(key,(categoryTotals.get(key)??0n)+decimalMinor(row.amount));}
   const categories=workbook.addWorksheet("Categories");
-  categories.addRows([["Type","Category","Total","Currency"],...[...categoryTotals.entries()].map(([key,total])=>[...key.split(" | "),total.toFixed(2),r.currency])]);
+  categories.addRows([["Type","Category","Total","Currency"],...[...categoryTotals.entries()].map(([key,total])=>[...key.split(" | "),minorDecimal(total),r.currency])]);
   const timeline=workbook.addWorksheet("Timeline");
   timeline.addRows([["Date (Gregorian)","Display date","Recorded at","Event","Description","Amount","Currency","Category","Account","Reversed"],
     ...r.rows.map(x=>[x.date,x.displayDate,x.recordedAt,x.type,x.description,x.amount,x.currency,x.category,x.account,x.reversed?"Yes":"No"])]);
@@ -94,9 +94,9 @@ export function buildPdf(r: ReportExportInput): Uint8Array {
       headStyles:{fillColor:[8,43,52],textColor:255},alternateRowStyles:{fillColor:[241,246,247]}});
     sectionY=((doc as jsPDF & {lastAutoTable?:{finalY:number}}).lastAutoTable?.finalY??sectionY+20)+20;
   };
-  const categoryTotals=new Map<string,number>();
-  for(const row of r.rows){const key=row.type+" | "+row.category;categoryTotals.set(key,(categoryTotals.get(key)??0)+Number(row.amount));}
-  section("CATEGORY BREAKDOWN",["TYPE","CATEGORY","TOTAL","CURRENCY"],[...categoryTotals.entries()].map(([key,total])=>[...key.split(" | "),total.toFixed(2),r.currency]));
+  const categoryTotals=new Map<string,bigint>();
+  for(const row of r.rows){const key=row.type+" | "+row.category;categoryTotals.set(key,(categoryTotals.get(key)??0n)+decimalMinor(row.amount));}
+  section("CATEGORY BREAKDOWN",["TYPE","CATEGORY","TOTAL","CURRENCY"],[...categoryTotals.entries()].map(([key,total])=>[...key.split(" | "),minorDecimal(total),r.currency]));
   section("ACCOUNT BALANCES",["ACCOUNT","TYPE","CURRENCY","BALANCE","ACTIVE"],r.accounts.map(x=>[x.name,x.type,x.currency,x.balance,x.active?"Yes":"No"]));
   section("BUDGETS",["BUDGET","CATEGORY","CURRENCY","AMOUNT","START","END"],r.budgets.map(x=>[x.name,x.category,x.currency,x.amount,x.start,x.end]));
   section("SAVINGS GOALS",["GOAL","CURRENCY","TARGET","SAVED","TARGET DATE","STATUS"],r.goals.map(x=>[x.name,x.currency,x.target,x.saved,x.targetDate,x.status]));
