@@ -7,6 +7,7 @@ on:
       - feat/a3-complete-product-foundation
       - feat/onboarding-ethiopian-profile-reports-integrations
       - perf/startup-and-render-simplification
+      - fix/niway-auth-diagnostics-perf-base
   pull_request:
     branches:
       - main
