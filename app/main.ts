@@ -801,32 +801,41 @@ function openEntry(type: EntryType) {
 }
 async function boot() {
   const bootStarted=performance.now();
+  let startupStage = "OWNER_SESSION_CHECK";
   try {
     if (localFirstBuild && !(await localOwnerVault.isUnlocked())) throw new Error("Unlock MYFIN before opening the encrypted finance database.");
+    startupStage = "ANDROID_PLATFORM_CHECK";
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
+    startupStage = "SQLCIPHER_DATABASE_OPEN_AND_KEY_VERIFY";
     const db = await CapacitorSqliteDatabase.open({ database:import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? "myfin_finance_acceptance" : import.meta.env.VITE_MYFIN_PREVIEW === "1" ? "myfin_finance_preview" : LOCAL_PERSONAL_DATABASE, encrypted:true, encryptionSecretProvider:new AndroidKeystoreSecretProvider(), version:1 });
     state.settingsDb=db;
     console.info("MYFIN_STARTUP_TIMING:database_open_ms",Math.round(performance.now()-bootStarted));
+    startupStage = "SCHEMA_MIGRATIONS";
     const migrationStarted=performance.now();
     // FINANCE_MIGRATIONS already includes migration 006. Passing it twice
     // makes applyAsyncMigrations reject the startup before the workspace opens.
     await applyAsyncMigrations(db, FINANCE_MIGRATIONS);
     console.info("MYFIN_STARTUP_TIMING:migrations_ms",Math.round(performance.now()-migrationStarted));
+    startupStage = "SETTINGS_LOAD";
     await loadSettings();
     if(localFirstBuild && localOwnerId){
+      startupStage = "BUSINESS_VAULT_REGISTRY_INIT";
       localBusinessVaultService=new BusinessVaultService(db,new AndroidKeystoreSecretProvider(),localOwnerId,FINANCE_MIGRATIONS);
     }
+    startupStage = "FINANCE_SERVICES_INIT";
     state.service = new FinanceService(db);
     state.budgetService = new BudgetService(db);
     const initializeStarted=performance.now();
     await state.service.initialize(import.meta.env.VITE_MYFIN_ACCEPTANCE === "1" ? ["personal","business"] : [state.entity]);
     console.info("MYFIN_STARTUP_TIMING:chart_initialize_ms",Math.round(performance.now()-initializeStarted));
+    startupStage = "PENDING_TRANSACTION_RECOVERY";
     const recoveryStarted=performance.now();
     const recovery = await state.service.recoverPendingTransactions();
     console.info("MYFIN_STARTUP_TIMING:pending_recovery_ms",Math.round(performance.now()-recoveryStarted));
     state.ready = true;
     const today = new Date().toISOString().slice(0,10);
     $("budgetStart").value = today.slice(0,8)+"01"; $("budgetEnd").value = today; $("goalDate").min = today;
+    startupStage = "INITIAL_DASHBOARD_REFRESH";
     const refreshStarted=performance.now();
     await refresh();
     console.info("MYFIN_STARTUP_TIMING:initial_refresh_ms",Math.round(performance.now()-refreshStarted));
@@ -850,9 +859,9 @@ async function boot() {
       await localOwnerVault.lock().catch(() => undefined);
       $("application").hidden = true;
       $("ownerLockButton").hidden = true;
-      showLocalOwnerGate(true);
-      authError("Unable to open the encrypted local finance workspace: " + message);
-      console.error("MYFIN_LOCAL_FIRST_STARTUP:FAIL_CLOSED", error);
+      await showLocalOwnerGate(true);
+      authError("Workspace startup failed at " + startupStage + ": " + message);
+      console.error("MYFIN_LOCAL_FIRST_STARTUP:FAIL_CLOSED", { stage: startupStage, error });
       return;
     }
     if (import.meta.env.VITE_MYFIN_ACCEPTANCE === "1") await emitAcceptanceMarker("MYFIN_FULL_APP_ACCEPTANCE:FAIL");
@@ -1404,15 +1413,17 @@ function wireEvents() {
   });
   $("ownerPinUnlockForm").addEventListener("submit",async event=>{
     event.preventDefault();clearAuthError();const button=$<HTMLButtonElement>("ownerPinUnlockSubmit");button.disabled=true;
-    try{const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);$("ownerPinUnlockForm").reset();await openLocalWorkspace(session);}
-    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock MYFIN with PIN.");}
+    let authStage = "NATIVE_OWNER_PIN_UNLOCK";
+    try{const session=await localOwnerVault.unlockWithPin($<HTMLInputElement>("ownerUnlockPin").value);authStage="ENCRYPTED_WORKSPACE_OPEN_AFTER_PIN_UNLOCK";$("ownerPinUnlockForm").reset();await openLocalWorkspace(session);}
+    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Unable to unlock MYFIN with PIN.");console.error("MYFIN_OWNER_UNLOCK:FAIL",{stage:authStage,error});}
     finally{button.disabled=false;$<HTMLInputElement>("ownerUnlockPin").value="";}
   });
   $("useOwnerPassphrase").addEventListener("click",()=>{$("ownerPinUnlockForm").hidden=true;$("ownerUnlockForm").hidden=false;$<HTMLInputElement>("ownerUnlockCredential").focus();});
   $("ownerBiometricUnlock").addEventListener("click",async()=>{
     const button=$<HTMLButtonElement>("ownerBiometricUnlock");button.disabled=true;
-    try{const session=await localOwnerVault.unlockWithBiometric();await openLocalWorkspace(session);}
-    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Biometric unlock failed. Use your PIN or password.");}
+    let authStage = "NATIVE_OWNER_BIOMETRIC_UNLOCK";
+    try{const session=await localOwnerVault.unlockWithBiometric();authStage="ENCRYPTED_WORKSPACE_OPEN_AFTER_BIOMETRIC_UNLOCK";await openLocalWorkspace(session);}
+    catch(error){await showLocalOwnerGate(true);authError(error instanceof Error?error.message:"Biometric unlock failed. Use your PIN or password.");console.error("MYFIN_OWNER_UNLOCK:FAIL",{stage:authStage,error});}
     finally{button.disabled=false;}
   });
   $("biometricSettingsButton").addEventListener("click",async()=>{
@@ -1436,6 +1447,7 @@ function wireEvents() {
     const button=$<HTMLButtonElement>("ownerUnlockSubmit");button.disabled=true;
     const originalText=button.textContent??"Unlock MYFIN";
     const started=performance.now();
+    let authStage = "NATIVE_OWNER_PASSWORD_UNLOCK";
     button.textContent="Unlocking…";$("authIntro").textContent="Unlocking encrypted finance data…";
     const credential=$<HTMLInputElement>("ownerUnlockCredential").value;
     try{
@@ -1443,6 +1455,7 @@ function wireEvents() {
       const session=await localOwnerVault.unlock({ownerId:"",unlockCredential:credential});
       console.info("MYFIN_STARTUP_TIMING:native_owner_unlock_ms",Math.round(performance.now()-nativeStarted));
       $("ownerUnlockForm").reset();
+      authStage = "ENCRYPTED_WORKSPACE_OPEN_AFTER_PASSWORD_UNLOCK";
       $("authIntro").textContent="Opening encrypted workspace…";
       await openLocalWorkspace(session);
       console.info("MYFIN_STARTUP_TIMING:unlock_to_workspace_ms",Math.round(performance.now()-started));
@@ -1450,7 +1463,7 @@ function wireEvents() {
       await localOwnerVault.lock().catch(()=>undefined);
       await showLocalOwnerGate(true);
       authError(error instanceof Error?error.message:"Unable to unlock MYFIN.");
-      console.error("MYFIN_OWNER_UNLOCK:FAIL",error);
+      console.error("MYFIN_OWNER_UNLOCK:FAIL", { stage: authStage, error });
     }
     finally{button.disabled=false;button.textContent=originalText;$<HTMLInputElement>("ownerUnlockCredential").value="";}
   });
