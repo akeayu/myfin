@@ -659,7 +659,7 @@ async function exportCurrentReport(format:ReportExportFormat):Promise<void> {
   if(!entries.length)throw new Error("No report records are available for this period.");
   const income=entries.filter(x=>x.type==="income").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
   const expenses=entries.filter(x=>x.type==="expense").reduce((n,x)=>n+BigInt(x.amountMinor),0n);
-  const amount=(minor:string)=>{const n=BigInt(minor),major=n/100n,fraction=(n%100n).toString().padStart(2,"0");return major.toString()+"."+fraction;};
+  const amount=(minor:string)=>{const n=BigInt(minor),negative=n<0n,absolute=negative?-n:n,major=absolute/100n,fraction=(absolute%100n).toString().padStart(2,"0");return (negative?"-":"")+major.toString()+"."+fraction;};
   const accountNames=new Map(state.accounts.map(account=>[account.id,account.name]));
   const budgets=state.budgetService?await state.budgetService.listBudgets(state.entity):[];
   const goals=state.budgetService?await state.budgetService.listSavingsGoals(state.entity):[];
