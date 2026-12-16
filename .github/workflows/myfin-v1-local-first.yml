@@ -2,6 +2,7 @@ name: MYFIN v1 local-first foundation
 on:
   push:
     branches:
+      - integration/a3-target-seven-commit-merge
       - feat/v1-local-first-android-windows
       - feat/v1-android-local-first-startup
       - fix/android-local-first-device-feedback
