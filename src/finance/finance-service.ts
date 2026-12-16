@@ -161,10 +161,11 @@ export class FinanceService {
   }
 
   async listAccounts(entityId: FinanceEntity): Promise<readonly FinanceAccount[]> {
-    return this.db.query<FinanceAccount>(
+    const rows=await this.db.query<FinanceAccount>(
       "SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive,parent_account_id AS parentAccountId,description,normal_balance AS normalBalance,is_posting AS isPosting FROM accounts WHERE entity_id=? AND is_active=1 ORDER BY code",
       [entityId]
     );
+    return rows.map(account=>({...account,isActive:Boolean(account.isActive),isPosting:Boolean(account.isPosting)}));
   }
 
   async listAccountBalances(entityId: FinanceEntity): Promise<readonly FinanceAccountBalance[]> {
@@ -215,8 +216,8 @@ export class FinanceService {
     if(description.length>500)throw new Error("Account description cannot exceed 500 characters.");
     const parentId=input.parentAccountId===undefined?current.parentAccountId:(input.parentAccountId?.trim()||null);
     if(parentId===accountId)throw new Error("An account cannot be its own parent.");
-    if(parentId){const p=(await this.db.query<{account_type:string;is_posting:number}>("SELECT account_type,is_posting FROM accounts WHERE id=? AND entity_id=? AND is_active=1",[parentId,entityId]))[0];if(!p)throw new Error("Parent account must be active and belong to this workspace.");if(p.account_type!==current.accountType)throw new Error("Parent and child accounts must use the same account type.");if(p.is_posting)throw new Error("A posting account cannot contain child accounts.");
-      const cycle=await this.db.query<{id:string}>("WITH RECURSIVE ancestors(id,parent_account_id) AS (SELECT id,parent_account_id FROM accounts WHERE id=? AND entity_id=? UNION ALL SELECT a.id,a.parent_account_id FROM accounts a JOIN ancestors x ON a.id=x.parent_account_id WHERE a.entity_id=?) SELECT id FROM ancestors WHERE id=? LIMIT 1",[parentId,entityId,entityId,accountId]);if(cycle.length)throw new Error("Parent change would create a circular account hierarchy.");}
+    if(parentId){const p=(await this.db.query<{account_type:string;is_posting:number}>("SELECT account_type,is_posting FROM accounts WHERE id=? AND entity_id=? AND is_active=1",[parentId,entityId]))[0];if(!p)throw new Error("Parent account must be active and belong to this workspace.");if(p.account_type!==current.accountType)throw new Error("Parent and child accounts must use the same account type.");
+      const cycle=await this.db.query<{id:string}>("WITH RECURSIVE ancestors(id,parent_account_id) AS (SELECT id,parent_account_id FROM accounts WHERE id=? AND entity_id=? UNION ALL SELECT a.id,a.parent_account_id FROM accounts a JOIN ancestors x ON a.id=x.parent_account_id WHERE a.entity_id=?) SELECT id FROM ancestors WHERE id=? LIMIT 1",[parentId,entityId,entityId,accountId]);if(cycle.length)throw new Error("Parent change would create a circular account hierarchy.");if(p.is_posting)throw new Error("A posting account cannot contain child accounts.");}
     const posting=input.isPosting??current.isPosting;
     if(posting){const children=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE parent_account_id=? AND entity_id=? LIMIT 1",[accountId,entityId]);if(children.length)throw new Error("An account with child accounts cannot become a posting account.");}
     else {const activity=await this.db.query<{id:string}>("SELECT id FROM journal_lines WHERE account_id=? AND entity_id=? LIMIT 1",[accountId,entityId]);if(activity.length)throw new Error("An account with posted activity cannot become a grouping account.");}
