@@ -4,6 +4,7 @@ on:
     branches:
       - feat/onboarding-ethiopian-profile-reports-integrations
       - perf/startup-and-render-simplification
+      - fix/niway-auth-diagnostics-perf-base
     paths:
       - 'app/**'
       - 'src/**'
