@@ -134,7 +134,7 @@ jobs:
             echo "Use a GitHub-hosted runner with KVM support; no emulator acceptance is claimed."
             exit 1
           fi
-          sudo apt-get update
+          # Use the hosted runner's preloaded Ubuntu package indexes; avoid the blocked third-party feed.
           sudo apt-get install --yes acl libpulse0
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
