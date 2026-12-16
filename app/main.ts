@@ -117,9 +117,10 @@ async function loadSettings() {
   $<HTMLSelectElement>("settingsCalendar").value=state.calendarSystem;
 }
 function renderCategoryOptions(type: "income"|"expense") {
-  const select=$<HTMLSelectElement>("entryCategory"), previous=select.value;
-  select.innerHTML=state.categories[type].map(value=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(value)+'</option>').join("")+'<option value="__add_new__">＋ አዲስ ምድብ ጨምር / Add new</option>';
-  select.value=state.categories[type].includes(previous)?previous:(state.categories[type][0]??"");
+  const select=$<HTMLSelectElement>("entryCategory");
+  select.innerHTML='<option value="" disabled selected>ምድብ ይምረጡ</option>'+state.categories[type].map(value=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(value)+'</option>').join("")+'<option value="__add_new__">＋ አዲስ ምድብ ጨምር / Add new</option>';
+  // Never preselect a category: the user must choose it for each new transaction.
+  select.value="";
 }
 function formatIsoDate(date: {year:number;month:number;day:number}) { return String(date.year).padStart(4,"0")+"-"+String(date.month).padStart(2,"0")+"-"+String(date.day).padStart(2,"0"); }
 function localTodayIso(): string {
