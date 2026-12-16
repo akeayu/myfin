@@ -71,7 +71,7 @@ A daily activity contributes to a strategic objective only through an explicitly
 - Independent security/accounting review and explicit release approval.
 
 ## 5. Five-year strategic calendar
-Planning horizon: **2019–2023 E.C.**, approximately **11 September 2026–10 September 2031 G.C.** Exact boundaries must be calculated by the calendar conversion library, never hard-coded approximately.
+Planning horizon: **2019–2023 E.C.**, approximately **11 September 2026–11 September 2031 G.C.** Exact boundaries must be calculated by the calendar conversion library, never hard-coded approximately.
 
 | Strategic year | E.C. period | Approximate G.C. period | Strategic focus |
 |---|---|---|---|
