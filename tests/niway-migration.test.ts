@@ -27,7 +27,7 @@ describe("NIWAY encrypted V2 migration bundle",()=>{
   expect(serialized).not.toContain("owner-1");
   const {target,restored}=targetHarness();
   const result=await new NiwayMigrationService(undefined,target).importBundle(serialized,passphrase);
-  expect(result.restoredDatabases).toEqual(inventory.map(x=>x.database));expect(restored.size).toBe(2);
+  expect(result.restoredDatabases).toEqual([...inventory].sort((a,b)=>a.database.localeCompare(b.database)).map(x=>x.database));expect(restored.size).toBe(2);
   expect(target.promoteStaging).toHaveBeenCalledOnce();expect(target.restoreRecoveryEnvelope).toHaveBeenCalledTimes(2);
  });
  it("rejects wrong passphrases and tampered authenticated headers before staging",async()=>{
