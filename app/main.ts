@@ -516,7 +516,7 @@ function applyLanguage(language: "am"|"en") {
     "Choose · ይምረጡ":"ይምረጡ","Female · ሴት":"ሴት","Male · ወንድ":"ወንድ","Other · ሌላ":"ሌላ","Prefer not to say · መግለጽ አልፈልግም":"መግለጽ አልፈልግም",
     "This local password protects your encrypted MYFIN database. It is not sent to a server and cannot be recovered by MYFIN.":"ይህ የይለፍ ቃል የተመሰጠረውን MYFIN ዳታቤዝ ይጠብቃል። ወደ ሰርቨር አይላክም፤ MYFIN ሊያገግመውም አይችልም።",
     "Daily · በየቀኑ":"በየቀኑ","Weekly · በየሳምንቱ":"በየሳምንቱ","Monthly · በየወሩ":"በየወሩ","Quarterly · በየሩብ ዓመቱ":"በየሩብ ዓመቱ","Annual · በየዓመቱ":"በየዓመቱ",
-    "Calendar":"የቀን አቆጣጠር","Current Ethiopian month":"የአሁኑ የኢትዮጵያ ወር","Plan title":"የዕቅድ ርዕስ","Start date · G.C.":"የመጀመሪያ ቀን · ግ.አ.","End date · G.C.":"የመጨረሻ ቀን · ግ.አ.",
+    "Calendar":"የቀን አቆጣጠር","Plan date calendar · የዕቅድ ቀን አቆጣጠር":"የዕቅድ ቀን አቆጣጠር","Enter dates as YYYY-MM-DD in the selected calendar. Stored financial dates remain canonical Gregorian.":"ቀኖችን በተመረጠው አቆጣጠር YYYY-MM-DD ቅርጽ ያስገቡ። የፋይናንስ ቀኖች በግሪጎሪያን መሠረት ይቀመጣሉ።","Start date · መጀመሪያ":"መጀመሪያ ቀን","End date · መጨረሻ":"መጨረሻ ቀን","Strategic calendar display · የስትራቴጂ ቀን አቆጣጠር":"የስትራቴጂ ቀን አቆጣጠር","Current Ethiopian month":"የአሁኑ የኢትዮጵያ ወር","Plan title":"የዕቅድ ርዕስ","Start date · G.C.":"የመጀመሪያ ቀን · ግ.አ.","End date · G.C.":"የመጨረሻ ቀን · ግ.አ.",
     "First measurable objective":"የመጀመሪያ መለኪያ ያለው ግብ","Baseline":"መነሻ መጠን","Five-year target":"የአምስት ዓመት ዒላማ","Current measured result":"የአሁኑ የተለካ ውጤት","Update strategic progress":"የስትራቴጂ እድገትን አዘምን",
     "Daily practice review · የዕለት ተዕለት ልምምድ":"የዕለት ተዕለት ልምምድ ግምገማ","Planned practices":"የታቀዱ ልምምዶች","Completed today":"ዛሬ የተጠናቀቁ",
     "Sex":"ፆታ","Female":"ሴት","Male":"ወንድ","Other":"ሌላ","Prefer not to say":"መግለጽ አልፈልግም","Birth year":"የትውልድ ዓመት","Birth month":"የትውልድ ወር","Birth day":"የትውልድ ቀን",
