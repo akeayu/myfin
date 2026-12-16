@@ -162,7 +162,17 @@ jobs:
           test -x "$aapt"
           "$aapt" dump badging "$apk" | tee artifacts/apk-badging.txt | grep -F "package: name='com.myfin.app'"
           "$build_tools" verify --verbose --print-certs "$apk" 2>&1 | tee artifacts/apk-signature-verification.txt
-          grep -q '^Verifies | tee -a artifacts/apk-signature-verification.txt
+          grep -q '^Verifies$' artifacts/apk-signature-verification.txt
+          grep -Eq 'V[0-9]+ Signer: certificate SHA-256 digest:' artifacts/apk-signature-verification.txt
+          expected_cert="$(awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}' artifacts/signing-certificate-public-metadata.txt)"
+          actual_cert="$(sed -nE 's/.*Signer: certificate SHA-256 digest: ([0-9A-Fa-f]+).*/\\1/p' artifacts/apk-signature-verification.txt | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          test -n "$expected_cert"
+          test -n "$actual_cert"
+          test "$expected_cert" = "$actual_cert"
+          echo "APK_CERTIFICATE_MATCH=PASS" | tee artifacts/apk-certificate-match.txt
+          sha256sum "$apk" | tee artifacts/apk-sha256.txt
+          echo "APK_PACKAGE_ID=com.myfin.app"
+          echo "APK_SIGNATURE_VERIFICATION=PASS" | tee -a artifacts/apk-signature-verification.txt
       - name: Enforce exact-SHA signed candidate evidence
         shell: bash
         run: |
@@ -189,17 +199,6 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
- artifacts/apk-signature-verification.txt
-          grep -Eq 'V[0-9]+ Signer: certificate SHA-256 digest:' artifacts/apk-signature-verification.txt
-          expected_cert="$(awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}' artifacts/signing-certificate-public-metadata.txt)"
-          actual_cert="$(sed -nE 's/.*Signer: certificate SHA-256 digest: ([0-9A-Fa-f]+).*/\\1/p' artifacts/apk-signature-verification.txt | head -n 1 | tr '[:upper:]' '[:lower:]')"
-          test -n "$expected_cert"
-          test -n "$actual_cert"
-          test "$expected_cert" = "$actual_cert"
-          echo "APK_CERTIFICATE_MATCH=PASS" | tee artifacts/apk-certificate-match.txt
-          sha256sum "$apk" | tee artifacts/apk-sha256.txt
-          echo "APK_PACKAGE_ID=com.myfin.app"
-          echo "APK_SIGNATURE_VERIFICATION=PASS" | tee -a artifacts/apk-signature-verification.txt | tee -a artifacts/apk-signature-verification.txt
       - name: Enforce exact-SHA signed candidate evidence
         shell: bash
         run: |
