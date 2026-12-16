@@ -25,13 +25,13 @@ describe("MYFIN report export builders",()=>{
     expect(csv).toContain("Effective date (Gregorian)");
     expect(csv).toContain("Monthly salary");
     expect(csv).toContain("Groceries");
-    expect(csv).toContain("Recorded at");
+    expect(csv).toContain("Recorded at");\n    expect(csv).toContain("CATEGORY BREAKDOWN");\n    expect(csv).toContain("SAVINGS GOALS");\n    expect(csv).toContain("Emergency fund");
   });
   it("creates an XLSX workbook with summary, transactions, timeline, accounts, budgets and goals",async()=>{
     const bytes=await buildXlsx(report);
     const workbook=new ExcelJS.Workbook();
     await workbook.xlsx.load(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength) as ArrayBuffer);
-    expect(workbook.worksheets.map(sheet=>sheet.name)).toEqual(["Summary","Transactions","Timeline","Accounts","Budgets","Savings goals"]);
+    expect(workbook.worksheets.map(sheet=>sheet.name)).toEqual(["Summary","Transactions","Categories","Timeline","Accounts","Budgets","Savings goals"]);
     expect(workbook.getWorksheet("Transactions")?.rowCount).toBe(3);
     expect(workbook.getWorksheet("Timeline")?.getRow(2).getCell(5).value).toBe("Monthly salary");
   });
