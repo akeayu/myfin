@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">NIWAY master mark</title>
+  <desc id="desc">A gold wealth-inspired arch, three rising gold bars, and an emerald upward arrow.</desc>
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset=".48" stop-color="#D9A52E"/><stop offset="1" stop-color="#A96D12"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#087F54"/><stop offset="1" stop-color="#16B85B"/></linearGradient>
+  </defs>
+  <path d="M92 352V190c0-62 50-112 112-112h34c34 0 64 15 84 41l28 37-49 38-28-37c-9-12-21-18-35-18h-34c-28 0-51 23-51 51v162z" fill="url(#gold)"/>
+  <path d="M102 385h250c24 0 44-20 44-44v-96h-55v85H102z" fill="url(#gold)" opacity=".98"/>
+  <path d="M164 352V284h48v68zM238 352V246h48v106zM312 352V207h48v145z" fill="#071735"/>
+  <path d="M77 386c111-23 218-83 319-174l42-39-4 62 70-105-124 8 45 26-39 36C286 288 180 344 77 386z" fill="url(#green)"/>
+  <path d="M421 173l83-4-47 69z" fill="#16B85B"/>
+</svg>
