@@ -1,33 +1,45 @@
-# MYFIN A3 implementation boundaries
+# A3 implementation boundaries
 
-## Implemented in this branch
+## Implemented in the current UI/accounting candidate
 
-- Integer-minor-unit money values and decimal parsing.
-- E.C./G.C. conversion using the Beyene–Kudlek Julian Day Number epoch, Pagume/leap-year handling and month arithmetic.
-- A published E.C. 2012 Meskerem 1 reference vector and date round-trip tests.
-- Double-entry journal validation, immutable posted-entry shape, reversal validation and a transactional posting-service contract.
-- Canonical journal serialization and SHA-256 content hashing through Web Crypto.
-- SQLite ledger/outbox schema with balance-on-posting, entity matching, reversal and immutability constraints.
-- Offline outbox persistence/transport contracts, idempotency requirements and version-conflict classification.
-- IROKA token-verifier interface, scope/expiry checks and human-approval-only proposal boundary.
-- Fail-closed production security gate evaluator.
+- Replaced the prior placeholder brand treatment with the MYFIN shield/finance mark in the in-app shell, auth screen, splash, favicon and generated Android launcher resources.
+- Added a branded splash screen and responsive light/dark visual system.
+- Added Amharic/English localization for primary navigation, authentication, profile, settings, security, finance, subscription catalogue and comparison content.
+- Added persistent language, theme and calendar preferences.
+- Added Ethiopian and Gregorian (G.C.) transaction-date entry. The ledger persists canonical Gregorian dates plus calendar provenance and algorithm version.
+- Replaced the income/expense shared category list with separate lists. Each list includes an in-app “Add new” modal. Custom categories are saved in encrypted `app_settings`.
+- Maps each income/expense category to a dedicated CoA account at posting time.
+- Groups the CoA UI by Assets, Liabilities, Equity, Income and Expenses.
+- Seeds the standard 18-account basic CoA per workspace and backfills missing account codes without deleting existing accounts.
+- Displays the subscription catalogue and feature comparison without requiring an API response. Prices and checkout are deliberately not fabricated.
+- Keeps login, registration, recovery and About screens in the normal-auth app path.
 
-## Not yet implemented or verified
+## Data and package isolation
 
-- Production SQLite repository adapter, migration runner and transaction/concurrency tests.
-- Durable outbox adapter, retry scheduler, transport, server receipts and end-to-end conflict resolution.
-- Full chart-of-accounts lifecycle, budgets, debt, goals, reporting and application/UI integration.
-- A broad authoritative E.C. reference-vector suite, historical edge-case validation and independent calendar review.
-- A concrete IROKA token signature verifier, issuer key rotation, consent workflow and production transport.
-- Android SQLCipher, Keystore, WAL/journal/temp-file, backup, recovery and key-rotation verification.
-- Runtime Android device tests, accessibility, performance and operational testing.
+| Build profile | Package ID | Database | Synthetic records |
+|---|---|---|---|
+| Normal auth | `com.myfin.app` | `myfin_finance_v2` | None |
+| Empty-data UI preview | `com.myfin.app.preview` | `myfin_finance_preview` | None |
+| CI acceptance | `com.myfin.app.acceptance` | `myfin_finance_acceptance` | CI-only fixtures |
 
-## Safety
+The earlier acceptance APK reused the normal package/database identity and therefore exposed CI-generated transactions in the app the user inspected. That boundary has been corrected. The old `myfin_finance` database is not opened by the new normal app and is not deleted; any data in it must be reviewed before an intentional migration.
 
-Synthetic data only. No production credentials, cloud sync or real financial data.
-Production readiness remains blocked until all security gates have evidence marked PASS,
-including physical-device verification and independent security review.
+The empty-data preview creates only the default chart of accounts (zero balances) and the encrypted settings table. It does not seed sample transactions, budgets or savings goals.
 
-## Governance
+## Preserved constraints
 
-A3 work only. No merge, release, signing, deployment, production data intake, or A4/A5 closure.
+- SQLCipher remains mandatory for local finance storage.
+- Android Keystore remains the encryption-secret provider.
+- No plaintext database fallback was introduced.
+- Ledger posting remains double-entry and immutable.
+- Existing user accounts are preserved; standard account backfill is code-based and idempotent.
+- Acceptance mode is not a production authentication path.
+
+## Not release-approved
+
+- Live API endpoint is absent from the current CI normal-auth build environment (`VITE_MYFIN_API_BASE_URL` is empty).
+- Live email verification and account-recovery delivery are not proven.
+- Subscription prices/payment provider/checkout are not configured.
+- Production signing and release bundle generation are pending.
+- Physical-device acceptance and independent key-loss/rotation/recovery review are pending.
+- No merge or deployment has been performed.

@@ -139,11 +139,12 @@ export class MyfinEncryptedBackupService {
    * exist. It never overwrites a live ledger. On import failure, a partial
    * newly-created database is removed so the user can retry from the backup.
    */
-  async restoreBackup(serializedBackup: string, passphrase: string): Promise<{ database: string }> {
+  async restoreBackup(serializedBackup: string, passphrase: string, expectedDatabase?: string): Promise<{ database: string }> {
     if (serializedBackup.length > 100_000_000) throw new Error("MYFIN backup exceeds the supported import size.");
     const backup = JSON.parse(serializedBackup) as EncryptedBackupFileV1;
     const payload = await decryptPayload(backup, passphrase);
     const database = payload.database;
+    if (expectedDatabase !== undefined && database !== expectedDatabase) throw new Error("This backup belongs to a different MYFIN workspace.");
     if ((await this.sqlite.isDatabase({ database })).result) {
       throw new Error("Restore refused: a database with this name already exists. Use a separately reviewed replacement workflow.");
     }
