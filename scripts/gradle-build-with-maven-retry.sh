@@ -9,12 +9,23 @@ cat > "$init_script" <<'GRADLE'
 def myfinMirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
 gradle.settingsEvaluated { settings ->
   def pluginRepos = settings.pluginManagement.repositories
-  if (!pluginRepos.find { it.name == 'MyfinGoogleMavenCentralMirror' }) pluginRepos.maven { name = 'MyfinGoogleMavenCentralMirror'; url = uri(myfinMirrorUrl) }
+  pluginRepos.clear()
+  pluginRepos.google()
+  pluginRepos.maven { name = 'MyfinGoogleMavenCentralMirror'; url = uri(myfinMirrorUrl) }
+  pluginRepos.gradlePluginPortal()
+  pluginRepos.mavenCentral()
   def dependencyRepos = settings.dependencyResolutionManagement.repositories
-  if (!dependencyRepos.find { it.name == 'MyfinGoogleMavenCentralMirror' }) dependencyRepos.maven { name = 'MyfinGoogleMavenCentralMirror'; url = uri(myfinMirrorUrl) }
+  dependencyRepos.clear()
+  dependencyRepos.google()
+  dependencyRepos.maven { name = 'MyfinGoogleMavenCentralMirror'; url = uri(myfinMirrorUrl) }
+  dependencyRepos.mavenCentral()
+  def mode = settings.dependencyResolutionManagement.repositoriesMode.get()
+  gradle.ext.myfinAllowProjectRepositories = mode != org.gradle.api.initialization.resolve.RepositoriesMode.FAIL_ON_PROJECT_REPOS
 }
 gradle.beforeProject { project ->
-  if (!project.repositories.find { it.name == 'MyfinGoogleMavenCentralMirror' }) project.repositories.maven { name = 'MyfinGoogleMavenCentralMirror'; url = uri(myfinMirrorUrl) }
+  if (gradle.ext.myfinAllowProjectRepositories && !project.repositories.find { it.name == 'MyfinGoogleMavenCentralMirror' }) {
+    project.repositories.maven { name = 'MyfinGoogleMavenCentralMirror'; url = uri(myfinMirrorUrl) }
+  }
 }
 GRADLE
 grep -q 'maven-central.storage-download.googleapis.com/maven2/' "$init_script"
