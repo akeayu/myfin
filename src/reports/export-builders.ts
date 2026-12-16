@@ -24,11 +24,13 @@ const commonHeader = (r: ReportExportInput) => [
 ];
 const transactionHeaders = ["Effective date (Gregorian)", "Display date", "Recorded at", "Type", "Category", "Description", "Amount", "Currency", "Account", "Reversed"];
 const transactionRows = (r: ReportExportInput) => r.rows.map(x => [x.date,x.displayDate,x.recordedAt,x.type,x.category,x.description,x.amount,x.currency,x.account,x.reversed ? "Yes" : "No"]);
+const decimalMinor=(value:string):bigint=>{const negative=value.startsWith("-");const [whole="",fraction=""]=value.replace(/^-/,"").split(".");const units=BigInt(whole||"0")*100n+BigInt((fraction+"00").slice(0,2));return negative?-units:units;};
+const minorDecimal=(value:bigint):string=>{const negative=value<0n,absolute=negative?-value:value;return (negative?"-":"")+(absolute/100n).toString()+"."+(absolute%100n).toString().padStart(2,"0");};
 export function buildCsv(r: ReportExportInput): Uint8Array {
   const cell=(v:unknown)=>{const s=String(v??"");const safe=/^\\s*[=+@-]/.test(s)?"'"+s:s;return '"'+safe.replaceAll('"','""')+'"';};
-  const categoryTotals=new Map<string,number>();
-  for(const row of r.rows){const key=row.type+" | "+row.category;categoryTotals.set(key,(categoryTotals.get(key)??0)+Number(row.amount));}
-  const lines:unknown[][]=[...commonHeader(r),[],["CATEGORY BREAKDOWN"],["Type","Category","Total","Currency"],...[...categoryTotals.entries()].map(([key,total])=>[...key.split(" | "),total.toFixed(2),r.currency]),[],["TRANSACTION TIMELINE"],transactionHeaders,...transactionRows(r),[],["ACCOUNTS"],["Account","Type","Currency","Balance","Active"],...r.accounts.map(x=>[x.name,x.type,x.currency,x.balance,x.active?"Yes":"No"]),[],["BUDGETS"],["Budget","Category","Currency","Amount","Start","End"],...r.budgets.map(x=>[x.name,x.category,x.currency,x.amount,x.start,x.end]),[],["SAVINGS GOALS"],["Goal","Currency","Target","Saved","Target date","Status"],...r.goals.map(x=>[x.name,x.currency,x.target,x.saved,x.targetDate,x.status])];
+  const categoryTotals=new Map<string,bigint>();
+  for(const row of r.rows){const key=row.type+" | "+row.category;categoryTotals.set(key,(categoryTotals.get(key)??0n)+decimalMinor(row.amount));}
+  const lines:unknown[][]=[...commonHeader(r),[],["CATEGORY BREAKDOWN"],["Type","Category","Total","Currency"],...[...categoryTotals.entries()].map(([key,total])=>[...key.split(" | "),minorDecimal(total),r.currency]),[],["TRANSACTION TIMELINE"],transactionHeaders,...transactionRows(r),[],["ACCOUNTS"],["Account","Type","Currency","Balance","Active"],...r.accounts.map(x=>[x.name,x.type,x.currency,x.balance,x.active?"Yes":"No"]),[],["BUDGETS"],["Budget","Category","Currency","Amount","Start","End"],...r.budgets.map(x=>[x.name,x.category,x.currency,x.amount,x.start,x.end]),[],["SAVINGS GOALS"],["Goal","Currency","Target","Saved","Target date","Status"],...r.goals.map(x=>[x.name,x.currency,x.target,x.saved,x.targetDate,x.status])];
   return new TextEncoder().encode("\\uFEFF"+lines.map(x=>Array.isArray(x)?x.join(","):x).join("\\r\\n"));
 }
 export async function buildXlsx(r: ReportExportInput): Promise<Uint8Array> {
