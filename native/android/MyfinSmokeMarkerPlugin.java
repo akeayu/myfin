@@ -17,7 +17,7 @@ public class MyfinSmokeMarkerPlugin extends Plugin {
         // text, diagnostics, credentials, SQL, or arbitrary WebView payloads.
         String safeMarker = null;
         String safeTag = TAG;
-        if (message.matches("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:(PASS|FAIL)")) {
+        if (message.matches("NIWAY_MIGRATION_(JOURNAL|GATE|RESTART)_ACCEPTANCE:(PASS|FAIL)")) {
             safeMarker = message;
             safeTag = "NIWAY_MIGRATION_ACCEPTANCE";
         } else if ("NATIVE_PLUGIN_BRIDGE_READY".equals(message)) {

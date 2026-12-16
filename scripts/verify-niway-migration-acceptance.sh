@@ -8,22 +8,21 @@ test -x "$AAPT"
 adb install -r "$APK"
 adb shell pm path com.niway.app | grep -F "package:"
 adb logcat -c
-launch_and_wait() {
-  adb shell monkey -p com.niway.app 1 >/dev/null
+wait_for_marker() {
+  local marker="$1"
   for attempt in $(seq 1 90); do
-    if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q 'NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS'; then
-      return 0
-    fi
+    if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "$marker"; then return 0; fi
     sleep 1
   done
   adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S'
-  echo "FAIL: native NIWAY migration journal bridge did not complete."
+  echo "FAIL: missing emulator marker $marker"
   exit 1
 }
-launch_and_wait
+adb shell monkey -p com.niway.app 1 >/dev/null
+wait_for_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS"
+wait_for_marker "NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"
 adb shell am force-stop com.niway.app
 sleep 2
-launch_and_wait
-COUNT="$(adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -c 'NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS' || true)"
-test "$COUNT" -ge 2
-echo "PASS: NIWAY application ID, native migration plugin, durable journal promotion, fresh-install decision, and process-restart persistence."
+adb shell monkey -p com.niway.app 1 >/dev/null
+wait_for_marker "NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"
+echo "PASS: NIWAY application ID, native plugin registration, first-run import gate, no premature finance database creation, durable journal promotion, and fresh-install decision persistence across process restart."

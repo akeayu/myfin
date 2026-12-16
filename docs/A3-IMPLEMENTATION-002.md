@@ -24,7 +24,7 @@ The native plugin stores `files/niway-migration/journal.json` using fsynced temp
 - `IMPORTING`, per-database verified checkpoints, `PROMOTED`, `ROLLED_BACK`, and `SKIPPED` states;
 - the non-secret owner metadata required for post-import owner re-enrollment.
 
-A process interruption does not automatically delete partially imported data. On resume, the same authenticated bundle can be selected again. A database that exists but missed its final checkpoint is re-opened and checked against the authenticated schema version, migration checksums, table counts, SQLCipher page integrity, and SQLite integrity before it is marked verified. An explicit abort removes only the staged NIWAY databases and their staged wrapped key; it cannot touch the old app sandbox.
+A process interruption does not automatically delete partially imported data. On resume, the same authenticated bundle can be selected again. If a database recorded as promoted is later missing, startup blocks normal boot and requires the same authenticated bundle to repair the missing database; it never silently creates an empty replacement. A database that exists but missed its final checkpoint is re-opened and checked against the authenticated schema version, migration checksums, table counts, SQLCipher page integrity, and SQLite integrity before it is marked verified. An explicit abort removes only the staged NIWAY databases and their staged wrapped key; it cannot touch the old app sandbox.
 
 ### V1 compatibility and V2 migration
 

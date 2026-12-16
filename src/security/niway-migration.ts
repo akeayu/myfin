@@ -218,12 +218,17 @@ export class NiwayMigrationService {
     const bundleId = "V1" + bytesToBase64(new Uint8Array(digest)).replace(/=+$/g, "").slice(0, 42);
     const names = [PERSONAL_DB];
     const staging = await this.target.getStagingState();
-    if (staging?.status === "PROMOTED" && staging.bundleId === bundleId) return { restoredDatabases: names };
+    const promotedSameBundle = staging?.status === "PROMOTED" && staging.bundleId === bundleId;
+    if (promotedSameBundle && await this.target.hasDatabase(PERSONAL_DB)) {
+      const existing = await this.target.verifyDatabase(PERSONAL_DB);
+      if (existing.cipherIntegrityErrorRows === 0 && existing.sqliteIntegrityResult === "ok" &&
+          existing.schemaVersion >= 1 && existing.migrations.length >= 1) return { restoredDatabases: names };
+    }
     if (staging?.status === "IMPORTING" && (staging.bundleId !== bundleId || JSON.stringify([...staging.databases].sort()) !== JSON.stringify(names))) {
       throw new Error("A different NIWAY migration is already staged. Resume or explicitly abort it first.");
     }
     if (staging?.status !== "IMPORTING") {
-      if (await this.target.hasDatabase(PERSONAL_DB)) throw new Error("Restore refused: the NIWAY personal database already exists.");
+      if (!promotedSameBundle && await this.target.hasDatabase(PERSONAL_DB)) throw new Error("Restore refused: the NIWAY personal database already exists.");
       await this.target.beginStaging(bundleId, names);
     }
     if (await this.target.hasDatabase(PERSONAL_DB)) {
@@ -277,8 +282,15 @@ export class NiwayMigrationService {
     if (!payload.ownerMetadata || typeof payload.ownerMetadata !== "object" || Array.isArray(payload.ownerMetadata)) throw new Error("Invalid non-secret owner metadata.");
     const names = payload.databases.map(item => item.database).sort();
     const staging = await this.target.getStagingState();
-    if (staging?.status === "PROMOTED" && staging.bundleId === bundle.bundleId) {
-      return { restoredDatabases: names };
+    const promotedSameBundle = staging?.status === "PROMOTED" && staging.bundleId === bundle.bundleId;
+    if (promotedSameBundle) {
+      let allPresentAndValid = true;
+      for (const item of payload.databases) {
+        if (!(await this.target.hasDatabase(item.database))) { allPresentAndValid = false; break; }
+        try { assertDatabaseInventory(item, await this.target.verifyDatabase(item.database)); }
+        catch { allPresentAndValid = false; break; }
+      }
+      if (allPresentAndValid) return { restoredDatabases: names };
     }
     if (staging?.status === "IMPORTING" &&
       (staging.bundleId !== bundle.bundleId ||
@@ -286,8 +298,10 @@ export class NiwayMigrationService {
       throw new Error("A different NIWAY migration is already staged. Resume or explicitly abort it first.");
     }
     if (staging?.status !== "IMPORTING") {
-      for (const name of names) {
-        if (await this.target.hasDatabase(name)) throw new Error("Restore refused: target database already exists: " + name);
+      if (!promotedSameBundle) {
+        for (const name of names) {
+          if (await this.target.hasDatabase(name)) throw new Error("Restore refused: target database already exists: " + name);
+        }
       }
       await this.target.beginStaging(bundle.bundleId, names);
     }

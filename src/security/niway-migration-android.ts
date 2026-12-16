@@ -133,6 +133,13 @@ export class AndroidNiwayMigrationAdapter implements MigrationSourcePort, Migrat
   }
 
   async getJournal(): Promise<MigrationJournal | null> { return (await bridge.getMigrationJournal()).journal; }
+  async missingPromotedDatabases(): Promise<readonly string[]> {
+    const journal = await this.getJournal();
+    if (journal?.status !== "PROMOTED") return [];
+    const missing: string[] = [];
+    for (const database of journal.databases ?? []) if (!(await this.hasDatabase(database))) missing.push(database);
+    return missing;
+  }
   async skipMigration(): Promise<void> { await bridge.markMigrationSkipped(); }
   async abortMigration(bundleId: string): Promise<void> { await this.rollbackStaging(bundleId); }
 

@@ -1164,8 +1164,13 @@ function wireEvents() {
       const result=selectedHeader.magic==="MYFIN-ENCRYPTED-BACKUP"
         ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
         : await migrationService.importBundle(selected.serialized,passphrase);
-      $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). Create a new NIWAY owner credential to finish setup. V1 files contain only the personal database; use a V2 bundle for all business workspaces.";
-      $<HTMLInputElement>("niwayMigrationPassphrase").value="";$("niwayMigrationPanel").hidden=true;await showLocalOwnerGate(false);
+      $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). V1 files contain only the personal database; use a V2 bundle for all business workspaces.";
+      $<HTMLInputElement>("niwayMigrationPassphrase").value="";$("niwayMigrationPanel").hidden=true;
+      if(await localOwnerVault.hasOwner()){
+        const session=await localOwnerVault.currentSession();
+        if(session&&await localOwnerVault.isUnlocked())await openLocalWorkspace(session);
+        else await showLocalOwnerGate(true);
+      }else await showLocalOwnerGate(false);
     }catch(error){$("niwayMigrationStatus").textContent=error instanceof Error?error.message:"NIWAY migration import failed. Existing data was preserved.";}
     finally{if(selected)await niwayMigrationBridge.deleteSelectedBundle(selected.importId).catch(()=>undefined);button.disabled=false;}
   });
@@ -1804,10 +1809,17 @@ async function showNiwayMigrationGate(): Promise<void> {
   $("welcomeTutorial").hidden = true; $("authTitle").hidden = true; $("authIntro").hidden = true;
   document.querySelectorAll<HTMLElement>(".auth-tabs").forEach(node => node.hidden = true);
   const journal = await niwayMigrationBridge.getJournal();
+  const missing = journal?.status === "PROMOTED" ? await niwayMigrationBridge.missingPromotedDatabases() : [];
   $("niwayAbortMigration").hidden = journal?.status !== "IMPORTING";
-  $("niwayMigrationStatus").textContent = journal?.status === "IMPORTING"
-    ? "An earlier import was interrupted. Select the same encrypted bundle and enter its passphrase to resume safely."
-    : "Import your existing encrypted MYFIN data, or explicitly choose a fresh NIWAY workspace.";
+  if (missing.length) {
+    $("niwayStartFresh").hidden = true;
+    $("niwayMigrationStatus").textContent = "A previously promoted migration is missing database files: " + missing.join(", ") + ". Re-select the original authenticated bundle to repair it. NIWAY will not create an empty replacement database.";
+  } else {
+    $("niwayStartFresh").hidden = false;
+    $("niwayMigrationStatus").textContent = journal?.status === "IMPORTING"
+      ? "An earlier import was interrupted. Select the same encrypted bundle and enter its passphrase to resume safely."
+      : "Import your existing encrypted MYFIN data, or explicitly choose a fresh NIWAY workspace.";
+  }
 }
 async function showLocalOwnerGate(hasOwner:boolean) {
   $("authGate").hidden=false;$("application").hidden=true;
@@ -1884,8 +1896,27 @@ async function lockLocalWorkspace() {
 }
 async function startAuthentication() {
   if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"){
-    try{await verifyNiwayMigrationJournalNativeBridge();await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});console.info("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS");}
-    catch(error){await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:FAIL"}).catch(()=>undefined);console.error("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:FAIL",error);}
+    try{
+      const prior=await niwayMigrationBridge.getJournal();
+      if(!prior){
+        await showNiwayMigrationGate();
+        if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install migration gate created the personal database before a user decision.");
+        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS"});
+        await verifyNiwayMigrationJournalNativeBridge();
+        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
+      }else if(prior.status==="SKIPPED"){
+        await showLocalOwnerGate(false);
+        if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install choice unexpectedly created a finance database before owner enrollment.");
+        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"});
+      }else{
+        await verifyNiwayMigrationJournalNativeBridge();
+        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
+      }
+      console.info("NIWAY_MIGRATION_NATIVE_ACCEPTANCE:PASS");
+    }catch(error){
+      await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:FAIL"}).catch(()=>undefined);
+      console.error("NIWAY_MIGRATION_NATIVE_ACCEPTANCE:FAIL",error);
+    }
     return;
   }
   if(localFirstBuild && import.meta.env.VITE_MYFIN_OWNER_ACCEPTANCE==="1"){
@@ -1899,6 +1930,10 @@ async function startAuthentication() {
       if(import.meta.env.VITE_MYFIN_ACCEPTANCE==="1"||import.meta.env.VITE_MYFIN_PREVIEW==="1")throw new Error("Acceptance and preview modes are prohibited in a local-first release build.");
       const [hasOwner,session]=await Promise.all([localOwnerVault.hasOwner(),localOwnerVault.currentSession()]);
       const journal=await niwayMigrationBridge.getJournal();
+      if(journal?.status==="PROMOTED"){
+        const missing=await niwayMigrationBridge.missingPromotedDatabases();
+        if(missing.length){await showNiwayMigrationGate();return;}
+      }
       if(journal?.status==="IMPORTING"||(!hasOwner&&journal?.status!=="SKIPPED"&&journal?.status!=="PROMOTED")){
         await showNiwayMigrationGate();return;
       }

@@ -39,7 +39,18 @@ function targetHarness() {
 }
 describe("NIWAY encrypted V2 migration bundle",()=>{
 
- it("imports the existing encrypted V1 personal backup through the durable NIWAY staging journal",async()=>{
+ it("repairs a promoted V2 migration if one staged database is later missing",async()=>{
+  const serialized=await new NiwayMigrationService(sourceHarness()).exportBundle(passphrase),{target,restored}=targetHarness();
+  const service=new NiwayMigrationService(undefined,target);
+  await service.importBundle(serialized,passphrase);
+  restored.delete(inventory[1].database);
+  const repaired=await service.importBundle(serialized,passphrase);
+  expect(repaired.restoredDatabases).toHaveLength(2);
+  expect(restored.size).toBe(2);
+  expect(target.beginStaging).toHaveBeenCalledTimes(2);
+  expect(target.promoteStaging).toHaveBeenCalledTimes(2);
+ });
+\n it("imports the existing encrypted V1 personal backup through the durable NIWAY staging journal",async()=>{
   const serialized=await createV1Backup(),{target,restored}=targetHarness();
   const result=await new NiwayMigrationService(undefined,target).importLegacyV1Backup(serialized,passphrase);
   expect(result.restoredDatabases).toEqual(["myfin_finance_v2"]);
