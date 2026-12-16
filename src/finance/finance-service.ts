@@ -8,6 +8,7 @@ export type FinanceAccountType = "asset" | "liability" | "equity" | "income" | "
 export interface FinanceAccount {
   readonly id: string; readonly entityId: string; readonly code: string; readonly name: string;
   readonly accountType: FinanceAccountType; readonly currency: string; readonly isActive: boolean;
+  readonly parentAccountId: string | null; readonly description: string; readonly normalBalance: "debit" | "credit"; readonly isPosting: boolean;
 }
 export interface FinanceAccountBalance { readonly accountId: string; readonly name: string; readonly accountType: FinanceAccountType; readonly currency: string; readonly balanceMinor: string; readonly isActive: boolean; }
 export interface FinancialSummary { readonly currency: string; readonly assetsMinor: string; readonly liabilitiesMinor: string; readonly netWorthMinor: string; }
@@ -161,7 +162,7 @@ export class FinanceService {
 
   async listAccounts(entityId: FinanceEntity): Promise<readonly FinanceAccount[]> {
     return this.db.query<FinanceAccount>(
-      "SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive FROM accounts WHERE entity_id=? AND is_active=1 ORDER BY code",
+      "SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive,parent_account_id AS parentAccountId,description,normal_balance AS normalBalance,is_posting AS isPosting FROM accounts WHERE entity_id=? AND is_active=1 ORDER BY code",
       [entityId]
     );
   }
@@ -190,21 +191,45 @@ export class FinanceService {
     return [...totals.entries()].map(([currency,value])=>({currency,assetsMinor:value.assets.toString(),liabilitiesMinor:value.liabilities.toString(),netWorthMinor:(value.assets-value.liabilities).toString()}));
   }
 
-  async createAccount(input: { entityId: FinanceEntity; name: string; accountType: FinanceAccountType; currency?: string }): Promise<FinanceAccount> {
-    const name = input.name.trim();
-    if (name.length < 2 || name.length > 80) throw new Error("Account name must contain 2–80 characters.");
-    const currency = currencyCode(input.currency ?? "ETB");
-    const validTypes: readonly string[] = ["asset","liability","equity","income","expense"];
-    if (!validTypes.includes(input.accountType)) throw new Error("Unsupported account type.");
-    const baseCode: Record<FinanceAccountType,number>={asset:1000,liability:2000,equity:3000,income:4000,expense:5000};
-    const existing = await this.db.query<{ maximum: string | number | null }>("SELECT MAX(CAST(code AS INTEGER)) AS maximum FROM accounts WHERE entity_id=? AND account_type=?", [input.entityId,input.accountType]);
-    const nextCode = String(Math.max(baseCode[input.accountType], Number(existing[0]?.maximum ?? baseCode[input.accountType]-1) + 1));
-    const account: FinanceAccount = { id: ID(), entityId: input.entityId, code: nextCode, name, accountType: input.accountType, currency, isActive: true };
-    await this.db.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at) VALUES(?,?,?,?,?,?,1,?)",
-      [account.id, account.entityId, account.code, account.name, account.accountType, account.currency, NOW()]);
+  async createAccount(input: { entityId: FinanceEntity; name: string; accountType: FinanceAccountType; currency?: string; parentAccountId?: string | null; description?: string; normalBalance?: "debit" | "credit"; isPosting?: boolean }): Promise<FinanceAccount> {
+    const name=input.name.trim(); if(name.length<2||name.length>80)throw new Error("Account name must contain 2–80 characters.");
+    const currency=currencyCode(input.currency??"ETB"), types:readonly string[]=["asset","liability","equity","income","expense"];
+    if(!types.includes(input.accountType))throw new Error("Unsupported account type.");
+    const parentId=input.parentAccountId?.trim()||null, posting=input.isPosting??true;
+    if(parentId){const p=(await this.db.query<{account_type:string;is_posting:number}>("SELECT account_type,is_posting FROM accounts WHERE id=? AND entity_id=? AND is_active=1",[parentId,input.entityId]))[0];if(!p)throw new Error("Parent account must be active and belong to this workspace.");if(p.account_type!==input.accountType)throw new Error("Parent and child accounts must use the same account type.");if(p.is_posting)throw new Error("A posting account cannot contain child accounts.");}
+    if(!posting){const activity=await this.db.query<{id:string}>("SELECT id FROM journal_lines WHERE account_id=? AND entity_id=? LIMIT 1",[parentId??"",input.entityId]);if(activity.length)throw new Error("An account with posted activity cannot become a grouping account.");}
+    const base:Record<FinanceAccountType,number>={asset:1000,liability:2000,equity:3000,income:4000,expense:5000};
+    const max=await this.db.query<{maximum:string|number|null}>("SELECT MAX(CAST(code AS INTEGER)) AS maximum FROM accounts WHERE entity_id=? AND account_type=?",[input.entityId,input.accountType]);
+    const code=String(Math.max(base[input.accountType],Number(max[0]?.maximum??base[input.accountType]-1)+1));
+    const account:FinanceAccount={id:ID(),entityId:input.entityId,code,name,accountType:input.accountType,currency,isActive:true,parentAccountId:parentId,description:(input.description??"").trim().slice(0,500),normalBalance:input.normalBalance??(["asset","expense"].includes(input.accountType)?"debit":"credit"),isPosting:posting};
+    await this.db.run("INSERT INTO accounts(id,entity_id,code,name,account_type,currency,is_active,created_at,parent_account_id,description,normal_balance,is_posting) VALUES(?,?,?,?,?,?,1,?,?,?,?,?)",[account.id,account.entityId,account.code,account.name,account.accountType,account.currency,NOW(),parentId,account.description,account.normalBalance,posting?1:0]);
     return account;
   }
 
+  async updateAccount(entityId:FinanceEntity,accountId:string,input:{name:string;code:string;description?:string;parentAccountId?:string|null;isPosting?:boolean;normalBalance?:"debit"|"credit"}):Promise<FinanceAccount>{
+    const current=(await this.db.query<any>("SELECT id,entity_id AS entityId,code,name,account_type AS accountType,currency,is_active AS isActive,parent_account_id AS parentAccountId,description,normal_balance AS normalBalance,is_posting AS isPosting FROM accounts WHERE id=? AND entity_id=?",[accountId,entityId]))[0] as FinanceAccount|undefined;
+    if(!current)throw new Error("Account was not found in this workspace.");
+    const name=input.name.trim(),code=input.code.trim(),description=(input.description??current.description).trim();
+    if(name.length<2||name.length>80)throw new Error("Account name must contain 2–80 characters.");
+    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{1,19}$/.test(code))throw new Error("Account code must be 2–20 letters, numbers, dots, underscores or hyphens.");
+    if(description.length>500)throw new Error("Account description cannot exceed 500 characters.");
+    const parentId=input.parentAccountId===undefined?current.parentAccountId:(input.parentAccountId?.trim()||null);
+    if(parentId===accountId)throw new Error("An account cannot be its own parent.");
+    if(parentId){const p=(await this.db.query<{account_type:string;is_posting:number}>("SELECT account_type,is_posting FROM accounts WHERE id=? AND entity_id=? AND is_active=1",[parentId,entityId]))[0];if(!p)throw new Error("Parent account must be active and belong to this workspace.");if(p.account_type!==current.accountType)throw new Error("Parent and child accounts must use the same account type.");if(p.is_posting)throw new Error("A posting account cannot contain child accounts.");
+      const cycle=await this.db.query<{id:string}>("WITH RECURSIVE ancestors(id,parent_account_id) AS (SELECT id,parent_account_id FROM accounts WHERE id=? AND entity_id=? UNION ALL SELECT a.id,a.parent_account_id FROM accounts a JOIN ancestors x ON a.id=x.parent_account_id WHERE a.entity_id=?) SELECT id FROM ancestors WHERE id=? LIMIT 1",[parentId,entityId,entityId,accountId]);if(cycle.length)throw new Error("Parent change would create a circular account hierarchy.");}
+    const posting=input.isPosting??current.isPosting;
+    if(posting){const children=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE parent_account_id=? AND entity_id=? LIMIT 1",[accountId,entityId]);if(children.length)throw new Error("An account with child accounts cannot become a posting account.");}
+    else {const activity=await this.db.query<{id:string}>("SELECT id FROM journal_lines WHERE account_id=? AND entity_id=? LIMIT 1",[accountId,entityId]);if(activity.length)throw new Error("An account with posted activity cannot become a grouping account.");}
+    const duplicate=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND code=? AND id<>? LIMIT 1",[entityId,code,accountId]);if(duplicate.length)throw new Error("That account code is already used in this workspace.");
+    const normal=input.normalBalance??current.normalBalance;if(normal!=="debit"&&normal!=="credit")throw new Error("Normal balance must be debit or credit.");
+    await this.db.run("UPDATE accounts SET code=?,name=?,description=?,parent_account_id=?,normal_balance=?,is_posting=? WHERE id=? AND entity_id=?",[code,name,description,parentId,normal,posting?1:0,accountId,entityId]);
+    return {...current,code,name,description,parentAccountId:parentId,normalBalance:normal,isPosting:posting};
+  }
+
+  async listAccountActivity(entityId:FinanceEntity,accountId:string):Promise<readonly {id:string;effectiveDate:string;debitMinor:string;creditMinor:string;currency:string;memo:string|null}[]>{
+    const exists=await this.db.query<{id:string}>("SELECT id FROM accounts WHERE id=? AND entity_id=?",[accountId,entityId]);if(!exists.length)throw new Error("Account was not found in this workspace.");
+    return this.db.query("SELECT e.id,e.effective_date AS effectiveDate,CAST(l.debit_minor AS TEXT) AS debitMinor,CAST(l.credit_minor AS TEXT) AS creditMinor,l.currency,l.memo FROM journal_lines l JOIN journal_entries e ON e.id=l.journal_entry_id WHERE l.account_id=? AND l.entity_id=? AND e.status='posted' ORDER BY e.effective_date DESC,e.recorded_at DESC LIMIT 100",[accountId,entityId]);
+  }
   private async ensureCategoryAccount(entityId:FinanceEntity,accountType:"income"|"expense",currency:string,category:string):Promise<string> {
     return this.db.transaction(async connection=>{
       const existing=await connection.query<{id:string}>("SELECT id FROM accounts WHERE entity_id=? AND account_type=? AND currency=? AND name=? AND is_active=1 ORDER BY code LIMIT 1",[entityId,accountType,currency,category]);
