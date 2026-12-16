@@ -137,17 +137,40 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
         finally { spec.clearPassword(); }
     }
 
-    private byte[] protectPinVerifier(byte[] derived) throws Exception {
+    private byte[] protectPinVerifier(byte[] derived,boolean createIfMissing) throws Exception {
         java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         java.security.Key key=store.getKey(PIN_PEPPER_ALIAS,null);
         if(key==null){
+            if(!createIfMissing)throw new IllegalStateException("The PIN protection key is unavailable. Use your password and configure a new PIN.");
             KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256,"AndroidKeyStore");
             generator.init(new KeyGenParameterSpec.Builder(PIN_PEPPER_ALIAS,KeyProperties.PURPOSE_SIGN)
                 .setDigests(KeyProperties.DIGEST_SHA256).build());
             key=generator.generateKey();
         }
         Mac mac=Mac.getInstance("HmacSHA256");mac.init(key);return mac.doFinal(derived);
+    }
+
+    private void clearPinState(){
+        if(!prefs().edit().remove(PIN_SALT).remove(PIN_VERIFIER).commit())
+            android.util.Log.e("MYFIN_OWNER_VAULT","Unable to clear stale PIN verifier metadata.");
+    }
+
+    private void clearBiometricState(){
+        try{
+            java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");store.load(null);
+            if(store.containsAlias(BIO_ALIAS))store.deleteEntry(BIO_ALIAS);
+        }catch(Exception error){android.util.Log.w("MYFIN_BIOMETRIC","Unable to remove stale biometric key.",error);}
+        if(!prefs().edit().remove(BIO_CIPHERTEXT).remove(BIO_IV).remove(BIO_DIGEST).commit())
+            android.util.Log.e("MYFIN_BIOMETRIC","Unable to clear stale biometric metadata.");
+    }
+
+    private static boolean isBiometricKeyInvalidated(Throwable error){
+        for(Throwable current=error;current!=null;current=current.getCause()){
+            if(current instanceof android.security.keystore.KeyPermanentlyInvalidatedException ||
+                current instanceof java.security.UnrecoverableKeyException)return true;
+        }
+        return false;
     }
 
     private static byte[] derive(char[] credential, byte[] salt) throws Exception {
@@ -263,7 +286,15 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
 
     @PluginMethod
     public synchronized void hasPin(PluginCall call) {
-        JSObject result=new JSObject();result.put("hasPin",prefs().contains(PIN_SALT)&&prefs().contains(PIN_VERIFIER));call.resolve(result);
+        SharedPreferences p=prefs();
+        boolean configured=p.contains(PIN_SALT)&&p.contains(PIN_VERIFIER);
+        if(configured){
+            try{
+                java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");store.load(null);
+                if(store.getKey(PIN_PEPPER_ALIAS,null)==null){clearPinState();configured=false;}
+            }catch(Exception unavailable){clearPinState();configured=false;}
+        }
+        JSObject result=new JSObject();result.put("hasPin",configured);call.resolve(result);
     }
 
     @PluginMethod
@@ -274,7 +305,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             String value=call.getString("pin","");
             if(!value.matches("[0-9]{6,12}"))throw new IllegalArgumentException("Use a 6 to 12 digit PIN.");
             pin=value.toCharArray();byte[] salt=new byte[SALT_BYTES];new SecureRandom().nextBytes(salt);
-            derived=derivePin(pin,salt);byte[] verifier=protectPinVerifier(derived);
+            derived=derivePin(pin,salt);byte[] verifier=protectPinVerifier(derived,true);
             if(!prefs().edit().putString(PIN_SALT,Base64.encodeToString(salt,Base64.NO_WRAP))
                 .putString(PIN_VERIFIER,Base64.encodeToString(verifier,Base64.NO_WRAP)).commit())
                 throw new IllegalStateException("Unable to save the local PIN.");
@@ -296,7 +327,7 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
             pin=value.toCharArray();
             byte[] salt=Base64.decode(p.getString(PIN_SALT,""),Base64.NO_WRAP);
             byte[] expected=Base64.decode(p.getString(PIN_VERIFIER,""),Base64.NO_WRAP);
-            derived=derivePin(pin,salt);byte[] actual=protectPinVerifier(derived);
+            derived=derivePin(pin,salt);byte[] actual=protectPinVerifier(derived,false);
             boolean matches=MessageDigest.isEqual(expected,actual);Arrays.fill(actual,(byte)0);Arrays.fill(expected,(byte)0);
             if(!matches){
                 int failures=p.getInt(FAILURES,0)+1;
@@ -306,6 +337,9 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
                 lockForLifecycle();throw new SecurityException("Unable to unlock MYFIN. Check your PIN and try again.");
             }
             beginSession(p);call.resolve(session(p));
+        }catch(java.security.UnrecoverableKeyException | android.security.keystore.KeyPermanentlyInvalidatedException unavailable){
+            clearPinState();lockForLifecycle();
+            call.reject("The PIN protection key is unavailable. Unlock with your password, then configure a new PIN.",unavailable);
         }catch(Exception e){lockForLifecycle();call.reject(e.getMessage()==null?"Unable to unlock MYFIN.":e.getMessage(),e);}
         finally{if(pin!=null)Arrays.fill(pin,Character.MIN_VALUE);if(derived!=null)Arrays.fill(derived,(byte)0);}
     }
@@ -338,9 +372,17 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
 
     @PluginMethod
     public synchronized void biometricStatus(PluginCall call) {
-        JSObject result=new JSObject();
-        boolean enabled=prefs().contains(BIO_CIPHERTEXT)&&prefs().contains(BIO_IV)&&prefs().contains(BIO_DIGEST);
+        SharedPreferences p=prefs();
+        boolean material=p.contains(BIO_CIPHERTEXT)&&p.contains(BIO_IV)&&p.contains(BIO_DIGEST);
+        boolean aliasPresent=false;
+        try{
+            java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");store.load(null);
+            aliasPresent=store.getKey(BIO_ALIAS,null)!=null;
+        }catch(Exception unavailable){aliasPresent=false;}
+        boolean enabled=material&&aliasPresent;
+        if(material&&!aliasPresent)clearBiometricState();
         int available=BiometricManager.from(getContext()).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
+        JSObject result=new JSObject();
         result.put("enabled",enabled);
         result.put("available",available==BiometricManager.BIOMETRIC_SUCCESS);
         call.resolve(result);
@@ -368,11 +410,12 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
                         // setup operation so the current unlocked workspace remains usable.
                         beginSession(prefs());
                         call.resolve();
-                    }catch(Exception e){call.reject("Unable to enable MYFIN biometric unlock.",e);}
+                    }catch(Exception e){clearBiometricState();call.reject("Unable to enable MYFIN biometric unlock.",e);}
                     finally{Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);}
                 }
                 @Override public void onAuthenticationError(int code,CharSequence message){
                     Arrays.fill(token,(byte)0);Arrays.fill(digest,(byte)0);
+                    clearBiometricState();
                     try{beginSession(prefs());}catch(Exception restoreError){android.util.Log.e("MYFIN_BIOMETRIC","Unable to restore owner session after cancelled setup.",restoreError);}
                     call.reject("Biometric setup cancelled or unavailable: "+message);
                 }
@@ -399,14 +442,22 @@ public final class MyfinOwnerVaultPlugin extends Plugin {
                         boolean valid=MessageDigest.isEqual(expected,actual);Arrays.fill(actual,(byte)0);
                         if(!valid)throw new SecurityException("Biometric unlock verification failed.");
                         beginSession(p);call.resolve(session(p));
-                    }catch(Exception e){lockForLifecycle();call.reject("Biometric unlock failed. Use your passphrase or PIN.",e);}
+                    }catch(Exception e){
+                        if(isBiometricKeyInvalidated(e))clearBiometricState();
+                        lockForLifecycle();call.reject(isBiometricKeyInvalidated(e)
+                            ?"Biometric enrollment is no longer valid. Unlock with your password or PIN, then enable biometrics again."
+                            :"Biometric unlock failed. Use your passphrase or PIN.",e);
+                    }
                     finally{if(token!=null)Arrays.fill(token,(byte)0);Arrays.fill(expected,(byte)0);Arrays.fill(ciphertext,(byte)0);}
                 }
                 @Override public void onAuthenticationError(int code,CharSequence message){call.reject("Biometric unlock cancelled or unavailable: "+message);}
                 @Override public void onAuthenticationFailed(){android.util.Log.w("MYFIN_BIOMETRIC","Biometric unlock attempt not recognized.");}
             });
             prompt.authenticate(biometricPromptInfo("Unlock MYFIN"),new BiometricPrompt.CryptoObject(cipher));
-        }catch(Exception e){call.reject(e.getMessage()==null?"Unable to unlock with biometrics.":e.getMessage(),e);}
+        }catch(Exception e){
+            if(isBiometricKeyInvalidated(e))clearBiometricState();
+            call.reject(e.getMessage()==null?"Unable to unlock with biometrics.":e.getMessage(),e);
+        }
     }
 
     @PluginMethod
