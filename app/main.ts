@@ -685,7 +685,7 @@ async function exportCurrentReport(format:ReportExportFormat):Promise<void> {
   const builders=await import("../src/reports/export-builders.js");
   const extension=format==="xlsx"?"xlsx":format;
   const mimeType=format==="csv"?"text/csv":format==="xlsx"?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"application/pdf";
-  const bytes=format==="csv"?builders.buildCsv(report):format==="xlsx"?builders.buildXlsx(report):builders.buildPdf(report);
+  const bytes=format==="csv"?builders.buildCsv(report):format==="xlsx"?await builders.buildXlsx(report):builders.buildPdf(report);
   const fileName="myfin-"+state.entity+"-report-"+period+"-"+range.start+"-"+range.end+"."+extension;
   const saved=await myfinReportExport.saveFile({fileName,mimeType,base64:bytesToBase64(bytes)});
   if(!saved||saved.bytes!==bytes.length)throw new Error("Android did not confirm the complete report write.");
