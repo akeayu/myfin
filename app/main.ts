@@ -13,7 +13,7 @@ import { BusinessVaultService, type LocalBusinessProfile, type OpenBusinessVault
 import { daysInEthiopianMonth, ethiopianToGregorian, gregorianToEthiopian } from "../src/calendar/ethiopian.js";
 import { calendarDateToGregorian, calendarMonthNames, formatCalendarDate, formatEthiopianDate } from "../src/calendar/ethiopian-locale.js";
 import { compareDailyPractice, compareStrategicObjectives, reportingRange, trailingReportingMonths, validateFiveYearPlan, type StrategicPlan } from "../src/reports/reporting-periods.js";
-import { buildFiveYearStrategicCalendar } from "../src/calendar/strategic-calendar.js";
+import { buildFiveYearStrategicCalendar, strategicCalendarPeriod } from "../src/calendar/strategic-calendar.js";
 import { MYFIN_APP_ECOSYSTEM } from "../src/integration/app-ecosystem.js";
 import { SUBSCRIPTION_CATALOG } from "../src/subscriptions/catalog.js";
 import type { CalendarSystem } from "../src/ledger/ledger.js";
@@ -989,6 +989,11 @@ async function renderStrategicPlan() {
   const values=new Map(rows.map(x=>[x.setting_key,x.setting_value]));
   const planRaw=values.get("strategy.plan"),actualRaw=values.get("strategy.actual"),logRaw=values.get("strategy.dailyPracticeLog");
   const summary=$("strategyPlanSummary"),timeline=$("strategyCalendarTimeline");
+  const selectedCalendar=$<HTMLSelectElement>("strategyDisplayCalendar").value as "ETHIOPIAN"|"GREGORIAN";
+  const selectedLocale=$<HTMLSelectElement>("language").value==="en"?"en":"am";
+  const cadence=$<HTMLSelectElement>("strategyCadence").value as "daily"|"weekly"|"monthly"|"quarterly"|"annual";
+  const currentPeriod=strategicCalendarPeriod(cadence,localTodayIso(),selectedCalendar,selectedLocale);
+  $("strategyCurrentPeriod").textContent=currentPeriod.label+" · "+currentPeriod.startDate+" → "+currentPeriod.endDate;
   if(planRaw){try{
     const plan=JSON.parse(planRaw) as StrategicPlan & {calendarSystem?:"ETHIOPIAN"|"GREGORIAN"},objective=plan.objectives[0];
     const calendar=$<HTMLSelectElement>("strategyDisplayCalendar").value as "ETHIOPIAN"|"GREGORIAN";
@@ -1066,6 +1071,7 @@ function wireEvents() {
   $("printReport").addEventListener("click",()=>window.print());
   $("backToTransactions").addEventListener("click",()=>navigate("transactions"));
   $("strategyDisplayCalendar").addEventListener("change",()=>void renderStrategicPlan());
+  $("strategyCadence").addEventListener("change",()=>void renderStrategicPlan());
   $("strategyPlanForm").addEventListener("submit",async event=>{event.preventDefault();try{const calendar=$<HTMLSelectElement>("strategyCalendar").value as "ETHIOPIAN"|"GREGORIAN";const readDate=(id:string)=>{const parts=$<HTMLInputElement>(id).value.trim().split("-").map(Number);if(parts.length!==3||parts.some(value=>!Number.isInteger(value)))throw new Error("Enter a valid YYYY-MM-DD date in the selected calendar.");return formatIsoDate(calendarDateToGregorian({year:parts[0]!,month:parts[1]!,day:parts[2]!,calendar}));};const plan:StrategicPlan & {calendarSystem:"ETHIOPIAN"|"GREGORIAN"}={id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyTitle").value.trim(),startDate:readDate("strategyStart"),endDate:readDate("strategyEnd"),calendarSystem:calendar,objectives:[{id:crypto.randomUUID(),title:$<HTMLInputElement>("strategyObjective").value.trim(),metric:"user-defined",baseline:Number($<HTMLInputElement>("strategyBaseline").value),target:Number($<HTMLInputElement>("strategyTarget").value),unit:"user-defined"}]};validateFiveYearPlan(plan);await saveSetting("strategy.plan",JSON.stringify(plan));await saveSetting("strategy.actual",String(plan.objectives[0]!.baseline));$<HTMLSelectElement>("strategyDisplayCalendar").value=calendar;await renderStrategicPlan();toast("Five-year strategic plan saved securely.");}catch(error){toast(error instanceof Error?error.message:"Strategic plan could not be saved.");}});
   $("strategyActualForm").addEventListener("submit",async event=>{event.preventDefault();try{const rows=await state.settingsDb.query<{setting_value:string}>("SELECT setting_value FROM app_settings WHERE setting_key=? LIMIT 1",["strategy.plan"]);if(!rows[0])throw new Error("Create a five-year plan before updating its progress.");const plan=JSON.parse(rows[0].setting_value) as StrategicPlan;const actual=Number($<HTMLInputElement>("strategyActual").value);if(!Number.isFinite(actual))throw new Error("Enter a valid measured result.");await saveSetting("strategy.actual",String(actual));await renderStrategicPlan();}catch(error){toast(error instanceof Error?error.message:"Strategic progress could not be updated.");}});
   $("dailyPracticeForm").addEventListener("submit",async event=>{event.preventDefault();try{const planned=Number($<HTMLInputElement>("practicePlanned").value),completed=Number($<HTMLInputElement>("practiceCompleted").value);compareDailyPractice(planned,completed);const today=localTodayIso(),rows=await state.settingsDb.query<{setting_value:string}>("SELECT setting_value FROM app_settings WHERE setting_key=? LIMIT 1",["strategy.dailyPracticeLog"]);let log:{date:string;planned:number;completed:number}[]=[];if(rows[0]){const parsed=JSON.parse(rows[0].setting_value);if(Array.isArray(parsed))log=parsed;}log=log.filter(item=>item.date!==today);log.push({date:today,planned,completed});await saveSetting("strategy.dailyPracticeLog",JSON.stringify(log.slice(-4000)));await renderStrategicPlan();}catch(error){toast(error instanceof Error?error.message:"Daily practice could not be recorded.");}});
