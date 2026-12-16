@@ -5,6 +5,7 @@ on:
       - build/android-local-first-device-apk
       - fix/android-local-first-device-feedback
       - feat/onboarding-ethiopian-profile-reports-integrations
+      - perf/startup-and-render-simplification
 permissions:
   contents: read
 concurrency:
