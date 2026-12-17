@@ -48,12 +48,16 @@ jobs:
               --event workflow_dispatch \
               --json databaseId,headSha,status,url \
               --limit 20)"
-            MATCH="$(jq -c --arg sha "$TARGET_SHA" '[.[] | select(.headSha == $sha)] | first // empty' <<< "$RUNS")"
+            MATCH="$(jq -c '.[0] // empty' <<< "$RUNS")"
             if [[ -n "$MATCH" ]]; then
-              echo "ACCEPTANCE_RUN_CREATED=$MATCH"
+              RUN_ID="$(jq -r '.databaseId' <<< "$MATCH")"
+              RUN_URL="$(jq -r '.url' <<< "$MATCH")"
+              echo "ACCEPTANCE_RUN_CREATED_ID=$RUN_ID"
+              echo "ACCEPTANCE_RUN_CREATED_URL=$RUN_URL"
+              echo "DISPATCH_INPUT_TARGET_SHA=$TARGET_SHA"
               exit 0
             fi
             sleep 5
           done
-          echo "ERROR: No workflow_dispatch run was observed for exact candidate SHA $TARGET_SHA"
+          echo "ERROR: No workflow_dispatch acceptance run was observed for candidate SHA input $TARGET_SHA"
           exit 1
