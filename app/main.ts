@@ -1909,7 +1909,7 @@ async function startAuthentication() {
         await verifyNiwayMigrationJournalNativeBridge();
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
         await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
-        await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
+        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_FIXTURES_READY:PASS"});
       }else if(prior.status==="SKIPPED"){
         await showLocalOwnerGate(false);
         if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install choice unexpectedly created a finance database before owner enrollment.");
