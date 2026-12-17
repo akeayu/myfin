@@ -136,20 +136,20 @@ jobs:
           if [[ -s acceptance-artifacts/logcat-full.txt ]]; then cp acceptance-artifacts/logcat-full.txt acceptance-artifacts/emulator-logcat.log; fi
           find "$HOME/.android" -type f \( -name '*.log' -o -name '*emulator*' \) -print 2>/dev/null | while read -r f; do cp "$f" "acceptance-artifacts/$(basename "$f")" 2>/dev/null || true; done
           python3 - <<'PY'
-import json, pathlib
-p=pathlib.Path('acceptance-artifacts')
-raw=(p/'acceptance-report.txt').read_text(errors='replace') if (p/'acceptance-report.txt').exists() else ''
-checks=[('scenario_1_v1_saf_restore','Real V1 personal backup selected through SAF and restored through production service'),('scenario_2_v2_saf_selection','V2 fresh-install gate has no pre-created personal finance database'),('scenario_3_v2_multidatabase_restore','V2 personal and business databases restored, individually verified, and promoted after resume'),('scenario_4_interrupted_import','V2 import stopped after a real encrypted database restore, integrity check, and durable journal checkpoint'),('scenario_5_restart_resume','Process restart recovered the persisted IMPORTING journal with one verified database'),('scenario_6_myfin_preservation','MYFIN package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores')]
-scenarios=[{'id':k,'status':'PASS' if marker in raw else 'NOT_EXECUTED'} for k,marker in checks]
-(p/'six-scenario-report.json').write_text(json.dumps({'report_type':'NIWAY_ANDROID_DEVICE_ACCEPTANCE','scenarios':scenarios},indent=2)+'\\n')
-for phase in ('before','after'):
- def read(stem):
-  suffix='.sha256' if stem=='myfin-sentinel' else '.txt'
-  f=p/f'{stem}-{phase}{suffix}'
-  return f.read_text(errors='replace').splitlines() if f.exists() else []
- data={'phase':phase,'package':read('myfin-package'),'sentinel_sha256':read('myfin-sentinel'),'database_sha256':read('myfin-databases'),'database_names':read('myfin-database-names')}
- (p/f'myfin-inventory-{phase}.json').write_text(json.dumps(data,indent=2)+'\\n')
-if not (p/'emulator-logcat.log').exists(): (p/'emulator-logcat.log').write_text('NOT_CAPTURED: acceptance script did not reach logcat capture; inspect host diagnostics and Actions job log.\\n')
+          import json, pathlib
+          p=pathlib.Path('acceptance-artifacts')
+          raw=(p/'acceptance-report.txt').read_text(errors='replace') if (p/'acceptance-report.txt').exists() else ''
+          checks=[('scenario_1_v1_saf_restore','Real V1 personal backup selected through SAF and restored through production service'),('scenario_2_v2_saf_selection','V2 fresh-install gate has no pre-created personal finance database'),('scenario_3_v2_multidatabase_restore','V2 personal and business databases restored, individually verified, and promoted after resume'),('scenario_4_interrupted_import','V2 import stopped after a real encrypted database restore, integrity check, and durable journal checkpoint'),('scenario_5_restart_resume','Process restart recovered the persisted IMPORTING journal with one verified database'),('scenario_6_myfin_preservation','MYFIN package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores')]
+          scenarios=[{'id':k,'status':'PASS' if marker in raw else 'NOT_EXECUTED'} for k,marker in checks]
+          (p/'six-scenario-report.json').write_text(json.dumps({'report_type':'NIWAY_ANDROID_DEVICE_ACCEPTANCE','scenarios':scenarios},indent=2)+'\\n')
+          for phase in ('before','after'):
+           def read(stem):
+            suffix='.sha256' if stem=='myfin-sentinel' else '.txt'
+            f=p/f'{stem}-{phase}{suffix}'
+            return f.read_text(errors='replace').splitlines() if f.exists() else []
+           data={'phase':phase,'package':read('myfin-package'),'sentinel_sha256':read('myfin-sentinel'),'database_sha256':read('myfin-databases'),'database_names':read('myfin-database-names')}
+           (p/f'myfin-inventory-{phase}.json').write_text(json.dumps(data,indent=2)+'\\n')
+          if not (p/'emulator-logcat.log').exists(): (p/'emulator-logcat.log').write_text('NOT_CAPTURED: acceptance script did not reach logcat capture; inspect host diagnostics and Actions job log.\\n')
 PY
       - name: Validate required device acceptance evidence
         if: always()
