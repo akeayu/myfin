@@ -53,6 +53,21 @@ jobs:
           VITE_MYFIN_LOCAL_FIRST: "1"
           VITE_NIWAY_MIGRATION_ACCEPTANCE: "1"
         run: npm run build:android-app
+      - name: Build deterministic MYFIN debug preservation baseline
+        run: |
+          set -euo pipefail
+          # Build the legacy package from the repository's non-production debug
+          # config. This is an isolated emulator fixture, never a user's install.
+          grep -F 'appId: "com.myfin.app"' capacitor.config.ts
+          npx cap add android
+          node scripts/patch-android-manifest.mjs
+          npx cap sync android
+          chmod +x android/gradlew
+          ./android/gradlew --no-daemon --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
+          mkdir -p acceptance-artifacts
+          cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts/myfin-debug-baseline.apk
+          sha256sum acceptance-artifacts/myfin-debug-baseline.apk | tee acceptance-artifacts/myfin-debug-baseline.sha256
+          rm -rf android
       - name: Generate separate NIWAY Android application identity
         run: |
           cp capacitor.niway.config.ts capacitor.config.ts
@@ -88,5 +103,6 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             niway-migration-apk-sha256.txt
+            acceptance-artifacts/**
           if-no-files-found: error
           retention-days: 14
