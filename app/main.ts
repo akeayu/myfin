@@ -5,7 +5,6 @@ import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { niwayMigrationBridge, verifyNiwayMigrationJournalNativeBridge } from "../src/security/niway-migration-android.js";
 import { NiwayMigrationService } from "../src/security/niway-migration.js";
-import { prepareNiwayMigrationAcceptanceFixtures } from "../src/security/niway-migration-acceptance-fixtures.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
 import { resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
 import type { HttpMyfinApiClient } from "../src/platform/http-client.js";
@@ -1925,6 +1924,7 @@ async function startAuthentication() {
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS"});
         await verifyNiwayMigrationJournalNativeBridge();
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
+        const {prepareNiwayMigrationAcceptanceFixtures}=await import("../src/security/niway-migration-acceptance-fixtures.js");
         await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_FIXTURES_READY:PASS"});
         scheduleNiwayAcceptanceImport();
