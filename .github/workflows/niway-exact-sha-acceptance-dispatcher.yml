@@ -21,7 +21,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TARGET_SHA: 5d63ef8f8b4cacfc71d17c3dcedfc4da2b0ce105
+          TARGET_SHA: 0e24cb16809145ad0a1f65bbb872e58cbc33fc3d
           REF_NAME: integration/niway-a2-reconciliation
         shell: bash
         run: |
@@ -37,7 +37,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TARGET_SHA: 5d63ef8f8b4cacfc71d17c3dcedfc4da2b0ce105
+          TARGET_SHA: 0e24cb16809145ad0a1f65bbb872e58cbc33fc3d
         shell: bash
         run: |
           set -euo pipefail
