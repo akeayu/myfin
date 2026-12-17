@@ -2,6 +2,9 @@ package com.myfin.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ContentValues;
+import android.content.pm.ApplicationInfo;
+import android.provider.MediaStore;
 import android.net.Uri;
 import android.util.Base64;
 import com.getcapacitor.JSArray;
@@ -185,6 +188,41 @@ public final class MyfinMigrationPlugin extends Plugin {
             journal.put("decidedAt", new java.util.Date().toInstant().toString());
             writeJournal(journal); call.resolve();
         } catch (Exception error) { call.reject("Unable to record the fresh-install choice.", error); }
+    }
+
+    /** Debug-only deterministic acceptance fixture writer; never enabled in release builds. */
+    @PluginMethod
+    public void writeAcceptanceFixtureToDownloads(PluginCall call) {
+        Uri destination = null;
+        try {
+            if ((getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0)
+                throw new SecurityException("Acceptance fixtures are available only in debuggable builds.");
+            String name = call.getString("fileName", "");
+            String content = call.getString("content", "");
+            if (!("niway-acceptance-v1.json".equals(name) || "niway-acceptance-v2.json".equals(name)))
+                throw new IllegalArgumentException("Invalid NIWAY acceptance fixture name.");
+            byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length < 64 || bytes.length > MAX_BUNDLE_BYTES)
+                throw new IllegalArgumentException("Acceptance fixture size is outside the supported range.");
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/NIWAY-Acceptance");
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            destination = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            if (destination == null) throw new IllegalStateException("Android did not allocate a Downloads fixture.");
+            try (OutputStream output = getContext().getContentResolver().openOutputStream(destination, "w")) {
+                if (output == null) throw new IllegalStateException("Android did not open the acceptance fixture output.");
+                output.write(bytes); output.flush();
+            }
+            ContentValues publish = new ContentValues(); publish.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            getContext().getContentResolver().update(destination, publish, null, null);
+            JSObject response = new JSObject(); response.put("saved", true); response.put("bytes", bytes.length);
+            call.resolve(response);
+        } catch (Exception error) {
+            if (destination != null) getContext().getContentResolver().delete(destination, null, null);
+            call.reject("Unable to create a synthetic NIWAY acceptance fixture.", error);
+        }
     }
 
     @PluginMethod
