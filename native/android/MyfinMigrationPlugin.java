@@ -276,7 +276,7 @@ public final class MyfinMigrationPlugin extends Plugin {
     public void readMigrationBundleChunk(PluginCall call) {
         try {
             String id = call.getString("importId", "");
-            long offset = call.getLong("offset", -1L);
+            long offset = call.getInt("offset", -1);
             int length = call.getInt("length", 0);
             File file = importFile(id);
             boolean exists = file.isFile();
@@ -320,7 +320,7 @@ public final class MyfinMigrationPlugin extends Plugin {
     public void appendMigrationExportChunk(PluginCall call) {
         try {
             String id = call.getString("exportId", "");
-            long expectedOffset = call.getLong("offset", -1L);
+            long expectedOffset = call.getInt("offset", -1);
             String encoded = call.getString("data", "");
             byte[] bytes = Base64.decode(encoded, Base64.NO_WRAP);
             File file = exportFile(id);
