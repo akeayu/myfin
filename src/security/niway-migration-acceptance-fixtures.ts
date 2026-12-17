@@ -31,6 +31,7 @@ async function inventory(db:CapacitorSqliteDatabase,database:string):Promise<Mig
 export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonly AsyncSqlMigration[]):Promise<void>{
   if(!/android/i.test(navigator.userAgent))throw new Error("Android acceptance fixture generation requires native Android.");
   const keys=new AndroidKeystoreSecretProvider();
+  await keys.enableAcceptanceFixtureMode();
   const adapter=new AndroidNiwayMigrationAdapter(keys);
   const names=[PERSONAL,BUSINESS];
   const exported=new Map<string,{expData:string;recovery:RecoveryEnvelopeV1;inventory:MigrationDatabaseSource}>();
