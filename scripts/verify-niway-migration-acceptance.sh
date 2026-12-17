@@ -28,6 +28,22 @@ adb shell monkey -p com.myfin.app 1 >/dev/null
 sleep 8
 adb shell run-as com.myfin.app sh -c 'mkdir -p files/niway-acceptance && echo eyJmaXh0dXJlSWQiOiJuaXdheS1teWZpbi1kZWJ1Zy1wcmVzZXJ2YXRpb24tdjEiLCJvd25lcklkIjoibml3YXktY2ktb3duZXItMDAwMSIsImJhbGFuY2VNaW5vciI6MTIzNDU2NywiY3VycmVuY3kiOiJFVEIifQ== | base64 -d > files/niway-acceptance/baseline.json'
 adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-before.sha256"
+python3 - <<'PY'
+import sqlite3
+path = "acceptance-artifacts/myfin-baseline-fixture.sqlite"
+db = sqlite3.connect(path)
+db.execute("PRAGMA journal_mode=DELETE")
+db.execute("PRAGMA synchronous=OFF")
+db.execute("CREATE TABLE acceptance_accounts (id TEXT PRIMARY KEY, currency TEXT NOT NULL, balance_minor INTEGER NOT NULL)")
+db.execute("CREATE TABLE acceptance_transactions (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, amount_minor INTEGER NOT NULL, memo TEXT NOT NULL)")
+db.execute("INSERT INTO acceptance_accounts VALUES ('baseline-account-001','ETB',1234567)")
+db.execute("INSERT INTO acceptance_transactions VALUES ('baseline-transaction-001','baseline-account-001',2500,'synthetic CI fixture')")
+db.commit()
+db.execute("VACUUM")
+db.close()
+PY
+adb shell run-as com.myfin.app mkdir -p databases
+adb exec-in run-as com.myfin.app sh -c 'cat > databases/niway_acceptance_fixture.sqlite' < "$ARTIFACTS/myfin-baseline-fixture.sqlite"
 adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -exec sha256sum {} + | sort; fi'
 adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'
 pass "Synthetic MYFIN debug baseline installed and pre-NIWAY package/database inventory captured"
