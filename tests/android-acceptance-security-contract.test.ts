@@ -93,6 +93,19 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(plugin).not.toContain('Log.i(TAG, message)');
   });
 
+  it("allows SQLCipher fixture verification only for fixed debug migration databases and shares one migration bridge", async () => {
+    const keyVault = await readRepoFile("native/android/MyfinKeyVaultPlugin.java");
+    expect(keyVault).toContain('prefs().getBoolean("niway_acceptance_fixture_mode", false)');
+    expect(keyVault).toContain("isAcceptanceFixtureDatabase(name)");
+    expect(keyVault).toContain("if (!acceptanceFixtureMode) requireOwnerUnlocked();");
+    const migration = await readRepoFile("src/security/niway-migration-android.ts");
+    const fixtures = await readRepoFile("src/security/niway-migration-acceptance-fixtures.ts");
+    expect(migration).toContain('registerPlugin<NativeMigrationBridge>("NiwayMigration")');
+    expect(migration).toContain("writeNiwayAcceptanceFixtureToDownloads");
+    expect(fixtures).not.toContain('registerPlugin("NiwayMigration")');
+    expect(fixtures).toContain("writeNiwayAcceptanceFixtureToDownloads(");
+  });
+
   it("keeps CI owner acceptance credentials out of the installable APK workflow", async () => {
     const workflow = await readRepoFile(".github/workflows/myfin-v1-local-first.yml");
     expect(workflow).toContain("Build CI-only owner-vault acceptance bundle");
