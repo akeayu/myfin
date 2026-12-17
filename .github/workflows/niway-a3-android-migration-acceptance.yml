@@ -96,13 +96,15 @@ jobs:
           disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-niway-migration-acceptance.sh
-      - name: Upload emulator-accepted NIWAY candidate APK
+      - name: Upload Android acceptance evidence, including failed runs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: niway-a3-migration-emulator-candidate
+          name: niway-a3-migration-acceptance-evidence
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             niway-migration-apk-sha256.txt
             acceptance-artifacts/**
+            !acceptance-artifacts/**/*.tmp
           if-no-files-found: error
           retention-days: 14
