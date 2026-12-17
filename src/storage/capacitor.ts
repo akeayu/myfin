@@ -99,7 +99,7 @@ export class CapacitorSqliteDatabase implements AsyncSqliteDatabase {
         // before opening each database instead of reusing another DB's key.
         if (secretStored) await sqlite.clearEncryptionSecret();
         await sqlite.setEncryptionSecret(verifiedDatabaseSecret);
-        if (!(await sqlite.checkEncryptionSecret({ passphrase: verifiedDatabaseSecret })).result)
+        if (!(await sqlite.checkEncryptionSecret(verifiedDatabaseSecret)).result)
           throw new Error("The SQLite plugin did not activate the requested per-database encryption secret.");
       }
     }
