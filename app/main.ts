@@ -1908,6 +1908,13 @@ async function lockLocalWorkspace() {
   $("dataStatus").textContent="Locked · Encrypted local vault";
   } finally { localLockInProgress=false; }
 }
+function scheduleNiwayAcceptanceImport():void {
+  const scenario=import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE_SCENARIO;
+  if(scenario!=="v1"&&scenario!=="v2")return;
+  const field=$<HTMLInputElement>("niwayMigrationPassphrase");
+  field.value="NIWAY-CI-Migration-Passphrase-2026";
+  window.setTimeout(()=>{$<HTMLButtonElement>("niwayImportBundle").click();},1200);
+}
 async function startAuthentication() {
   if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"){
     try{
@@ -1920,6 +1927,7 @@ async function startAuthentication() {
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
         await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_FIXTURES_READY:PASS"});
+        scheduleNiwayAcceptanceImport();
       }else if(prior.status==="SKIPPED"){
         await showLocalOwnerGate(false);
         if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install choice unexpectedly created a finance database before owner enrollment.");
@@ -1927,6 +1935,7 @@ async function startAuthentication() {
         await showNiwayMigrationGate();
         if(prior.bundleId&&prior.databases?.length&&prior.verified?.length===1)
           await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"});
+        scheduleNiwayAcceptanceImport();
       }else if(prior.status==="PROMOTED"){
         const missing=await niwayMigrationBridge.missingPromotedDatabases();
         if(missing.length)await showNiwayMigrationGate();
