@@ -98,15 +98,36 @@ sys.exit(1)' "$needle" 2>/dev/null || true)"
 select_fixture(){
   local filename="$1"
   # DocumentsUI may open in Recent or Downloads depending on emulator state.
+  # Selecting a row can leave it highlighted until the explicit Open action.
   for attempt in $(seq 1 30); do
-    if tap_text "$filename"; then return 0; fi
+    if tap_text "$filename"; then
+      sleep 1
+      if tap_text "Open" || tap_text "Select"; then
+        sleep 2
+        return 0
+      fi
+      # Some DocumentsUI builds return immediately on a single tap; others
+      # expose the focused row to Enter. Check the native callback before and
+      # after confirming so we do not mistake a preview attempt for selection.
+      if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
+        return 0
+      fi
+      adb shell input keyevent 66
+      sleep 2
+      if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
+        return 0
+      fi
+      dump_ui > "$ARTIFACTS/saf-picker-after-confirm.xml"
+      adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-activity-after-confirm.txt" 2>&1 || true
+    fi
     tap_text "Show roots" || true
     tap_text "Downloads" || true
     tap_text "NIWAY-Acceptance" || true
     sleep 1
   done
   dump_ui > "$ARTIFACTS/saf-picker-final-ui.xml"
-  fail "Could not select $filename in the Android system document picker"
+  adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-final-activity.txt" 2>&1 || true
+  fail "Could not complete SAF selection for $filename in the Android system document picker"
   return 1
 }
 assert_no_niway_finance_db(){
