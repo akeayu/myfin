@@ -1,0 +1,14 @@
+{
+  "fixtureId": "niway-myfin-debug-preservation-v1",
+  "fixtureKind": "isolated-debug-install-sentinel",
+  "packageName": "com.myfin.app",
+  "ownerId": "niway-ci-owner-0001",
+  "locale": "am",
+  "currency": "ETB",
+  "createdAt": "2026-01-01T00:00:00.000Z",
+  "records": [
+    { "id": "baseline-account-001", "type": "account", "balanceMinor": 1234567 },
+    { "id": "baseline-transaction-001", "type": "transaction", "amountMinor": 2500 }
+  ],
+  "note": "Synthetic CI-only sentinel. Contains no production MYFIN user data."
+}
