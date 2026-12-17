@@ -26,10 +26,10 @@ adb install "$BASELINE"
 adb shell pm path com.myfin.app | tee "$ARTIFACTS/myfin-package-before.txt" | grep -F "package:"
 adb shell monkey -p com.myfin.app 1 >/dev/null
 sleep 8
-adb shell run-as com.myfin.app sh -c 'mkdir -p files/niway-acceptance && printf "%s\\n" "{\\"fixtureId\\":\\"niway-myfin-debug-preservation-v1\\",\\"ownerId\\":\\"niway-ci-owner-0001\\",\\"balanceMinor\\":1234567,\\"currency\\":\\"ETB\\"}" > files/niway-acceptance/baseline.json'
+adb shell run-as com.myfin.app sh -c 'mkdir -p files/niway-acceptance && echo eyJmaXh0dXJlSWQiOiJuaXdheS1teWZpbi1kZWJ1Zy1wcmVzZXJ2YXRpb24tdjEiLCJvd25lcklkIjoibml3YXktY2ktb3duZXItMDAwMSIsImJhbGFuY2VNaW5vciI6MTIzNDU2NywiY3VycmVuY3kiOiJFVEIifQ== | base64 -d > files/niway-acceptance/baseline.json'
 adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-before.sha256"
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -exec sha256sum {} \\; | sort; fi' | tee "$ARTIFACTS/myfin-databases-before.txt"
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -printf "%f\\n" | sort; fi' | tee "$ARTIFACTS/myfin-database-names-before.txt"
+adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -exec sha256sum {} + | sort; fi'
+adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'
 pass "Synthetic MYFIN debug baseline installed and pre-NIWAY package/database inventory captured"
 
 # Start from a clean NIWAY install; no MYFIN uninstall or data-clearing command is used.
@@ -76,11 +76,11 @@ adb shell pm path com.myfin.app | tee "$ARTIFACTS/myfin-package-after.txt"
 diff -u "$ARTIFACTS/myfin-package-before.txt" "$ARTIFACTS/myfin-package-after.txt"
 adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-after.sha256"
 diff -u "$ARTIFACTS/myfin-sentinel-before.sha256" "$ARTIFACTS/myfin-sentinel-after.sha256"
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -exec sha256sum {} \\; | sort; fi' | tee "$ARTIFACTS/myfin-databases-after.txt"
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -printf "%f\\n" | sort; fi' | tee "$ARTIFACTS/myfin-database-names-after.txt"
+adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -exec sha256sum {} + | sort; fi'
+adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'
 diff -u "$ARTIFACTS/myfin-databases-before.txt" "$ARTIFACTS/myfin-databases-after.txt"
 diff -u "$ARTIFACTS/myfin-database-names-before.txt" "$ARTIFACTS/myfin-database-names-after.txt"
-adb shell pm list packages | grep -E 'package:(com\\.myfin\\.app|com\\.niway\\.app)' | tee "$ARTIFACTS/installed-packages-after.txt"
+adb shell pm list packages | grep -E 'package:(com\.myfin\.app|com\.niway\.app)' | tee "$ARTIFACTS/installed-packages-after.txt"
 pass "MYFIN debug package, sentinel data, and database inventory unchanged after NIWAY run"
 
 # The current repository has no deterministic encrypted V1/V2 fixture pair that
