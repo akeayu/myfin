@@ -1161,8 +1161,18 @@ function wireEvents() {
       selected=await niwayMigrationBridge.selectBundle();
       if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"});
       $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
-      const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge);
       const selectedHeader=JSON.parse(selected.serialized) as {magic?:string};
+      const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge,async(database)=>{
+        if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1"&&selectedHeader.magic!=="MYFIN-ENCRYPTED-BACKUP"&&database.startsWith("myfin_business_")){
+          let injected=false;try{injected=localStorage.getItem("niway:acceptance:v2-interruption-injected")==="1";}catch{/* no persisted injection marker */}
+          if(!injected){
+            try{localStorage.setItem("niway:acceptance:v2-interruption-injected","1");}catch{/* process restart remains the controlling evidence */}
+            await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_INTERRUPTED_AFTER_DATABASE:PASS"});
+            // CI force-stops this process at the durable first-database checkpoint.
+            await new Promise<void>(()=>undefined);
+          }
+        }
+      });
       const isV1=selectedHeader.magic==="MYFIN-ENCRYPTED-BACKUP";
       const result=isV1
         ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
@@ -1913,7 +1923,14 @@ async function startAuthentication() {
       }else if(prior.status==="SKIPPED"){
         await showLocalOwnerGate(false);
         if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install choice unexpectedly created a finance database before owner enrollment.");
-        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"});
+      }else if(prior.status==="IMPORTING"){
+        await showNiwayMigrationGate();
+        if(prior.bundleId&&prior.databases?.length&&prior.verified?.length===1)
+          await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"});
+      }else if(prior.status==="PROMOTED"){
+        const missing=await niwayMigrationBridge.missingPromotedDatabases();
+        if(missing.length)await showNiwayMigrationGate();
+        else await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"});
       }else{
         await verifyNiwayMigrationJournalNativeBridge();
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
