@@ -48,11 +48,6 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run check
-      - name: Build NIWAY candidate web assets
-        env:
-          VITE_MYFIN_LOCAL_FIRST: "1"
-          VITE_NIWAY_MIGRATION_ACCEPTANCE: "1"
-        run: npm run build:android-app
       - name: Build deterministic MYFIN debug preservation baseline
         run: |
           set -euo pipefail
@@ -74,13 +69,23 @@ jobs:
           npx cap add android
           node scripts/patch-android-manifest.mjs
           npx cap sync android
-      - name: Build NIWAY Android candidate APK
+      - name: Build V1 and V2 NIWAY acceptance APKs
         run: |
           set -euo pipefail
           chmod +x android/gradlew
+          VITE_MYFIN_LOCAL_FIRST=1 VITE_NIWAY_MIGRATION_ACCEPTANCE=1 VITE_NIWAY_MIGRATION_ACCEPTANCE_SCENARIO=v1 npm run build:android-app
+          npx cap sync android
           ./android/gradlew --no-daemon --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          sha256sum android/app/build/outputs/apk/debug/app-debug.apk | tee niway-migration-apk-sha256.txt
+          cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts-niway-v1.apk
+          VITE_MYFIN_LOCAL_FIRST=1 VITE_NIWAY_MIGRATION_ACCEPTANCE=1 VITE_NIWAY_MIGRATION_ACCEPTANCE_SCENARIO=v2 npm run build:android-app
+          npx cap sync android
+          ./android/gradlew --no-daemon --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
+          cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts-niway-v2.apk
+          mkdir -p acceptance-artifacts
+          cp acceptance-artifacts-niway-v2.apk acceptance-artifacts/niway-migration-candidate.apk
+          cp acceptance-artifacts-niway-v1.apk acceptance-artifacts/niway-v1-acceptance.apk
+          sha256sum acceptance-artifacts/niway-migration-candidate.apk | tee niway-migration-apk-sha256.txt
+          sha256sum acceptance-artifacts/niway-v1-acceptance.apk | tee acceptance-artifacts/niway-v1-apk-sha256.txt
       - name: Verify native migration bridge and process-restart journal on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -102,8 +107,10 @@ jobs:
         with:
           name: niway-a3-migration-acceptance-evidence
           path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
+            acceptance-artifacts/niway-migration-candidate.apk
+            acceptance-artifacts/niway-v1-acceptance.apk
             niway-migration-apk-sha256.txt
+            acceptance-artifacts/niway-v1-apk-sha256.txt
             acceptance-artifacts/**
             !acceptance-artifacts/**/*.tmp
           if-no-files-found: error
