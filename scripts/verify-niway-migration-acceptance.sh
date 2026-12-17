@@ -110,7 +110,16 @@ select_fixture(){
   return 1
 }
 assert_no_niway_finance_db(){
-  adb shell run-as com.niway.app sh -c 'test ! -e databases/myfin_finance_v2SQLite.db && test ! -e databases/myfin_finance_v2'
+  # Quote the complete remote command so adb's remote shell passes the full
+  # predicate to sh -c instead of treating only `test` as its script.
+  if adb shell "run-as com.niway.app sh -c 'test ! -e databases/myfin_finance_v2SQLite.db && test ! -e databases/myfin_finance_v2'"; then
+    echo "PASS: NIWAY personal finance database is absent before the import decision"
+    return 0
+  fi
+  echo "DIAGNOSTIC: NIWAY database directory at the fresh-install gate"
+  adb shell "run-as com.niway.app sh -c 'pwd; ls -la databases 2>&1; for p in databases/myfin_finance_v2SQLite.db databases/myfin_finance_v2; do if [ -e \"\$p\" ]; then echo PRESENT:\$p; else echo ABSENT:\$p; fi; done'" || true
+  fail "Fresh-install gate found a pre-created personal finance database or could not verify its absence"
+  return 1
 }
 
 # Scenario 1/4/5: real V1 SAF selection and encrypted restore through the app's
