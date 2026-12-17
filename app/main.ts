@@ -28,7 +28,12 @@ import migration006 from "../migrations/006_business_vault_registry.sql?raw";
 import migration007 from "../migrations/007_chart_of_accounts_hierarchy.sql?raw";
 
 type MyfinSmokeMarker = { emit(options: { message: string }): Promise<void> };
-const myfinSmokeMarker = registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker");
+// Capacitor can evaluate the app entry module more than once during WebView
+// reloads. Reuse one JS proxy per WebView instead of registering duplicate names.
+type MyfinSmokeMarkerGlobal = typeof globalThis & { __niwayMyfinSmokeMarker?: MyfinSmokeMarker };
+const smokeMarkerGlobal = globalThis as MyfinSmokeMarkerGlobal;
+const myfinSmokeMarker = smokeMarkerGlobal.__niwayMyfinSmokeMarker ??
+  (smokeMarkerGlobal.__niwayMyfinSmokeMarker = registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker"));
 const LOCAL_PERSONAL_DATABASE = "myfin_finance_v2";
 async function emitAcceptanceMarker(message: "MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:FAIL"): Promise<void> {
   try { await myfinSmokeMarker.emit({ message }); } catch { /* CI marker failure is reported by the bounded acceptance timeout. */ }
