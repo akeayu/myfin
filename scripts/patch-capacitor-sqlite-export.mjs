@@ -51,10 +51,48 @@ export function patchExportToJsonSource(source){
   return source.slice(0,start)+javaMethod()+source.slice(end);
 }
 
+
+const importMarker = "NIWAY_RESTORE_NESTED_PARENTHESES_V1";
+
+function importJavaMethod(){
+  return String.raw\`    private String restoreEmbeddedCommas(String value) {
+        // \${importMarker}: restore sentinels outside quoted SQL literals only.
+        StringBuilder result = new StringBuilder(value.length());
+        char quote = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i); char next = i + 1 < value.length() ? value.charAt(i + 1) : 0;
+            if (quote != 0) {
+                result.append(ch); char closing = quote == '[' ? ']' : quote;
+                if (ch == closing) { if (next == closing) { result.append(next); i++; } else quote = 0; }
+                continue;
+            }
+            if (ch == 39 || ch == 34 || ch == '[') { quote = ch; result.append(ch); continue; }
+            result.append(ch == '§' ? ',' : ch);
+        }
+        return result.toString();
+    }
+\`;
+}
+
+export function patchImportFromJsonSource(source){
+  if(source.includes(importMarker))return source;
+  const anchor = "    private ArrayList<String> createTableSchema(ArrayList<JsonColumn> mSchema, String tableName) {";
+  if(!source.includes(anchor))throw new Error("Unsupported @capacitor-community/sqlite ImportFromJson.java; refusing an unsafe patch.");
+  const target = ".append(mSchema.get(j).getValue())";
+  const count = source.split(target).length - 1;
+  if(count !== 6)throw new Error("Unsupported ImportFromJson schema builder; expected six schema-value append sites, found "+count+".");
+  return source.replace(anchor, importJavaMethod()+anchor).replaceAll(target, ".append(restoreEmbeddedCommas(mSchema.get(j).getValue()))");
+}
+
 async function main(){
-  const target=resolve("node_modules/@capacitor-community/sqlite/android/src/main/java/com/getcapacitor/community/database/sqlite/SQLite/ImportExportJson/ExportToJson.java");
-  const source=await readFile(target,"utf8"),patched=patchExportToJsonSource(source);
-  if(patched!==source)await writeFile(target,patched,"utf8");
-  process.stdout.write("CAPACITOR_SQLITE_NESTED_PARENS_PATCH=PASS\n");
+  const root=resolve("node_modules/@capacitor-community/sqlite/android/src/main/java/com/getcapacitor/community/database/sqlite/SQLite/ImportExportJson");
+  const exportTarget=resolve(root,"ExportToJson.java");
+  const importTarget=resolve(root,"ImportFromJson.java");
+  const exportSource=await readFile(exportTarget,"utf8"),patchedExport=patchExportToJsonSource(exportSource);
+  const importSource=await readFile(importTarget,"utf8"),patchedImport=patchImportFromJsonSource(importSource);
+  if(patchedExport!==exportSource)await writeFile(exportTarget,patchedExport,"utf8");
+  if(patchedImport!==importSource)await writeFile(importTarget,patchedImport,"utf8");
+  process.stdout.write("CAPACITOR_SQLITE_NESTED_PARENS_EXPORT_PATCH=PASS\n");
+  process.stdout.write("CAPACITOR_SQLITE_NESTED_PARENS_IMPORT_PATCH=PASS\n");
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)await main();
