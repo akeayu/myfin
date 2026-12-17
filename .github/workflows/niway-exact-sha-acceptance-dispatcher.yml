@@ -1,0 +1,59 @@
+name: NIWAY exact-SHA acceptance dispatcher
+
+on:
+  push:
+    branches:
+      - integration/niway-a2-reconciliation
+    paths:
+      - .github/workflows/niway-exact-sha-acceptance-dispatcher.yml
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Dispatch acceptance for the frozen candidate SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_SHA: 54a6581769e8826d4fcc8a4513a0872a2285350d
+          REF_NAME: integration/niway-a2-reconciliation
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "DISPATCH_TARGET_SHA=$TARGET_SHA"
+          gh workflow run niway-a3-android-migration-acceptance.yml \
+            --repo "$GH_REPO" \
+            --ref "$REF_NAME" \
+            -f target_sha="$TARGET_SHA"
+
+      - name: Verify the exact-SHA acceptance run was created
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_SHA: 54a6581769e8826d4fcc8a4513a0872a2285350d
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 24); do
+            RUNS="$(gh run list \
+              --repo "$GH_REPO" \
+              --workflow niway-a3-android-migration-acceptance.yml \
+              --event workflow_dispatch \
+              --json databaseId,headSha,status,url \
+              --limit 20)"
+            MATCH="$(jq -c --arg sha "$TARGET_SHA" '[.[] | select(.headSha == $sha)] | first // empty' <<< "$RUNS")"
+            if [[ -n "$MATCH" ]]; then
+              echo "ACCEPTANCE_RUN_CREATED=$MATCH"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ERROR: No workflow_dispatch run was observed for exact candidate SHA $TARGET_SHA"
+          exit 1
