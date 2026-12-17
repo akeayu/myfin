@@ -77,8 +77,9 @@ needle=sys.argv[1].lower()
 try: root=E.fromstring(sys.stdin.read())
 except Exception: sys.exit(1)
 for n in root.iter("node"):
- t=(n.attrib.get("text","")+" "+n.attrib.get("content-desc","")).lower()
- if needle in t:
+ text=n.attrib.get("text","").strip().lower()
+ desc=n.attrib.get("content-desc","").strip().lower()
+ if text == needle or desc == needle:
   m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.attrib.get("bounds",""))
   if m:
    x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
