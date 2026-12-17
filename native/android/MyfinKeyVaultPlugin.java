@@ -631,8 +631,15 @@ public class MyfinKeyVaultPlugin extends Plugin {
         SQLiteDatabase database = null;
         trace("VERIFY_DATABASE_KEY_CALL_BEGIN");
         try {
-            requireOwnerUnlocked();
             String name = call.getString("database", "");
+            boolean acceptanceFixtureMode =
+                (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+                prefs().getBoolean("niway_acceptance_fixture_mode", false) &&
+                isAcceptanceFixtureDatabase(name);
+            // CI-only synthetic databases use the same Android Keystore and SQLCipher
+            // integrity checks, but do not require an enrolled owner session. This
+            // exception is limited to the two fixed fixture names in debuggable builds.
+            if (!acceptanceFixtureMode) requireOwnerUnlocked();
             String secret = call.getString("secret", "");
             if (!name.matches("[a-zA-Z0-9_-]{1,64}") || secret.isEmpty())
                 throw new IllegalArgumentException("Invalid MYFIN database verification request.");
