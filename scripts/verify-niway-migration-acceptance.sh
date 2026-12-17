@@ -2,38 +2,44 @@
 set -Eeuo pipefail
 ARTIFACTS="acceptance-artifacts"
 mkdir -p "$ARTIFACTS"
-exec > >(tee -a "$ARTIFACTS/emulator-acceptance.log") 2>&1
-APK="android/app/build/outputs/apk/debug/app-debug.apk"
-BASELINE="$ARTIFACTS/myfin-debug-baseline.apk"
 REPORT="$ARTIFACTS/acceptance-report.txt"
 : > "$REPORT"
+exec > >(tee -a "$ARTIFACTS/emulator-acceptance.log") 2>&1
 pass(){ echo "PASS: $*" | tee -a "$REPORT"; }
 fail(){ echo "FAIL: $*" | tee -a "$REPORT"; }
-blocked(){ echo "BLOCKED: $*" | tee -a "$REPORT"; }
-trap 'status=$?; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; exit "$status"' EXIT
+scenario_log(){ adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' > "$ARTIFACTS/$1.log" 2>&1 || true; }
+capture_myfin_inventory(){
+  adb shell pm path com.myfin.app | tee "$ARTIFACTS/myfin-package-$1.txt"
+  adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-$1.sha256"
+  adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort; fi' | tee "$ARTIFACTS/myfin-databases-$1.txt"
+  adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi' | tee "$ARTIFACTS/myfin-database-names-$1.txt"
+}
+trap 'status=$?; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
 
-test -s "$APK"
-test -s "$BASELINE"
+V1_APK="$ARTIFACTS/niway-v1-acceptance.apk"
+V2_APK="$ARTIFACTS/niway-migration-candidate.apk"
+BASELINE="$ARTIFACTS/myfin-debug-baseline.apk"
+test -s "$V1_APK" && test -s "$V2_APK" && test -s "$BASELINE"
 AAPT="$(find "${ANDROID_SDK_ROOT:-${ANDROID_HOME}}/build-tools" -type f -name aapt -perm -111 | sort -V | tail -n 1)"
 test -x "$AAPT"
 "$AAPT" dump badging "$BASELINE" | grep -F "package: name='com.myfin.app'"
-"$AAPT" dump badging "$APK" | grep -F "package: name='com.niway.app'"
-pass "Candidate package is com.niway.app; isolated baseline package is com.myfin.app"
+"$AAPT" dump badging "$V1_APK" | grep -F "package: name='com.niway.app'"
+"$AAPT" dump badging "$V2_APK" | grep -F "package: name='com.niway.app'"
+pass "APK identity check: isolated MYFIN baseline and NIWAY acceptance candidates have distinct package IDs"
 
-# Install a synthetic, deterministic debug MYFIN app alongside NIWAY. This is
-# not the user's device and never imports production MYFIN files or credentials.
+# Install a synthetic CI-only MYFIN debug build. Never uninstall, clear, or import
+# production MYFIN data; all commands are scoped to this disposable GitHub emulator.
 adb install "$BASELINE"
-adb shell pm path com.myfin.app | tee "$ARTIFACTS/myfin-package-before.txt" | grep -F "package:"
 adb shell monkey -p com.myfin.app 1 >/dev/null
-sleep 8
-adb shell run-as com.myfin.app sh -c 'mkdir -p files/niway-acceptance && echo eyJmaXh0dXJlSWQiOiJuaXdheS1teWZpbi1kZWJ1Zy1wcmVzZXJ2YXRpb24tdjEiLCJvd25lcklkIjoibml3YXktY2ktb3duZXItMDAwMSIsImJhbGFuY2VNaW5vciI6MTIzNDU2NywiY3VycmVuY3kiOiJFVEIifQ== | base64 -d > files/niway-acceptance/baseline.json'
-adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-before.sha256"
+sleep 3
+adb shell run-as com.myfin.app mkdir -p files/niway-acceptance databases
+SENTINEL='{"fixtureId":"niway-myfin-debug-preservation-v1","ownerId":"niway-ci-owner-0001","balanceMinor":1234567,"currency":"ETB"}'
+printf '%s' "$SENTINEL" | adb exec-in run-as com.myfin.app sh -c 'cat > files/niway-acceptance/baseline.json'
 python3 - <<'PY'
 import sqlite3
 path = "acceptance-artifacts/myfin-baseline-fixture.sqlite"
 db = sqlite3.connect(path)
 db.execute("PRAGMA journal_mode=DELETE")
-db.execute("PRAGMA synchronous=OFF")
 db.execute("CREATE TABLE acceptance_accounts (id TEXT PRIMARY KEY, currency TEXT NOT NULL, balance_minor INTEGER NOT NULL)")
 db.execute("CREATE TABLE acceptance_transactions (id TEXT PRIMARY KEY, account_id TEXT NOT NULL, amount_minor INTEGER NOT NULL, memo TEXT NOT NULL)")
 db.execute("INSERT INTO acceptance_accounts VALUES ('baseline-account-001','ETB',1234567)")
@@ -42,68 +48,125 @@ db.commit()
 db.execute("VACUUM")
 db.close()
 PY
-adb shell run-as com.myfin.app mkdir -p databases
 adb exec-in run-as com.myfin.app sh -c 'cat > databases/niway_acceptance_fixture.sqlite' < "$ARTIFACTS/myfin-baseline-fixture.sqlite"
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -exec sha256sum {} + | sort; fi'
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'
-pass "Synthetic MYFIN debug baseline installed and pre-NIWAY package/database inventory captured"
+capture_myfin_inventory before
+sha256sum "$BASELINE" | tee "$ARTIFACTS/myfin-debug-baseline-apk.sha256"
+pass "Synthetic MYFIN debug baseline package, sentinel, and SQLite inventories captured"
 
-# Start from a clean NIWAY install; no MYFIN uninstall or data-clearing command is used.
-adb install "$APK"
-adb shell pm path com.niway.app | grep -F "package:"
-adb logcat -c
-wait_for_marker(){
-  local marker="$1"
-  for attempt in $(seq 1 120); do
+wait_marker(){
+  local marker="$1" label="$2" timeout="${3:-180}"
+  for attempt in $(seq 1 "$timeout"); do
     if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "$marker"; then
+      scenario_log "$label"
       echo "$marker" | tee -a "$REPORT"
       return 0
     fi
     sleep 1
   done
-  adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | tee "$ARTIFACTS/acceptance-marker-timeout.log"
-  fail "Missing Android acceptance marker: $marker"
+  scenario_log "$label-timeout"
+  fail "Timed out waiting for $marker"
   return 1
 }
+dump_ui(){ adb shell uiautomator dump /sdcard/niway-window.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/niway-window.xml 2>/dev/null || true; }
+tap_text(){
+  local needle="$1" coords=""
+  for attempt in $(seq 1 20); do
+    coords="$(dump_ui | python3 -c 'import sys,xml.etree.ElementTree as E
+needle=sys.argv[1].lower()
+try: root=E.fromstring(sys.stdin.read())
+except Exception: sys.exit(1)
+for n in root.iter("node"):
+ t=(n.attrib.get("text","")+" "+n.attrib.get("content-desc","")).lower()
+ if needle in t:
+  b=n.attrib.get("bounds","")
+  import re
+  m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",b)
+  if m:
+   x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
+sys.exit(1)' "$needle" 2>/dev/null || true)"
+    if [ -n "$coords" ]; then
+      adb shell input tap $coords
+      sleep 2
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+select_fixture(){
+  local filename="$1"
+  # DocumentsUI may open in Recent or Downloads depending on emulator state.
+  for attempt in $(seq 1 30); do
+    if tap_text "$filename"; then return 0; fi
+    tap_text "Downloads" || true
+    tap_text "NIWAY-Acceptance" || true
+    sleep 1
+  done
+  dump_ui > "$ARTIFACTS/saf-picker-final-ui.xml"
+  fail "Could not select $filename in the Android system document picker"
+  return 1
+}
+assert_no_niway_finance_db(){
+  adb shell run-as com.niway.app sh -c 'test ! -e databases/myfin_finance_v2SQLite.db && test ! -e databases/myfin_finance_v2'
+}
+
+# Scenario 1/4/5: real V1 SAF selection and encrypted restore through the app's
+# production button, native ACTION_OPEN_DOCUMENT callback, and migration service.
+adb logcat -c
+adb install "$V1_APK"
 adb shell monkey -p com.niway.app 1 >/dev/null
-wait_for_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS" && pass "No premature empty finance database creation / startup import gate marker"
-wait_for_marker "NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS" && pass "Native multi-database journal startup checkpoint marker"
+wait_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS" "scenario-no-premature-db"
+wait_marker "NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS" "scenario-native-journal"
+wait_marker "NIWAY_MIGRATION_FIXTURES_READY:PASS" "scenario-fixture-generation" 240
+assert_no_niway_finance_db
+pass "No premature empty personal finance database exists before the user's import decision"
+wait_marker "DocumentsUI" "scenario-v1-picker-open" 30 || true
+select_fixture "niway-acceptance-v1.json"
+wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v1"
+wait_marker "NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS" "scenario-v1-restore" 240
+pass "Real V1 personal backup selected through SAF and restored through production service"
+adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v1-restored-database-inventory.txt"
+adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v1-restored-database-checksums.txt"
 
-# Exercise real Android document picker surface; app-level SAF selection remains
-# separately required and is not inferred from opening the system picker.
-adb shell am start -a android.intent.action.OPEN_DOCUMENT -c android.intent.category.OPENABLE -t application/json >/dev/null
-sleep 3
-adb shell dumpsys activity activities | grep -E 'DocumentsUI|ACTION_OPEN_DOCUMENT|OPEN_DOCUMENT' | tee "$ARTIFACTS/saf-picker-activity.txt" || true
-if grep -Eqi 'DocumentsUI|OPEN_DOCUMENT' "$ARTIFACTS/saf-picker-activity.txt"; then
-  pass "Android Storage Access Framework document picker surfaced"
-else
-  fail "Android document picker did not surface"
-fi
-adb shell input keyevent 4
-
+# Scenario 2/3/5: fresh NIWAY debug install for V2. The app intentionally stops
+# after its first real database has been imported, verified, and journaled.
+adb shell am force-stop com.niway.app
+adb uninstall com.niway.app
+adb install "$V2_APK"
+adb logcat -c
+adb shell monkey -p com.niway.app 1 >/dev/null
+wait_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS" "scenario-v2-first-run"
+wait_marker "NIWAY_MIGRATION_FIXTURES_READY:PASS" "scenario-v2-fixture-generation" 240
+assert_no_niway_finance_db
+pass "V2 fresh-install gate has no pre-created personal finance database"
+wait_marker "DocumentsUI" "scenario-v2-picker-open" 30 || true
+select_fixture "niway-acceptance-v2.json"
+wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v2-first"
+wait_marker "NIWAY_MIGRATION_INTERRUPTED_AFTER_DATABASE:PASS" "scenario-v2-interrupted-import" 300
+pass "V2 import stopped after a real encrypted database restore, integrity check, and durable journal checkpoint"
 adb shell am force-stop com.niway.app
 sleep 2
 adb shell monkey -p com.niway.app 1 >/dev/null
-wait_for_marker "NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS" && pass "Process restart journal recovery marker"
+wait_marker "NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS" "scenario-process-restart-resume" 180
+pass "Process restart recovered the persisted IMPORTING journal with one verified database"
+select_fixture "niway-acceptance-v2.json"
+wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v2-resume"
+wait_marker "NIWAY_MIGRATION_V2_IMPORT_ACCEPTANCE:PASS" "scenario-v2-restored" 300
+pass "V2 personal and business databases restored, individually verified, and promoted after resume"
+adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v2-restored-database-inventory.txt"
+adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v2-restored-database-checksums.txt"
 
-# Compare MYFIN package path, sentinel content, and database inventory after NIWAY
-# has run. The test fails on any difference; it never clears MYFIN app data.
-adb shell pm path com.myfin.app | tee "$ARTIFACTS/myfin-package-after.txt"
+# Scenario 6: prove the separate MYFIN debug installation and deterministic
+# database/data baseline remain byte-for-byte unchanged after both restore paths.
+capture_myfin_inventory after
 diff -u "$ARTIFACTS/myfin-package-before.txt" "$ARTIFACTS/myfin-package-after.txt"
-adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-after.sha256"
 diff -u "$ARTIFACTS/myfin-sentinel-before.sha256" "$ARTIFACTS/myfin-sentinel-after.sha256"
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then find databases -type f -exec sha256sum {} + | sort; fi'
-adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'
 diff -u "$ARTIFACTS/myfin-databases-before.txt" "$ARTIFACTS/myfin-databases-after.txt"
 diff -u "$ARTIFACTS/myfin-database-names-before.txt" "$ARTIFACTS/myfin-database-names-after.txt"
-adb shell pm list packages | grep -E 'package:(com\.myfin\.app|com\.niway\.app)' | tee "$ARTIFACTS/installed-packages-after.txt"
-pass "MYFIN debug package, sentinel data, and database inventory unchanged after NIWAY run"
+adb shell pm list packages | grep -E 'package:(com\\.myfin\\.app|com\\.niway\\.app)' | tee "$ARTIFACTS/installed-packages-after.txt"
+pass "MYFIN package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores"
 
-# The current repository has no deterministic encrypted V1/V2 fixture pair that
-# can be opened by the app's production import UI on emulator. Do not turn
-# unit-level crypto tests or a picker launch into a false Android restore PASS.
-blocked "V1 personal-backup restore: fixture-driven Android import UI/API not wired into emulator acceptance"
-blocked "V2 multi-database restore: encrypted multi-DB fixture and per-database post-restore assertions not wired into emulator acceptance"
-blocked "SAF selection callback: system picker was surfaced, but selected document was not returned through NiwayMigration.pickMigrationBundle"
-fail "Six-scenario acceptance is incomplete; see BLOCKED entries above"
-exit 1
+pass "ACCEPTANCE COMPLETE: SAF selection; durable multi-database journal; interrupted restore/restart/resume; no premature empty DB; V1 restore; V2 multi-DB restore; MYFIN preservation"
+echo "candidate_apk_sha256=$(cut -d' ' -f1 niway-migration-apk-sha256.txt)" | tee -a "$REPORT"
+echo "v1_apk_sha256=$(cut -d' ' -f1 "$ARTIFACTS/niway-v1-apk-sha256.txt")" | tee -a "$REPORT"
+echo "all_six_scenarios=PASS" | tee -a "$REPORT"
