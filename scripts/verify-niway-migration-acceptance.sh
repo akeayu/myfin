@@ -98,6 +98,7 @@ select_fixture(){
   # DocumentsUI may open in Recent or Downloads depending on emulator state.
   for attempt in $(seq 1 30); do
     if tap_text "$filename"; then return 0; fi
+    tap_text "Show roots" || true
     tap_text "Downloads" || true
     tap_text "NIWAY-Acceptance" || true
     sleep 1
@@ -120,7 +121,6 @@ wait_marker "NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS" "scenario-native-journal"
 wait_marker "NIWAY_MIGRATION_FIXTURES_READY:PASS" "scenario-fixture-generation" 240
 assert_no_niway_finance_db
 pass "No premature empty personal finance database exists before the user's import decision"
-wait_marker "DocumentsUI" "scenario-v1-picker-open" 30 || true
 select_fixture "niway-acceptance-v1.json"
 wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v1"
 wait_marker "NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS" "scenario-v1-restore" 240
@@ -139,7 +139,6 @@ wait_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS" "scenario-v2-first-run"
 wait_marker "NIWAY_MIGRATION_FIXTURES_READY:PASS" "scenario-v2-fixture-generation" 240
 assert_no_niway_finance_db
 pass "V2 fresh-install gate has no pre-created personal finance database"
-wait_marker "DocumentsUI" "scenario-v2-picker-open" 30 || true
 select_fixture "niway-acceptance-v2.json"
 wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v2-first"
 wait_marker "NIWAY_MIGRATION_INTERRUPTED_AFTER_DATABASE:PASS" "scenario-v2-interrupted-import" 300
