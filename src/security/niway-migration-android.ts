@@ -191,8 +191,14 @@ export class AndroidNiwayMigrationAdapter implements MigrationSourcePort, Migrat
   async importEncryptedDatabase(database: string, expData: string): Promise<void> {
     const secret = await this.keys.getMigrationDatabaseKey(database);
     const secretStored = (await sqlite.isSecretStored()).result;
-    if (!secretStored) await sqlite.setEncryptionSecret({ passphrase: secret });
-    else if (!(await sqlite.checkEncryptionSecret({ passphrase: secret })).result) throw new Error("SQLite's stored encryption secret does not match the recovered migration key; refusing import.");
+    if (!secretStored || !(await sqlite.checkEncryptionSecret({ passphrase: secret })).result) {
+      // The SQLite plugin keeps one active secret per WebView process. Restore
+      // may import several independently keyed databases in sequence.
+      if (secretStored) await (CapacitorSQLite as unknown as { clearEncryptionSecret(): Promise<void> }).clearEncryptionSecret();
+      await sqlite.setEncryptionSecret({ passphrase: secret });
+      if (!(await sqlite.checkEncryptionSecret({ passphrase: secret })).result)
+        throw new Error("SQLite did not activate the recovered migration key; refusing import.");
+    }
     const result = await sqlite.importFromJson({ jsonstring: JSON.stringify({ expData }) });
     if ((result.changes?.changes ?? 0) < 0 || !(await this.hasDatabase(database))) throw new Error("SQLite did not create the imported migration database.");
   }
