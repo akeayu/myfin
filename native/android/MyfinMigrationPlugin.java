@@ -7,6 +7,7 @@ import android.content.pm.ApplicationInfo;
 import android.provider.MediaStore;
 import android.net.Uri;
 import android.util.Base64;
+import android.util.Log;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -260,8 +261,11 @@ public final class MyfinMigrationPlugin extends Plugin {
                 output.flush(); output.getFD().sync();
             }
             if (copied < 64) throw new IllegalArgumentException("Selected migration file is empty or incomplete.");
+            if (!destination.isFile() || destination.length() != copied) throw new IllegalStateException("Selected migration file was not durably staged.");
             JSObject response = new JSObject(); response.put("importId", id); response.put("bytes", copied);
-            response.put("displayName", getContext().getContentResolver().getType(uri)); call.resolve(response);
+            response.put("displayName", getContext().getContentResolver().getType(uri));
+            Log.i("NIWAY_MIGRATION_ACCEPTANCE", "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS bytes=" + copied);
+            call.resolve(response);
         } catch (Exception error) {
             if (destination != null) destination.delete();
             call.reject("Unable to copy the selected migration file into private staging.", error);
@@ -275,9 +279,15 @@ public final class MyfinMigrationPlugin extends Plugin {
             long offset = call.getLong("offset", -1L);
             int length = call.getInt("length", 0);
             File file = importFile(id);
-            if (!file.isFile() || file.length() > MAX_BUNDLE_BYTES || offset < 0 || length < 1 || length > MAX_CHUNK_BYTES || offset > file.length())
-                throw new IllegalArgumentException("Invalid migration-file chunk request.");
-            int wanted = (int) Math.min((long) length, file.length() - offset);
+            boolean exists = file.isFile();
+            long fileLength = exists ? file.length() : -1L;
+            if (!exists || fileLength > MAX_BUNDLE_BYTES || offset < 0 || length < 1 ||
+                length > MAX_CHUNK_BYTES || offset > fileLength || length > fileLength - offset) {
+                throw new IllegalArgumentException("Invalid migration-file chunk request (exists=" + exists +
+                    ", fileLength=" + fileLength + ", offset=" + offset + ", requestedLength=" + length +
+                    ", maxChunk=" + MAX_CHUNK_BYTES + ").");
+            }
+            int wanted = length;
             byte[] bytes = new byte[wanted];
             try (RandomAccessFile input = new RandomAccessFile(file, "r")) {
                 input.seek(offset); input.readFully(bytes);
