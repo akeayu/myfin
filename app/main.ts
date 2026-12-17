@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../src/storage/capacitor.js";
-import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.js";
+import { AndroidKeystoreSecretProvider, emitNativeSmokeMarker } from "../src/security/android-keystore.js";
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { niwayMigrationBridge, verifyNiwayMigrationJournalNativeBridge } from "../src/security/niway-migration-android.js";
 import { NiwayMigrationService } from "../src/security/niway-migration.js";
@@ -27,16 +27,10 @@ import migration005 from "../migrations/005_budgets_goals_settings.sql?raw";
 import migration006 from "../migrations/006_business_vault_registry.sql?raw";
 import migration007 from "../migrations/007_chart_of_accounts_hierarchy.sql?raw";
 
-type MyfinSmokeMarker = { emit(options: { message: string }): Promise<void> };
-// Capacitor can evaluate the app entry module more than once during WebView
-// reloads. Reuse one JS proxy per WebView instead of registering duplicate names.
-type MyfinSmokeMarkerGlobal = typeof globalThis & { __niwayMyfinSmokeMarker?: MyfinSmokeMarker };
-const smokeMarkerGlobal = globalThis as MyfinSmokeMarkerGlobal;
-const myfinSmokeMarker = smokeMarkerGlobal.__niwayMyfinSmokeMarker ??
-  (smokeMarkerGlobal.__niwayMyfinSmokeMarker = registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker"));
+
 const LOCAL_PERSONAL_DATABASE = "myfin_finance_v2";
 async function emitAcceptanceMarker(message: "MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:PROCESS_RESTART_PASS" | "MYFIN_FULL_APP_ACCEPTANCE:FAIL"): Promise<void> {
-  try { await myfinSmokeMarker.emit({ message }); } catch { /* CI marker failure is reported by the bounded acceptance timeout. */ }
+  try { await emitNativeSmokeMarker(message); } catch { /* CI marker failure is reported by the bounded acceptance timeout. */ }
 }
 
 const FINANCE_MIGRATIONS: readonly AsyncSqlMigration[] = [
@@ -1163,7 +1157,7 @@ function wireEvents() {
       if(passphrase.length<12||passphrase.length>1024)throw new Error("Enter the migration passphrase (12–1024 characters).");
       $("niwayMigrationStatus").textContent="Choose the encrypted bundle. The old MYFIN installation will not be modified.";
       selected=await niwayMigrationBridge.selectBundle();
-      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"});
+      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await emitNativeSmokeMarker("NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS");
       $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
       const selectedHeader=JSON.parse(selected.serialized) as {magic?:string};
       const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge,async(database)=>{
@@ -1171,7 +1165,7 @@ function wireEvents() {
           let injected=false;try{injected=localStorage.getItem("niway:acceptance:v2-interruption-injected")==="1";}catch{/* no persisted injection marker */}
           if(!injected){
             try{localStorage.setItem("niway:acceptance:v2-interruption-injected","1");}catch{/* process restart remains the controlling evidence */}
-            await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_INTERRUPTED_AFTER_DATABASE:PASS"});
+            await emitNativeSmokeMarker("NIWAY_MIGRATION_INTERRUPTED_AFTER_DATABASE:PASS");
             // CI force-stops this process at the durable first-database checkpoint.
             await new Promise<void>(()=>undefined);
           }
@@ -1181,7 +1175,7 @@ function wireEvents() {
       const result=isV1
         ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
         : await migrationService.importBundle(selected.serialized,passphrase);
-      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await myfinSmokeMarker.emit({message:isV1?"NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS":"NIWAY_MIGRATION_V2_IMPORT_ACCEPTANCE:PASS"});
+      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await emitNativeSmokeMarker(isV1?"NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS":"NIWAY_MIGRATION_V2_IMPORT_ACCEPTANCE:PASS");
       $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). V1 files contain only the personal database; use a V2 bundle for all business workspaces.";
       $<HTMLInputElement>("niwayMigrationPassphrase").value="";$("niwayMigrationPanel").hidden=true;
       if(await localOwnerVault.hasOwner()){
@@ -1926,12 +1920,12 @@ async function startAuthentication() {
       if(!prior){
         await showNiwayMigrationGate();
         if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install migration gate created the personal database before a user decision.");
-        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS"});
+        await emitNativeSmokeMarker("NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS");
         await verifyNiwayMigrationJournalNativeBridge();
-        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
+        await emitNativeSmokeMarker("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS");
         const {prepareNiwayMigrationAcceptanceFixtures}=await import("../src/security/niway-migration-acceptance-fixtures.js");
         await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
-        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_FIXTURES_READY:PASS"});
+        await emitNativeSmokeMarker("NIWAY_MIGRATION_FIXTURES_READY:PASS");
         scheduleNiwayAcceptanceImport();
       }else if(prior.status==="SKIPPED"){
         await showLocalOwnerGate(false);
@@ -1939,19 +1933,19 @@ async function startAuthentication() {
       }else if(prior.status==="IMPORTING"){
         await showNiwayMigrationGate();
         if(prior.bundleId&&prior.databases?.length&&prior.verified?.length===1)
-          await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"});
+          await emitNativeSmokeMarker("NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS");
         scheduleNiwayAcceptanceImport();
       }else if(prior.status==="PROMOTED"){
         const missing=await niwayMigrationBridge.missingPromotedDatabases();
         if(missing.length)await showNiwayMigrationGate();
-        else await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS"});
+        else await emitNativeSmokeMarker("NIWAY_MIGRATION_RESTART_ACCEPTANCE:PASS");
       }else{
         await verifyNiwayMigrationJournalNativeBridge();
-        await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
+        await emitNativeSmokeMarker("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS");
       }
       console.info("NIWAY_MIGRATION_NATIVE_ACCEPTANCE:PASS");
     }catch(error){
-      await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:FAIL"}).catch(()=>undefined);
+      await emitNativeSmokeMarker("NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:FAIL").catch(()=>undefined);
       console.error("NIWAY_MIGRATION_NATIVE_ACCEPTANCE:FAIL",error);
     }
     return;
