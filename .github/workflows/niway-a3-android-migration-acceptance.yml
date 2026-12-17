@@ -150,7 +150,7 @@ jobs:
            data={'phase':phase,'package':read('myfin-package'),'sentinel_sha256':read('myfin-sentinel'),'database_sha256':read('myfin-databases'),'database_names':read('myfin-database-names')}
            (p/f'myfin-inventory-{phase}.json').write_text(json.dumps(data,indent=2)+'\\n')
           if not (p/'emulator-logcat.log').exists(): (p/'emulator-logcat.log').write_text('NOT_CAPTURED: acceptance script did not reach logcat capture; inspect host diagnostics and Actions job log.\\n')
-PY
+          PY
       - name: Validate required device acceptance evidence
         if: always()
         shell: bash
