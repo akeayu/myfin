@@ -5,6 +5,7 @@ import { AndroidKeystoreSecretProvider } from "../src/security/android-keystore.
 import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { niwayMigrationBridge, verifyNiwayMigrationJournalNativeBridge } from "../src/security/niway-migration-android.js";
 import { NiwayMigrationService } from "../src/security/niway-migration.js";
+import { prepareNiwayMigrationAcceptanceFixtures } from "../src/security/niway-migration-acceptance-fixtures.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
 import { resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
 import type { HttpMyfinApiClient } from "../src/platform/http-client.js";
@@ -1158,6 +1159,7 @@ function wireEvents() {
       if(passphrase.length<12||passphrase.length>1024)throw new Error("Enter the migration passphrase (12–1024 characters).");
       $("niwayMigrationStatus").textContent="Choose the encrypted bundle. The old MYFIN installation will not be modified.";
       selected=await niwayMigrationBridge.selectBundle();
+      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"});
       $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
       const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge);
       const selectedHeader=JSON.parse(selected.serialized) as {magic?:string};
@@ -1904,6 +1906,7 @@ async function startAuthentication() {
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS"});
         await verifyNiwayMigrationJournalNativeBridge();
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
+        await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
       }else if(prior.status==="SKIPPED"){
         await showLocalOwnerGate(false);
         if((await CapacitorSQLite.isDatabase({database:LOCAL_PERSONAL_DATABASE})).result)throw new Error("Fresh-install choice unexpectedly created a finance database before owner enrollment.");
