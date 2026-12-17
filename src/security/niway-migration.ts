@@ -148,7 +148,11 @@ function assertDatabaseInventory(expected: DatabaseEntry, actual: {
   }
 }
 export class NiwayMigrationService {
-  constructor(private readonly source?: MigrationSourcePort, private readonly target?: MigrationTargetPort) {}
+  constructor(
+    private readonly source?: MigrationSourcePort,
+    private readonly target?: MigrationTargetPort,
+    private readonly afterDatabaseVerified?: (database: string) => Promise<void>
+  ) {}
 
   async exportBundle(passphrase: string): Promise<string> {
     if (!this.source) throw new Error("Migration export is unavailable in this application context.");
@@ -313,6 +317,7 @@ export class NiwayMigrationService {
         const existing = await this.target.verifyDatabase(item.database);
         assertDatabaseInventory(item, existing);
         await this.target.markDatabaseVerified(bundle.bundleId, item.database);
+        await this.afterDatabaseVerified?.(item.database);
         continue;
       }
       await this.target.restoreRecoveryEnvelope(item.database, item.recovery, passphrase);
@@ -320,6 +325,7 @@ export class NiwayMigrationService {
       const verified = await this.target.verifyDatabase(item.database);
       assertDatabaseInventory(item, verified);
       await this.target.markDatabaseVerified(bundle.bundleId, item.database);
+      await this.afterDatabaseVerified?.(item.database);
     }
     await this.target.promoteStaging(bundle.bundleId, names, payload.ownerMetadata);
     return { restoredDatabases: names };
