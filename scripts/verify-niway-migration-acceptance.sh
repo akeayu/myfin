@@ -70,64 +70,104 @@ wait_marker(){
   return 1
 }
 dump_ui(){ adb shell uiautomator dump /sdcard/niway-window.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/niway-window.xml 2>/dev/null || true; }
-tap_text(){
+tap_text_once(){
   local needle="$1" coords=""
-  for attempt in $(seq 1 20); do
-    coords="$(dump_ui | python3 -c 'import sys,xml.etree.ElementTree as E
+  coords="$(dump_ui | python3 -c 'import sys,xml.etree.ElementTree as E,re
 needle=sys.argv[1].lower()
 try: root=E.fromstring(sys.stdin.read())
 except Exception: sys.exit(1)
 for n in root.iter("node"):
  t=(n.attrib.get("text","")+" "+n.attrib.get("content-desc","")).lower()
  if needle in t:
-  b=n.attrib.get("bounds","")
-  import re
-  m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",b)
+  m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",n.attrib.get("bounds",""))
   if m:
    x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
 sys.exit(1)' "$needle" 2>/dev/null || true)"
-    if [ -n "$coords" ]; then
-      adb shell input tap $coords
-      sleep 2
+  if [ -z "$coords" ]; then return 1; fi
+  adb shell input tap $coords
+  sleep 2
+  return 0
+}
+long_press_fixture(){
+  local filename="$1" coords=""
+  coords="$(dump_ui | python3 -c 'import sys,xml.etree.ElementTree as E,re
+name=sys.argv[1]
+try: root=E.fromstring(sys.stdin.read())
+except Exception: sys.exit(1)
+def visit(node, ancestors):
+ if node.attrib.get("text","")==name:
+  chain=ancestors+[node]
+  for item in reversed(chain):
+   if item.attrib.get("resource-id","")=="com.android.documentsui:id/item_root":
+    m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",item.attrib.get("bounds",""))
+    if m:
+     x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); return True
+  b=node.attrib.get("bounds","")
+  m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",b)
+  if m:
+   x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); return True
+ for child in node:
+  if visit(child,ancestors+[node]): return True
+ return False
+if not visit(root,[]): sys.exit(1)' "$filename" 2>/dev/null || true)"
+  if [ -z "$coords" ]; then return 1; fi
+  # A long press enters DocumentsUI's explicit selection mode. A normal tap
+  # on the grid card opens the JSON preview (ACTION_VIEW), not the SAF result.
+  read -r x y <<< "$coords"
+  adb shell input swipe "$x" "$y" "$x" "$y" 1100
+  sleep 2
+  return 0
+}
+select_fixture(){
+  local filename="$1"
+  # Navigate only when the requested fixture is not already visible. Keep every
+  # action bounded: repeated taps previously reopened the preview and cycled
+  # the picker for several minutes without ever selecting a document.
+  if ! dump_ui | grep -Fq "$filename"; then
+    tap_text_once "Show roots" || true
+    tap_text_once "Downloads" || true
+    tap_text_once "NIWAY-Acceptance" || true
+  fi
+  if ! dump_ui | grep -Fq "$filename"; then
+    dump_ui > "$ARTIFACTS/saf-picker-navigation-failed.xml"
+    adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-navigation-failed-activity.txt" 2>&1 || true
+    fail "Fixture $filename was not visible in DocumentsUI after bounded navigation"
+    return 1
+  fi
+
+  if ! long_press_fixture "$filename"; then
+    dump_ui > "$ARTIFACTS/saf-picker-row-not-found.xml"
+    fail "Could not locate the DocumentsUI row for $filename"
+    return 1
+  fi
+  dump_ui > "$ARTIFACTS/saf-picker-selection-mode.xml"
+
+  # Depending on DocumentsUI version, the confirmation control is labelled
+  # Open or Select. Tap it once only after long-press has entered selection
+  # mode; then require the app's native ACTION_OPEN_DOCUMENT result marker.
+  if ! tap_text_once "Open"; then
+    tap_text_once "Select" || true
+  fi
+  for attempt in $(seq 1 20); do
+    if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
+      scenario_log "scenario-saf-selection"
       return 0
     fi
     sleep 1
   done
-  return 1
-}
-select_fixture(){
-  local filename="$1"
-  # DocumentsUI may open in Recent or Downloads depending on emulator state.
-  # Selecting a row can leave it highlighted until the explicit Open action.
-  for attempt in $(seq 1 30); do
-    if tap_text "$filename"; then
-      sleep 1
-      if tap_text "Open" || tap_text "Select"; then
-        sleep 2
-        return 0
-      fi
-      # Some DocumentsUI builds return immediately on a single tap; others
-      # expose the focused row to Enter. Check the native callback before and
-      # after confirming so we do not mistake a preview attempt for selection.
-      if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
-        return 0
-      fi
-      adb shell input keyevent 66
-      sleep 2
-      if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
-        return 0
-      fi
-      dump_ui > "$ARTIFACTS/saf-picker-after-confirm.xml"
-      adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-activity-after-confirm.txt" 2>&1 || true
-    fi
-    tap_text "Show roots" || true
-    tap_text "Downloads" || true
-    tap_text "NIWAY-Acceptance" || true
-    sleep 1
-  done
+
+  # Some picker builds expose the selected row to Enter rather than a labelled
+  # action. Try once, then stop and preserve diagnostics instead of looping.
+  adb shell input keyevent 66
+  sleep 2
+  if adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' | grep -q "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS"; then
+    scenario_log "scenario-saf-selection"
+    return 0
+  fi
   dump_ui > "$ARTIFACTS/saf-picker-final-ui.xml"
   adb shell dumpsys activity activities > "$ARTIFACTS/saf-picker-final-activity.txt" 2>&1 || true
-  fail "Could not complete SAF selection for $filename in the Android system document picker"
+  adb logcat -d -s ActivityTaskManager:I DocumentsUI:D '*:S' > "$ARTIFACTS/saf-picker-final-log.txt" 2>&1 || true
+  fail "Long-press selection did not return $filename through ACTION_OPEN_DOCUMENT"
   return 1
 }
 assert_no_niway_finance_db(){
