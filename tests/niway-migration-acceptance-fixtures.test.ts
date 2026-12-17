@@ -15,10 +15,11 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(patchExportToJsonSource(patched)).toBe(patched);
     expect(()=>patchExportToJsonSource("unsupported source")).toThrow(/refusing an unsafe patch/);
   });
-  it("passes database name before passphrase to native recovery-envelope bridge",async()=>{
+  it("passes database name before passphrase and deletes fixture DBs before closing connections",async()=>{
     const fixtures=await readFile(new URL("../src/security/niway-migration-acceptance-fixtures.ts",import.meta.url),"utf8");
     expect(fixtures).toContain("adapter.exportRecoveryEnvelope(name,PASS)");
     expect(fixtures).not.toContain("adapter.exportRecoveryEnvelope(PASS,name)");
+    expect(fixtures.indexOf("deleteDatabase({database:name})")).toBeLessThan(fixtures.indexOf("finally{await db.close();}"));
     const native=await readFile(new URL("../native/android/MyfinKeyVaultPlugin.java",import.meta.url),"utf8");
     expect(native).toContain('"myfin_finance_v2".equals(database)');
     expect(native).toContain('"myfin_business_0123456789abcdef0123456789abcdef".equals(database)');

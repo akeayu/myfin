@@ -42,6 +42,10 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
         await db.run("INSERT OR REPLACE INTO niway_acceptance_fixture(fixture_id,marker) VALUES(?,?)",["fixture-"+name,"synthetic-ci-only"]);
         const [inv,backup,recovery]=await Promise.all([inventory(db,name),adapter.exportEncryptedDatabase(name),adapter.exportRecoveryEnvelope(name,PASS)]);
         exported.set(name,{expData:backup.expData,recovery,inventory:inv});
+        // SQLite 8.1.1 deleteDatabase requires a registered native connection.
+        // Delete while this connection is still registered; db.close() then
+        // releases the JS/native connection registry entry in the normal path.
+        await (CapacitorSQLite as unknown as {deleteDatabase(options:{database:string}):Promise<void>}).deleteDatabase({database:name});
       }finally{await db.close();}
     }
     const personal=exported.get(PERSONAL)!;
@@ -58,7 +62,6 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
       if(!result.saved||result.bytes!==new TextEncoder().encode(content).length)throw new Error("Android did not persist the complete "+fileName+" fixture.");
     }
     await (CapacitorSQLite as unknown as {clearEncryptionSecret():Promise<void>}).clearEncryptionSecret().catch(()=>undefined);
-    for(const name of names)await (CapacitorSQLite as unknown as {deleteDatabase(options:{database:string}):Promise<void>}).deleteDatabase({database:name});
   }catch(error){
     await (CapacitorSQLite as unknown as {clearEncryptionSecret():Promise<void>}).clearEncryptionSecret().catch(()=>undefined);
     throw error;
