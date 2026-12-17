@@ -28,7 +28,7 @@ function javaMethod(){
     "        int depth = 0; char quote = 0; boolean lineComment = false; boolean blockComment = false;",
     "        for (int i = 0; i < sqlStmt.length(); i++) {",
     "            char c = sqlStmt.charAt(i); char next = i + 1 < sqlStmt.length() ? sqlStmt.charAt(i + 1) : 0;",
-    "            if (lineComment) { result.append(c == ',' && depth > 0 ? '§' : c); if (c == '\n') lineComment = false; continue; }",
+    "            if (lineComment) { result.append(c == ',' && depth > 0 ? '§' : c); if (c == '\\n') lineComment = false; continue; }",
     "            if (blockComment) { result.append(c == ',' && depth > 0 ? '§' : c); if (c == '*' && next == '/') { result.append('/'); i++; blockComment = false; } continue; }",
     "            if (quote != 0) { result.append(c); char closing = quote == '[' ? ']' : quote; if (c == closing) { if (next == closing) { result.append(next); i++; } else quote = 0; } continue; }",
     "            if (c == '\\'' || c == '\"' || c == '[') { quote = c; result.append(c); continue; }",
