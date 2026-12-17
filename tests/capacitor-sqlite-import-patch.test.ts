@@ -19,6 +19,8 @@ describe("Capacitor SQLite import schema patch", () => {
     const patched = patchImportFromJsonSource(source);
     expect(patched).toContain("NIWAY_RESTORE_NESTED_PARENTHESES_V2");
     expect(patched).toContain("String restored = restoreEmbeddedCommas(original)");
+    expect(patched).toContain("private String restoreEmbeddedCommas(String value)");
+    expect(patched.indexOf("private String restoreEmbeddedCommas(String value)")).toBeGreaterThan(patched.indexOf("createTableSchema"));
     expect(patched).toContain("statements.set(i, restored)");
     expect(patched).toContain("NIWAY_SQLITE_SCHEMA_SENTINEL_RESTORE:PASS");
     expect(patchImportFromJsonSource(patched)).toBe(patched);

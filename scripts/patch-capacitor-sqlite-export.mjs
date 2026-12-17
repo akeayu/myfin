@@ -96,7 +96,12 @@ export function patchImportFromJsonSource(source){
     "    /**",
     "     * Create table schema from Json object"
   ].join("\n");
-  return source.replace(anchor, restore);
+  const patched = source.replace(anchor, restore);
+  const classEnd = patched.lastIndexOf("\n}");
+  if (classEnd < 0 || patched.slice(classEnd + 2).trim() !== "") {
+    throw new Error("Unsupported ImportFromJson class closing boundary; refusing to insert restore helper unsafely.");
+  }
+  return patched.slice(0, classEnd) + "\n" + importJavaMethod() + patched.slice(classEnd);
 }
 
 async function main(){
