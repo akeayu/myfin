@@ -87,6 +87,29 @@ jobs:
           cp acceptance-artifacts-niway-v1.apk acceptance-artifacts/niway-v1-acceptance.apk
           sha256sum acceptance-artifacts/niway-migration-candidate.apk | tee niway-migration-apk-sha256.txt
           sha256sum acceptance-artifacts/niway-v1-acceptance.apk | tee acceptance-artifacts/niway-v1-apk-sha256.txt
+      - name: Record emulator host and acceleration diagnostics
+        id: emulator-host
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p acceptance-artifacts
+          {
+            echo "runner=$(uname -a)"
+            echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+            echo "ANDROID_HOME=${ANDROID_HOME:-}"
+            echo "kvm_device:"
+            ls -l /dev/kvm 2>&1 || true
+            echo "kvm_access:"
+            test -r /dev/kvm && test -w /dev/kvm && echo available || echo unavailable
+            echo "emulator_binary:"
+            find "${ANDROID_SDK_ROOT:-${ANDROID_HOME}}/emulator" -maxdepth 1 -type f -name emulator -print -exec {} -version \; 2>&1 || true
+          } | tee acceptance-artifacts/emulator-host-diagnostics.log
+          if test -r /dev/kvm && test -w /dev/kvm; then
+            echo "mode=hardware-kvm" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=tcg-fallback" >> "$GITHUB_OUTPUT"
+            echo "ANDROID_I_WANT_TCG=yes" >> "$GITHUB_ENV"
+          fi
       - name: Verify native migration bridge and process-restart journal on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -99,9 +122,23 @@ jobs:
           ram-size: 2048M
           heap-size: 256M
           disable-animations: true
-          disable-linux-hw-accel: true
+          # Keep acceleration enabled; never force -accel off. KVM is preferred;
+          # when absent, ANDROID_I_WANT_TCG=yes requests supported TCG emulation.
+          disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-niway-migration-acceptance.sh
+      - name: Validate required device acceptance evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(acceptance-artifacts/emulator-acceptance.log acceptance-artifacts/logcat-full.txt acceptance-artifacts/six-scenario-report.json acceptance-artifacts/myfin-inventory-before.json acceptance-artifacts/myfin-inventory-after.json)
+          missing=0
+          for file in "${required[@]}"; do
+            if [[ ! -s "$file" ]]; then echo "MISSING_REQUIRED_EVIDENCE=$file"; missing=1; fi
+          done
+          if [[ "$missing" -ne 0 ]]; then echo "Device acceptance evidence incomplete"; exit 1; fi
+          python3 -c 'import json; r=json.load(open("acceptance-artifacts/six-scenario-report.json")); assert len(r.get("scenarios", [])) == 6; assert all(x.get("status") == "PASS" for x in r["scenarios"]); print("EVIDENCE_GATE=PASS")'
       - name: Upload Android acceptance evidence, including failed runs
         if: always()
         uses: actions/upload-artifact@v4
@@ -114,5 +151,5 @@ jobs:
             acceptance-artifacts/niway-v1-apk-sha256.txt
             acceptance-artifacts/**
             !acceptance-artifacts/**/*.tmp
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
