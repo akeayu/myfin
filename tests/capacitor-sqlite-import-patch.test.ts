@@ -9,8 +9,9 @@ describe("Capacitor SQLite import schema patch", () => {
       "        ArrayList<String> statements = new ArrayList<>();",
       "        return statements;",
       "    }",
+      "",
       "    /**",
-      "     * Create table schema",
+      "     * Create table schema from Json object",
       "     */",
       "    private ArrayList<String> createTableSchema() { return new ArrayList<>(); }",
       "}"
