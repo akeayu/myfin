@@ -13,6 +13,7 @@ export interface RecoveryEnvelopeV1 {
 }
 
 interface NativeKeyVault {
+  enableAcceptanceFixtureMode(): Promise<void>;
   getOrCreateDatabaseKey(options: { database: string }): Promise<{ secret: string }>;
   getMigrationDatabaseKey(options: { database: string }): Promise<{ secret: string }>;
   discardMigrationDatabaseKey(): Promise<void>;
@@ -72,6 +73,12 @@ export class AndroidKeystoreSecretProvider implements EncryptionSecretProvider {
       clearEncryptionSecret: () => CapacitorSQLite.clearEncryptionSecret(),
       setEncryptionSecret: options => CapacitorSQLite.setEncryptionSecret(options)
     };
+  }
+
+  /** Test-only path for the two deterministic encrypted databases on disposable CI emulators. */
+  async enableAcceptanceFixtureMode(): Promise<void> {
+    requireAndroid();
+    await nativeVault.enableAcceptanceFixtureMode();
   }
 
   async getOrCreateSecret(database: string): Promise<string> {
