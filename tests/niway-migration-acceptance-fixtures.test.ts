@@ -9,7 +9,7 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(protectEmbeddedParentheses(nested)).toBe("CHECK (x IN (1§2)), CHECK (y IN (3§4)), final_col TEXT");
   });
   it("patches the upstream parser and binds encrypted fixture identity to the restore target",()=>{
-    const source="    private String modEmbeddedParentheses(String sqlStmt) throws Exception {\n        return sqlStmt;\n    }\n\n    private void createExportObject(JsonSQLite sqlObj, JsonSQLite retObj) {\n                    retObj.setDatabase(sqlObj.getDatabase());\n    }\n\n    private List<Integer> getIndices() { return null; }\n}";
+    const source="    private void createExportObject(JsonSQLite sqlObj, JsonSQLite retObj) {\n                    retObj.setDatabase(sqlObj.getDatabase());\n    }\n\n    private String modEmbeddedParentheses(String sqlStmt) throws Exception {\n        return sqlStmt;\n    }\n\n    private List<Integer> getIndices() { return null; }\n}";
     const patched=patchExportToJsonSource(source);
     expect(patched).toContain("NIWAY_PATCH_NESTED_PARENTHESES_V1");
     expect(patched).toContain("NIWAY_ACCEPTANCE_EXPORT_DATABASE_IDENTITY_V1");
