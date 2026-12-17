@@ -43,12 +43,48 @@ function javaMethod(){
   ].join("\n")+"\n";
 }
 
+const acceptanceExportIdentityMarker = "NIWAY_ACCEPTANCE_EXPORT_DATABASE_IDENTITY_V1";
+const acceptanceExportDatabaseMap = Object.freeze({
+  niway_acceptance_personal_source: "myfin_finance_v2",
+  niway_acceptance_business_source: "myfin_business_0123456789abcdef0123456789abcdef"
+});
+
+export function mapAcceptanceExportDatabaseName(database) {
+  return acceptanceExportDatabaseMap[database] ?? database;
+}
+
+function javaAcceptanceExportIdentityMethod() {
+  const mappings = Object.entries(acceptanceExportDatabaseMap).map(([source, target]) =>
+    "        if (" + JSON.stringify(source) + ".equals(database)) return " + JSON.stringify(target) + ";"
+  );
+  return [
+    "    private String niwayAcceptanceExportDatabase(String database) {",
+    "        // " + acceptanceExportIdentityMarker + ": bind only the two disposable CI source names to their restore targets.",
+    ...mappings,
+    "        return database;",
+    "    }"
+  ].join("\n") + "\n";
+}
+
 export function patchExportToJsonSource(source){
-  if(source.includes(marker))return source;
-  const start=source.indexOf("    private String modEmbeddedParentheses(String sqlStmt) throws Exception {");
-  const end=source.indexOf("\n    private List<Integer> getIndices",start);
-  if(start<0||end<0)throw new Error("Unsupported @capacitor-community/sqlite ExportToJson.java; refusing an unsafe patch.");
-  return source.slice(0,start)+javaMethod()+source.slice(end);
+  let patched = source;
+  if(!patched.includes(marker)){
+    const start=patched.indexOf("    private String modEmbeddedParentheses(String sqlStmt) throws Exception {");
+    const end=patched.indexOf("\n    private List<Integer> getIndices",start);
+    if(start<0||end<0)throw new Error("Unsupported @capacitor-community/sqlite ExportToJson.java; refusing an unsafe patch.");
+    patched=patched.slice(0,start)+javaMethod()+patched.slice(end);
+  }
+  if(!patched.includes(acceptanceExportIdentityMarker)){
+    const anchor = "                    retObj.setDatabase(sqlObj.getDatabase());";
+    const count = patched.split(anchor).length - 1;
+    if(count !== 1)throw new Error("Unsupported ExportToJson database identity boundary; expected one exact export identity assignment, found " + count + ".");
+    patched = patched.replace(anchor, "                    retObj.setDatabase(niwayAcceptanceExportDatabase(sqlObj.getDatabase()));");
+    const classEnd = patched.lastIndexOf("\n}");
+    if(classEnd < 0 || patched.slice(classEnd + 2).trim() !== "")
+      throw new Error("Unsupported ExportToJson class closing boundary; refusing to insert acceptance identity helper unsafely.");
+    patched = patched.slice(0, classEnd) + "\n" + javaAcceptanceExportIdentityMethod() + patched.slice(classEnd);
+  }
+  return patched;
 }
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
-import { protectEmbeddedParentheses, patchExportToJsonSource } from "../scripts/patch-capacitor-sqlite-export.mjs";
+import { protectEmbeddedParentheses, patchExportToJsonSource, mapAcceptanceExportDatabaseName } from "../scripts/patch-capacitor-sqlite-export.mjs";
 describe("NIWAY Android migration acceptance fixture regressions",()=>{
   it("protects commas across sibling nested CHECK groups and ignores quoted commas",()=>{
     const schema="CHECK ((status = 'draft' AND note = 'a,b') OR (status = 'posted' AND amount > 0)), next_column TEXT";
@@ -8,10 +8,15 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     const nested="CHECK (x IN (1,2)), CHECK (y IN (3,4)), final_col TEXT";
     expect(protectEmbeddedParentheses(nested)).toBe("CHECK (x IN (1§2)), CHECK (y IN (3§4)), final_col TEXT");
   });
-  it("patches the upstream parser idempotently and rejects unknown source layouts",()=>{
-    const source="    private String modEmbeddedParentheses(String sqlStmt) throws Exception {\n        return sqlStmt;\n    }\n\n    private List<Integer> getIndices";
+  it("patches the upstream parser and binds encrypted fixture identity to the restore target",()=>{
+    const source="    private String modEmbeddedParentheses(String sqlStmt) throws Exception {\n        return sqlStmt;\n    }\n\n    private void createExportObject(JsonSQLite sqlObj, JsonSQLite retObj) {\n                    retObj.setDatabase(sqlObj.getDatabase());\n    }\n\n    private List<Integer> getIndices() { return null; }\n}";
     const patched=patchExportToJsonSource(source);
     expect(patched).toContain("NIWAY_PATCH_NESTED_PARENTHESES_V1");
+    expect(patched).toContain("NIWAY_ACCEPTANCE_EXPORT_DATABASE_IDENTITY_V1");
+    expect(patched).toContain("retObj.setDatabase(niwayAcceptanceExportDatabase(sqlObj.getDatabase()));");
+    expect(mapAcceptanceExportDatabaseName("niway_acceptance_personal_source")).toBe("myfin_finance_v2");
+    expect(mapAcceptanceExportDatabaseName("niway_acceptance_business_source")).toBe("myfin_business_0123456789abcdef0123456789abcdef");
+    expect(mapAcceptanceExportDatabaseName("ordinary_unrelated_database")).toBe("ordinary_unrelated_database");
     expect(patchExportToJsonSource(patched)).toBe(patched);
     expect(()=>patchExportToJsonSource("unsupported source")).toThrow(/refusing an unsafe patch/);
   });

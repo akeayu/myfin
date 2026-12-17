@@ -43,6 +43,8 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
         await applyAsyncMigrations(db,migrations);
         await db.run("CREATE TABLE IF NOT EXISTS niway_acceptance_fixture (fixture_id TEXT PRIMARY KEY, marker TEXT NOT NULL)");
         await db.run("INSERT OR REPLACE INTO niway_acceptance_fixture(fixture_id,marker) VALUES(?,?)",["fixture-"+targetDatabase,"synthetic-ci-only"]);
+        // The postinstall SQLite export patch rewrites this exact disposable source alias to targetDatabase
+        // before encrypting expData, so importFromJson creates the intended restore target without reusing a production database.
         const [inv,backup,recovery]=await Promise.all([inventory(db,targetDatabase),adapter.exportEncryptedDatabase(sourceDatabase),adapter.exportRecoveryEnvelope(sourceDatabase,PASS)]);
         exported.set(targetDatabase,{expData:backup.expData,recovery,inventory:inv});
         // The source is a disposable CI-only name, never a NIWAY target name.
