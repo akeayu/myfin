@@ -106,6 +106,21 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(fixtures).toContain("writeNiwayAcceptanceFixtureToDownloads(");
   });
 
+  it("restricts native acceptance fixture mode to the two exact synthetic source databases", async () => {
+    const keyVault = await readRepoFile("native/android/MyfinKeyVaultPlugin.java");
+    const start = keyVault.indexOf("static boolean isAcceptanceFixtureDatabase(String database)");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = keyVault.slice(start, keyVault.indexOf("\n    }", start));
+    expect(body).toContain('"niway_acceptance_personal_source".equals(database)');
+    expect(body).toContain('"niway_acceptance_business_source".equals(database)');
+    expect(body.match(/\.equals\(database\)/g)).toHaveLength(2);
+    expect(body).not.toContain("startsWith");
+    expect(body).not.toContain("matches(");
+    expect(body).not.toContain('"myfin_finance_v2"');
+    expect(body).not.toContain('"myfin_business_');
+    expect(keyVault).toContain("if (!isAcceptanceFixtureDatabase(database))");
+    expect(keyVault).toContain("requireOwnerUnlocked();");
+  });
   it("keeps CI owner acceptance credentials out of the installable APK workflow", async () => {
     const workflow = await readRepoFile(".github/workflows/myfin-v1-local-first.yml");
     expect(workflow).toContain("Build CI-only owner-vault acceptance bundle");

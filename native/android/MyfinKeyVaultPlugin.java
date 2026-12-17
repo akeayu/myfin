@@ -494,9 +494,13 @@ public class MyfinKeyVaultPlugin extends Plugin {
         } catch (Exception error) { call.reject("Unable to enable debug acceptance fixture mode.", error); }
     }
 
-    private boolean isAcceptanceFixtureDatabase(String database) {
-        return "myfin_finance_v2".equals(database) ||
-            "myfin_business_0123456789abcdef0123456789abcdef".equals(database);
+    /**
+     * Exact source-database allowlist for debug-only migration fixtures.
+     * Do not add production database identifiers or broaden this to a prefix/pattern.
+     */
+    static boolean isAcceptanceFixtureDatabase(String database) {
+        return "niway_acceptance_personal_source".equals(database) ||
+            "niway_acceptance_business_source".equals(database);
     }
 
     @PluginMethod
