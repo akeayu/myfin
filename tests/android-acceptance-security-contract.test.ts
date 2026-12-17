@@ -73,7 +73,8 @@ describe("MYFIN Android acceptance security contract", () => {
     const smoke = await readRepoFile("android-smoke/main.ts");
     const financeSmoke = await readRepoFile("app/finance-persistence-smoke.ts");
     const plugin = await readRepoFile("native/android/MyfinSmokeMarkerPlugin.java");
-    expect(app).toContain('registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker")');
+    expect(app).toContain('emitNativeSmokeMarker("NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS")');
+    expect(app).not.toContain('registerPlugin<MyfinSmokeMarker>("MyfinSmokeMarker")');
     expect(app).toContain('await emitAcceptanceMarker("MYFIN_FULL_APP_ACCEPTANCE:FIRST_INSTALL_PASS")');
     expect(app).not.toMatch(/console\.(?:log|error)\("MYFIN_FULL_APP_ACCEPTANCE:[^"]+",\s*(?:JSON\.stringify|error)/);
     expect(smoke).toContain('MYFIN_ANDROID_SMOKE:JS_BOOTSTRAP_EXECUTED');
@@ -85,6 +86,8 @@ describe("MYFIN Android acceptance security contract", () => {
     expect(plugin).toContain('message.matches("MYFIN_FINANCE_PERSISTENCE:');
     expect(plugin).toContain('message.matches("MYFIN_SQLCIPHER_VERIFY database=');
     const keystore = await readRepoFile("src/security/android-keystore.ts");
+    expect(keystore).toContain('registerPlugin<NativeSmokeMarker>("MyfinSmokeMarker")');
+    expect((keystore.match(/registerPlugin<NativeSmokeMarker>\("MyfinSmokeMarker"\)/g) ?? [])).toHaveLength(1);
     expect(keystore).toContain("nativeSmokeMarker.emit({ message })");
     expect(keystore).not.toContain("console.info(");
     expect(plugin).not.toContain('Log.i(TAG, message)');
