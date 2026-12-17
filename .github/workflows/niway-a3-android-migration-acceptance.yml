@@ -59,7 +59,7 @@ jobs:
           node scripts/patch-android-manifest.mjs
           npx cap sync android
           chmod +x android/gradlew
-          ./android/gradlew --no-daemon --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
+          MYFIN_GRADLE_EVIDENCE_DIR=acceptance-artifacts/gradle bash scripts/gradle-build-with-maven-retry.sh --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
           mkdir -p acceptance-artifacts
           cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts/myfin-debug-baseline.apk
           sha256sum acceptance-artifacts/myfin-debug-baseline.apk | tee acceptance-artifacts/myfin-debug-baseline.sha256
@@ -76,7 +76,7 @@ jobs:
           chmod +x android/gradlew
           VITE_MYFIN_LOCAL_FIRST=1 VITE_NIWAY_MIGRATION_ACCEPTANCE=1 VITE_NIWAY_MIGRATION_ACCEPTANCE_SCENARIO=v1 npm run build:android-app
           npx cap sync android
-          ./android/gradlew --no-daemon --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
+          MYFIN_GRADLE_EVIDENCE_DIR=acceptance-artifacts/gradle bash scripts/gradle-build-with-maven-retry.sh --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
           cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts-niway-v1.apk
           VITE_MYFIN_LOCAL_FIRST=1 VITE_NIWAY_MIGRATION_ACCEPTANCE=1 VITE_NIWAY_MIGRATION_ACCEPTANCE_SCENARIO=v2 npm run build:android-app
           npx cap sync android
