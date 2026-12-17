@@ -26,13 +26,13 @@ const centralMirrors = [
 ];
 for (const gradleFile of ["android/build.gradle", "android/settings.gradle"]) {
   let gradle = await readFile(gradleFile, "utf8");
-  gradle = gradle.replace(/^\\s*mavenCentral\\(\\)\\s*;?\\s*$/gm, "");
-  gradle = gradle.replace(/repositories\\s*\\{/g, match => match + "\\n" + centralMirrors.join("\\n"));
+  gradle = gradle.replace(/^\s*mavenCentral\(\)\s*;?\s*$/gm, "");
+  gradle = gradle.replace(/repositories\s*\{/g, match => match + "\n" + centralMirrors.join("\n"));
   // Keep the mirror entries first even if a generated template changes ordering.
-  gradle = gradle.replace(/repositories\\s*\\{([\\s\\S]*?)\\}/g, (block, body) => {
+  gradle = gradle.replace(/repositories\s*\{([\s\S]*?)\}/g, (block, body) => {
     const entries = centralMirrors.filter(entry => body.includes(entry.trim()));
-    const cleaned = body.split("\\n").filter(line => !centralMirrors.some(entry => line.trim() === entry.trim())).join("\\n");
-    return "repositories {" + "\\n" + entries.join("\\n") + "\\n" + cleaned + "\\n}";
+    const cleaned = body.split("\n").filter(line => !centralMirrors.some(entry => line.trim() === entry.trim())).join("\n");
+    return "repositories {" + "\n" + entries.join("\n") + "\n" + cleaned + "\n}";
   });
   await writeFile(gradleFile, gradle);
 }
