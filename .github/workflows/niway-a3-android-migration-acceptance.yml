@@ -155,6 +155,8 @@ jobs:
           import json, pathlib
           p=pathlib.Path('acceptance-artifacts')
           raw=(p/'acceptance-report.txt').read_text(errors='replace') if (p/'acceptance-report.txt').exists() else ''
+          # These markers are emitted by pass() only after the corresponding
+          # device assertion succeeds. Match the script's actual output exactly.
           checks=[
             ('scenario_1_v1_saf_restore','Real V1 personal backup selected through SAF and restored through production service'),
             ('scenario_2_v2_saf_selection','V2 fresh-install gate has no pre-created personal finance database'),
