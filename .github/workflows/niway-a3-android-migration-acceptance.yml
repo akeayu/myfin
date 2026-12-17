@@ -164,7 +164,7 @@ jobs:
             ('scenario_6_myfin_preservation','MYFIN package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores')
           ]
           scenarios=[{'id':key,'status':'PASS' if marker in raw else 'NOT_EXECUTED','evidence_marker':marker} for key,marker in checks]
-          (p/'six-scenario-report.json').write_text(json.dumps({'report_type':'NIWAY_ANDROID_DEVICE_ACCEPTANCE','scenarios':scenarios},indent=2)+'\\n')
+          (p/'six-scenario-report.json').write_text(json.dumps({'report_type':'NIWAY_ANDROID_DEVICE_ACCEPTANCE','scenarios':scenarios},indent=2)+'\n')
           for phase in ('before','after'):
             files={
               'package':p/f'myfin-package-{phase}.txt',
@@ -175,7 +175,7 @@ jobs:
             data={key:(f.read_text(errors='replace').splitlines() if f.is_file() else []) for key,f in files.items()}
             captured=all(data.values())
             payload={'phase':phase,'status':'CAPTURED' if captured else 'NOT_CAPTURED',**data}
-            (p/f'myfin-inventory-{phase}.json').write_text(json.dumps(payload,indent=2)+'\\n')
+            (p/f'myfin-inventory-{phase}.json').write_text(json.dumps(payload,indent=2)+'\n')
           PY
       - name: Validate required device acceptance evidence
         if: always()
@@ -211,13 +211,13 @@ jobs:
             if data.get('status')!='CAPTURED': failures.append(f'{inv.name} status is not CAPTURED')
             for key in ('package','sentinel_sha256','database_sha256','database_names'):
               if not data.get(key): failures.append(f'{inv.name} has empty {key}')
-            if not any(re.search(r'\\b[0-9a-fA-F]{64}\\b',line) for line in data.get('sentinel_sha256',[])):
+            if not any(re.search(r'\b[0-9a-fA-F]{64}\b',line) for line in data.get('sentinel_sha256',[])):
               failures.append(f'{inv.name} lacks a real sentinel SHA-256')
             if not any('com.myfin.app' in line for line in data.get('package',[])):
               failures.append(f'{inv.name} lacks the MYFIN package path')
           if failures:
             print('EVIDENCE_GATE=FAIL')
-            print('\\n'.join('- '+x for x in failures))
+            print('\n'.join('- '+x for x in failures))
             sys.exit(1)
           print('EVIDENCE_GATE=PASS: six scenarios, real logcat, and non-empty before/after inventories')
           PY
