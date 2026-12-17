@@ -5,6 +5,7 @@
   "type": "module",
   "description": "NIWAY — Ethiopian-first, offline-first personal finance application",
   "scripts": {
+    "postinstall": "node scripts/patch-capacitor-sqlite-export.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test",
@@ -23,8 +24,7 @@
     "@capacitor/cli": "^8.6.0",
     "vite": "^6.4.1",
     "@types/pg": "^8.15.5",
-    "@types/nodemailer": "^6.4.17",
-    "tsx": "^4.20.6"
+    "@types/nodemailer": "^6.4.17"
   },
   "engines": {
     "node": ">=22"
@@ -37,7 +37,7 @@
     "nodemailer": "^7.0.10",
     "@node-rs/argon2": "^2.0.2",
     "exceljs": "^4.4.0",
-    "jspdf": "^3.0.4",
+    "jspdf": "^3.0.2",
     "jspdf-autotable": "^5.0.2"
   }
 }

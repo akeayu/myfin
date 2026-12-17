@@ -1,0 +1,26 @@
+import { describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { protectEmbeddedParentheses, patchExportToJsonSource } from "../scripts/patch-capacitor-sqlite-export.mjs";
+describe("NIWAY Android migration acceptance fixture regressions",()=>{
+  it("protects commas across sibling nested CHECK groups and ignores quoted commas",()=>{
+    const schema="CHECK ((status = 'draft' AND note = 'a,b') OR (status = 'posted' AND amount > 0)), next_column TEXT";
+    expect(protectEmbeddedParentheses(schema)).toBe(schema);
+    const nested="CHECK (x IN (1,2)), CHECK (y IN (3,4)), final_col TEXT";
+    expect(protectEmbeddedParentheses(nested)).toBe("CHECK (x IN (1§2)), CHECK (y IN (3§4)), final_col TEXT");
+  });
+  it("patches the upstream parser idempotently and rejects unknown source layouts",()=>{
+    const source="    private String modEmbeddedParentheses(String sqlStmt) throws Exception {\n        return sqlStmt;\n    }\n\n    private List<Integer> getIndices";
+    const patched=patchExportToJsonSource(source);
+    expect(patched).toContain("NIWAY_PATCH_NESTED_PARENTHESES_V1");
+    expect(patchExportToJsonSource(patched)).toBe(patched);
+    expect(()=>patchExportToJsonSource("unsupported source")).toThrow(/refusing an unsafe patch/);
+  });
+  it("passes database name before passphrase to native recovery-envelope bridge",async()=>{
+    const fixtures=await readFile(new URL("../src/security/niway-migration-acceptance-fixtures.ts",import.meta.url),"utf8");
+    expect(fixtures).toContain("adapter.exportRecoveryEnvelope(name,PASS)");
+    expect(fixtures).not.toContain("adapter.exportRecoveryEnvelope(PASS,name)");
+    const native=await readFile(new URL("../native/android/MyfinKeyVaultPlugin.java",import.meta.url),"utf8");
+    expect(native).toContain('"myfin_finance_v2".equals(database)');
+    expect(native).toContain('"myfin_business_0123456789abcdef0123456789abcdef".equals(database)');
+  });
+});

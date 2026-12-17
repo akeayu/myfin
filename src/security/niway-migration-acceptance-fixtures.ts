@@ -40,7 +40,7 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
         await applyAsyncMigrations(db,migrations);
         await db.run("CREATE TABLE IF NOT EXISTS niway_acceptance_fixture (fixture_id TEXT PRIMARY KEY, marker TEXT NOT NULL)");
         await db.run("INSERT OR REPLACE INTO niway_acceptance_fixture(fixture_id,marker) VALUES(?,?)",["fixture-"+name,"synthetic-ci-only"]);
-        const [inv,backup,recovery]=await Promise.all([inventory(db,name),adapter.exportEncryptedDatabase(name),adapter.exportRecoveryEnvelope(PASS,name)]);
+        const [inv,backup,recovery]=await Promise.all([inventory(db,name),adapter.exportEncryptedDatabase(name),adapter.exportRecoveryEnvelope(name,PASS)]);
         exported.set(name,{expData:backup.expData,recovery,inventory:inv});
       }finally{await db.close();}
     }
@@ -49,11 +49,9 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
     const source:MigrationSourcePort={
       listDatabases:async()=>names.map(name=>exported.get(name)!.inventory),
       exportEncryptedDatabase:async database=>({expData:exported.get(database)!.expData}),
-      exportRecoveryEnvelope:async(_database)=>personal.recovery,
+      exportRecoveryEnvelope:async(database)=>exported.get(database)!.recovery,
       exportOwnerMetadata:async()=>({ownerId:"niway-ci-owner-v1",locale:"am",calendarSystem:"ETHIOPIAN"})
     };
-    // Keep each database's actual recovery envelope; V2 source must return the matching database envelope.
-    source.exportRecoveryEnvelope=async(database)=>exported.get(database)!.recovery;
     const v2=await new NiwayMigrationService(source).exportBundle(PASS);
     for(const [fileName,content] of [["niway-acceptance-v1.json",v1],["niway-acceptance-v2.json",v2]] as const){
       const result=await writeNiwayAcceptanceFixtureToDownloads({fileName,content});
