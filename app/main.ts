@@ -1163,9 +1163,11 @@ function wireEvents() {
       $("niwayMigrationStatus").textContent="Authenticating the bundle and restoring encrypted databases…";
       const migrationService=new NiwayMigrationService(undefined,niwayMigrationBridge);
       const selectedHeader=JSON.parse(selected.serialized) as {magic?:string};
-      const result=selectedHeader.magic==="MYFIN-ENCRYPTED-BACKUP"
+      const isV1=selectedHeader.magic==="MYFIN-ENCRYPTED-BACKUP";
+      const result=isV1
         ? await migrationService.importLegacyV1Backup(selected.serialized,passphrase)
         : await migrationService.importBundle(selected.serialized,passphrase);
+      if(import.meta.env.VITE_NIWAY_MIGRATION_ACCEPTANCE==="1")await myfinSmokeMarker.emit({message:isV1?"NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS":"NIWAY_MIGRATION_V2_IMPORT_ACCEPTANCE:PASS"});
       $("niwayMigrationStatus").textContent="Verified and staged "+result.restoredDatabases.length+" database(s). V1 files contain only the personal database; use a V2 bundle for all business workspaces.";
       $<HTMLInputElement>("niwayMigrationPassphrase").value="";$("niwayMigrationPanel").hidden=true;
       if(await localOwnerVault.hasOwner()){
@@ -1906,6 +1908,7 @@ async function startAuthentication() {
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS"});
         await verifyNiwayMigrationJournalNativeBridge();
         await myfinSmokeMarker.emit({message:"NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS"});
+        await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
         await prepareNiwayMigrationAcceptanceFixtures(FINANCE_MIGRATIONS);
       }else if(prior.status==="SKIPPED"){
         await showLocalOwnerGate(false);
