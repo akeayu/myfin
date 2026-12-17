@@ -29,7 +29,8 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     const native=await readFile(new URL("../native/android/MyfinKeyVaultPlugin.java",import.meta.url),"utf8");
     expect(native).toContain('"niway_acceptance_personal_source".equals(database)');
     expect(native).toContain('"niway_acceptance_business_source".equals(database)');
-    expect((native.match(/\.equals\(database\)/g) ?? [])).toHaveLength(2);
+    const nativeCode=native.replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,"");
+    expect((nativeCode.match(/\.equals\(database\)/g) ?? [])).toHaveLength(2);
     expect(native).not.toContain('"myfin_finance_v2"');
     expect(native).not.toContain('"myfin_business_0123456789abcdef0123456789abcdef"');
   });
