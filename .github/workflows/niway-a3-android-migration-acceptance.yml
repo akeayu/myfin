@@ -134,6 +134,7 @@ jobs:
           set -u
           mkdir -p acceptance-artifacts
           if [[ -s acceptance-artifacts/logcat-full.txt ]]; then cp acceptance-artifacts/logcat-full.txt acceptance-artifacts/emulator-logcat.log; fi
+          find "$HOME/.android" -type f \( -name '*.log' -o -name '*emulator*' \) -print 2>/dev/null | while read -r f; do cp "$f" "acceptance-artifacts/$(basename "$f")" 2>/dev/null || true; done
           python3 - <<'PY'
 import json, pathlib
 p=pathlib.Path('acceptance-artifacts')
@@ -143,7 +144,8 @@ scenarios=[{'id':k,'status':'PASS' if marker in raw else 'NOT_EXECUTED'} for k,m
 (p/'six-scenario-report.json').write_text(json.dumps({'report_type':'NIWAY_ANDROID_DEVICE_ACCEPTANCE','scenarios':scenarios},indent=2)+'\\n')
 for phase in ('before','after'):
  def read(stem):
-  f=p/f'{stem}-{phase}.txt'
+  suffix='.sha256' if stem=='myfin-sentinel' else '.txt'
+  f=p/f'{stem}-{phase}{suffix}'
   return f.read_text(errors='replace').splitlines() if f.exists() else []
  data={'phase':phase,'package':read('myfin-package'),'sentinel_sha256':read('myfin-sentinel'),'database_sha256':read('myfin-databases'),'database_names':read('myfin-database-names')}
  (p/f'myfin-inventory-{phase}.json').write_text(json.dumps(data,indent=2)+'\\n')
