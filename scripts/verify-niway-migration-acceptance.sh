@@ -79,7 +79,7 @@ except Exception: sys.exit(1)
 for n in root.iter("node"):
  t=(n.attrib.get("text","")+" "+n.attrib.get("content-desc","")).lower()
  if needle in t:
-  m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",n.attrib.get("bounds",""))
+  m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",n.attrib.get("bounds",""))
   if m:
    x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
 sys.exit(1)' "$needle" 2>/dev/null || true)"
@@ -99,11 +99,11 @@ def visit(node, ancestors):
   chain=ancestors+[node]
   for item in reversed(chain):
    if item.attrib.get("resource-id","")=="com.android.documentsui:id/item_root":
-    m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",item.attrib.get("bounds",""))
+    m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",item.attrib.get("bounds",""))
     if m:
      x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); return True
   b=node.attrib.get("bounds","")
-  m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",b)
+  m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",b)
   if m:
    x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); return True
  for child in node:
