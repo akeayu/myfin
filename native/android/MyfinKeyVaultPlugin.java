@@ -404,8 +404,16 @@ public class MyfinKeyVaultPlugin extends Plugin {
     }
 
     private byte[] activeKey(String database) throws Exception {
-        requireOwnerUnlocked();
-        if (database != null && database.startsWith("myfin_business_")) requireBusinessPassword(database);
+        boolean acceptanceFixtureMode =
+            (getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+            prefs().getBoolean("niway_acceptance_fixture_mode", false);
+        if (acceptanceFixtureMode) {
+            if (!isAcceptanceFixtureDatabase(database))
+                throw new SecurityException("Acceptance fixture mode is restricted to the two synthetic NIWAY test databases.");
+        } else {
+            requireOwnerUnlocked();
+            if (database != null && database.startsWith("myfin_business_")) requireBusinessPassword(database);
+        }
         String activePref = activePreference(database);
         trace("ACTIVE_KEY_PREF_READ_BEGIN");
         String stored = prefs().getString(activePref, null);
@@ -474,7 +482,24 @@ public class MyfinKeyVaultPlugin extends Plugin {
         } catch (Exception error) { call.reject("Unable to discard the staged NIWAY migration key.", error); }
     }
 
-@PluginMethod
+/** Enables a tightly scoped synthetic-database fixture path in debuggable NIWAY builds only. */
+    @PluginMethod
+    public void enableAcceptanceFixtureMode(PluginCall call) {
+        try {
+            if ((getContext().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0)
+                throw new SecurityException("Acceptance fixture mode is debug-build only.");
+            if (!prefs().edit().putBoolean("niway_acceptance_fixture_mode", true).commit())
+                throw new IllegalStateException("Unable to enable isolated acceptance fixture mode.");
+            call.resolve();
+        } catch (Exception error) { call.reject("Unable to enable debug acceptance fixture mode.", error); }
+    }
+
+    private boolean isAcceptanceFixtureDatabase(String database) {
+        return "myfin_finance_v2".equals(database) ||
+            "myfin_business_0123456789abcdef0123456789abcdef".equals(database);
+    }
+
+    @PluginMethod
     public void getOrCreateDatabaseKey(PluginCall call) {
         trace("GET_OR_CREATE_CALL_BEGIN");
         try {
