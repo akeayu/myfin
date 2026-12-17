@@ -18,11 +18,22 @@ for (const filename of pluginFiles) {
   await writeFile(javaDirectory + "/" + filename, rewritten);
 }
 
-// Keep Android/Gradle dependency resolution resilient to a transient Maven Central
-// endpoint issue while retaining Google Maven for Android-specific artifacts.
-for (const gradleFile of ["android/build.gradle","android/settings.gradle"]) {
+// Prefer Google's read-through Maven Central mirror, then repo1, before the
+// canonical endpoint. A Maven Central 429 must not be the first repository hit.
+const centralMirrors = [
+  "        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }",
+  "        maven { url 'https://repo1.maven.org/maven2' }"
+];
+for (const gradleFile of ["android/build.gradle", "android/settings.gradle"]) {
   let gradle = await readFile(gradleFile, "utf8");
-  gradle = gradle.replace(/repositories\s*\{/g, match => match + "\n        maven { url 'https://repo1.maven.org/maven2' }\n        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }");
+  gradle = gradle.replace(/^\\s*mavenCentral\\(\\)\\s*;?\\s*$/gm, "");
+  gradle = gradle.replace(/repositories\\s*\\{/g, match => match + "\\n" + centralMirrors.join("\\n"));
+  // Keep the mirror entries first even if a generated template changes ordering.
+  gradle = gradle.replace(/repositories\\s*\\{([\\s\\S]*?)\\}/g, (block, body) => {
+    const entries = centralMirrors.filter(entry => body.includes(entry.trim()));
+    const cleaned = body.split("\\n").filter(line => !centralMirrors.some(entry => line.trim() === entry.trim())).join("\\n");
+    return "repositories {" + "\\n" + entries.join("\\n") + "\\n" + cleaned + "\\n}";
+  });
   await writeFile(gradleFile, gradle);
 }
 
