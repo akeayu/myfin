@@ -15,11 +15,17 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     expect(patchExportToJsonSource(patched)).toBe(patched);
     expect(()=>patchExportToJsonSource("unsupported source")).toThrow(/refusing an unsafe patch/);
   });
-  it("passes database name before passphrase and deletes fixture DBs before closing connections",async()=>{
+  it("exports from disposable fixture names, maps metadata to target names, and deletes before close",async()=>{
     const fixtures=await readFile(new URL("../src/security/niway-migration-acceptance-fixtures.ts",import.meta.url),"utf8");
-    expect(fixtures).toContain("adapter.exportRecoveryEnvelope(name,PASS)");
-    expect(fixtures).not.toContain("adapter.exportRecoveryEnvelope(PASS,name)");
-    expect(fixtures.indexOf("deleteDatabase({database:name})")).toBeLessThan(fixtures.indexOf("finally{await db.close();}"));
+    expect(fixtures).toContain("adapter.exportRecoveryEnvelope(sourceDatabase,PASS)");
+    expect(fixtures).not.toContain("adapter.exportRecoveryEnvelope(PASS,sourceDatabase)");
+    expect(fixtures).toContain("CapacitorSqliteDatabase.open({database:sourceDatabase");
+    expect(fixtures).toContain("inventory(db,targetDatabase)");
+    expect(fixtures).toContain("exported.set(targetDatabase");
+    expect(fixtures.indexOf("deleteDatabase({database:sourceDatabase})")).toBeLessThan(fixtures.indexOf("finally{await db.close();}"));
+    const plan=await readFile(new URL("../src/security/niway-acceptance-fixture-plan.ts",import.meta.url),"utf8");
+    expect(plan).toContain('sourceDatabase: "niway_acceptance_personal_source"');
+    expect(plan).toContain('sourceDatabase: "niway_acceptance_business_source"');
     const native=await readFile(new URL("../native/android/MyfinKeyVaultPlugin.java",import.meta.url),"utf8");
     expect(native).toContain('"myfin_finance_v2".equals(database)');
     expect(native).toContain('"myfin_business_0123456789abcdef0123456789abcdef".equals(database)');
