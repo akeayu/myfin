@@ -47,6 +47,11 @@ const nativeVault = registerPlugin<NativeKeyVault>("MyfinKeyVault");
 interface NativeSmokeMarker { emit(options: { message: string }): Promise<void> }
 const nativeSmokeMarker = registerPlugin<NativeSmokeMarker>("MyfinSmokeMarker");
 
+/** Reuse the single native marker proxy across app and security services. */
+export async function emitNativeSmokeMarker(message: string): Promise<void> {
+  await nativeSmokeMarker.emit({ message });
+}
+
 function requireAndroid(): void {
   if (!/android/i.test(globalThis.navigator?.userAgent ?? "")) {
     throw new Error("MYFIN database key lifecycle requires the native Android Keystore provider.");
