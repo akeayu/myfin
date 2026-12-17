@@ -11,8 +11,10 @@ scenario_log(){ adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' > "$ARTIFACT
 capture_myfin_inventory(){
   adb shell pm path com.myfin.app | tee "$ARTIFACTS/myfin-package-$1.txt"
   adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-$1.sha256"
-  adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort; fi' | tee "$ARTIFACTS/myfin-databases-$1.txt"
-  adb shell run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi' | tee "$ARTIFACTS/myfin-database-names-$1.txt"
+  # Keep the remote shell program quoted as one adb-shell argument. Without
+  # this outer quoting, Android's /system/bin/sh sees "then" as a top-level token.
+  adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort; fi'" | tee "$ARTIFACTS/myfin-databases-$1.txt"
+  adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'" | tee "$ARTIFACTS/myfin-database-names-$1.txt"
 }
 trap 'status=$?; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
 
