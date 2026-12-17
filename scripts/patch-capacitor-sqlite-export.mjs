@@ -55,23 +55,24 @@ export function patchExportToJsonSource(source){
 const importMarker = "NIWAY_RESTORE_NESTED_PARENTHESES_V1";
 
 function importJavaMethod(){
-  return String.raw\`    private String restoreEmbeddedCommas(String value) {
-        // \${importMarker}: restore sentinels outside quoted SQL literals only.
-        StringBuilder result = new StringBuilder(value.length());
-        char quote = 0;
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i); char next = i + 1 < value.length() ? value.charAt(i + 1) : 0;
-            if (quote != 0) {
-                result.append(ch); char closing = quote == '[' ? ']' : quote;
-                if (ch == closing) { if (next == closing) { result.append(next); i++; } else quote = 0; }
-                continue;
-            }
-            if (ch == 39 || ch == 34 || ch == '[') { quote = ch; result.append(ch); continue; }
-            result.append(ch == '§' ? ',' : ch);
-        }
-        return result.toString();
-    }
-\`;
+  return [
+    "    private String restoreEmbeddedCommas(String value) {",
+    "        // "+importMarker+": restore sentinels outside quoted SQL literals only.",
+    "        StringBuilder result = new StringBuilder(value.length());",
+    "        char quote = 0;",
+    "        for (int i = 0; i < value.length(); i++) {",
+    "            char ch = value.charAt(i); char next = i + 1 < value.length() ? value.charAt(i + 1) : 0;",
+    "            if (quote != 0) {",
+    "                result.append(ch); char closing = quote == '[' ? ']' : quote;",
+    "                if (ch == closing) { if (next == closing) { result.append(next); i++; } else quote = 0; }",
+    "                continue;",
+    "            }",
+    "            if (ch == 39 || ch == 34 || ch == '[') { quote = ch; result.append(ch); continue; }",
+    "            result.append(ch == '§' ? ',' : ch);",
+    "        }",
+    "        return result.toString();",
+    "    }"
+  ].join("\n")+"\n";
 }
 
 export function patchImportFromJsonSource(source){
