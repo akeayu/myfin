@@ -78,7 +78,7 @@ jobs:
           ram-size: 2048M
           heap-size: 256M
           disable-animations: true
-          disable-linux-hw-accel: false
+          disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-niway-migration-acceptance.sh
       - name: Upload emulator-accepted NIWAY candidate APK
