@@ -52,7 +52,7 @@ export function patchExportToJsonSource(source){
 }
 
 
-const importMarker = "NIWAY_RESTORE_NESTED_PARENTHESES_V1";
+const importMarker = "NIWAY_RESTORE_NESTED_PARENTHESES_V2";
 
 function importJavaMethod(){
   return [
@@ -77,12 +77,26 @@ function importJavaMethod(){
 
 export function patchImportFromJsonSource(source){
   if(source.includes(importMarker))return source;
-  const anchor = "    private ArrayList<String> createTableSchema(ArrayList<JsonColumn> mSchema, String tableName) {";
-  if(!source.includes(anchor))throw new Error("Unsupported @capacitor-community/sqlite ImportFromJson.java; refusing an unsafe patch.");
-  const target = ".append(mSchema.get(j).getValue())";
-  const count = source.split(target).length - 1;
-  if(count !== 6)throw new Error("Unsupported ImportFromJson schema builder; expected six schema-value append sites, found "+count+".");
-  return source.replace(anchor, importJavaMethod()+anchor).replaceAll(target, ".append(restoreEmbeddedCommas(mSchema.get(j).getValue()))");
+  const anchor = "        return statements;\\n    }\\n\\n    /**\\n     * Create table schema from Json object";
+  const count = source.split(anchor).length - 1;
+  if(count !== 1)throw new Error("Unsupported ImportFromJson createSchemaStatement boundary; expected one exact return boundary, found "+count+".");
+  const restore = [
+    "        // "+importMarker+": restore schema separators at the final SQL statement boundary.",
+    "        for (int i = 0; i < statements.size(); i++) {",
+    "            String original = statements.get(i);",
+    "            String restored = restoreEmbeddedCommas(original);",
+    "            if (!original.equals(restored)) {",
+    "                statements.set(i, restored);",
+    "                Log.i(TAG, \"NIWAY_SQLITE_SCHEMA_SENTINEL_RESTORE:PASS\");",
+    "            }",
+    "        }",
+    "        return statements;",
+    "    }",
+    "",
+    "    /**",
+    "     * Create table schema from Json object"
+  ].join("\\n");
+  return source.replace(anchor, restore);
 }
 
 async function main(){
