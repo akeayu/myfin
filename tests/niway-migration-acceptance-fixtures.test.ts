@@ -29,7 +29,7 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
     const native=await readFile(new URL("../native/android/MyfinKeyVaultPlugin.java",import.meta.url),"utf8");
     expect(native).toContain('"niway_acceptance_personal_source".equals(database)');
     expect(native).toContain('"niway_acceptance_business_source".equals(database)');
-    const fixtureAllowlist=native.match(/static boolean isAcceptanceFixtureDatabase\\(String database\\) \\{([\\s\\S]*?)\\n    \\}/);
+    const fixtureAllowlist=native.match(/static boolean isAcceptanceFixtureDatabase\(String database\) \{([\s\S]*?)\n    \}/);
     expect(fixtureAllowlist).not.toBeNull();
     const fixtureAllowlistCode=fixtureAllowlist?.[0] ?? "";
     expect(fixtureAllowlistCode).toContain('"niway_acceptance_personal_source".equals(database)');
