@@ -6,7 +6,7 @@ import { AndroidLocalOwnerVault } from "../src/security/android-owner-vault.js";
 import { niwayMigrationBridge, verifyNiwayMigrationJournalNativeBridge } from "../src/security/niway-migration-android.js";
 import { NiwayMigrationService } from "../src/security/niway-migration.js";
 import { AndroidSecureSessionVault } from "../src/security/android-session-vault.js";
-import { resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
+import { canInitializeLocalFinanceDatabase, resolveMyfinStartupMode } from "../src/platform/startup-mode.js";
 import type { HttpMyfinApiClient } from "../src/platform/http-client.js";
 import type { PublicProfile } from "../src/platform/backend-contracts.js";
 import { FinanceService, type FinanceAccount, type FinanceEntity, type FinanceAccountType, type FinanceTransaction, type FinanceAccountBalance, type FinancialSummary } from "../src/finance/finance-service.js";
@@ -859,7 +859,20 @@ async function boot() {
   const bootStarted=performance.now();
   let startupStage = "OWNER_SESSION_CHECK";
   try {
-    if (localFirstBuild && !(await localOwnerVault.isUnlocked())) throw new Error("Unlock MYFIN before opening the encrypted finance database.");
+    if (localFirstBuild) {
+      const journal = await niwayMigrationBridge.getJournal();
+      const ownerUnlocked = Boolean(localOwnerId) && await localOwnerVault.isUnlocked();
+      const missingPromotedDatabases = journal?.status === "PROMOTED"
+        ? (await niwayMigrationBridge.missingPromotedDatabases()).length > 0
+        : false;
+      if (!canInitializeLocalFinanceDatabase({
+        ownerUnlocked,
+        migrationStatus: journal?.status ?? null,
+        promotedDatabasesMissing: missingPromotedDatabases
+      })) {
+        throw new Error("Choose migration import or explicitly start a fresh NIWAY workspace, then unlock its owner vault before opening finance storage.");
+      }
+    }
     startupStage = "ANDROID_PLATFORM_CHECK";
     if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") throw new Error("የMYFIN የተመሰጠረ ማከማቻ በAndroid Keystore ላይ ብቻ ይከፈታል።");
     startupStage = "SQLCIPHER_DATABASE_OPEN_AND_KEY_VERIFY";

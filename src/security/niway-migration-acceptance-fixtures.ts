@@ -8,6 +8,8 @@ const PASS = "NIWAY-CI-Migration-Passphrase-2026";
 const PERSONAL = "myfin_finance_v2";
 const BUSINESS = "myfin_business_0123456789abcdef0123456789abcdef";
 
+import { niwayAcceptanceFixtureDatabasePlan } from "./niway-acceptance-fixture-plan.js";
+
 function b64(bytes:Uint8Array):string { let raw=""; for(const byte of bytes) raw+=String.fromCharCode(byte); return btoa(raw); }
 async function createV1Fixture(recovery:RecoveryEnvelopeV1,expData:string):Promise<string>{
   const payload={magic:"MYFIN-ENCRYPTED-BACKUP",version:1,database:PERSONAL,createdAt:"2026-12-17T00:00:00.000Z",recovery,sqliteExport:{expData}};
@@ -31,21 +33,21 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
   const keys=new AndroidKeystoreSecretProvider();
   await keys.enableAcceptanceFixtureMode();
   const adapter=new AndroidNiwayMigrationAdapter(keys);
-  const names=[PERSONAL,BUSINESS];
+  const fixturePlan=niwayAcceptanceFixtureDatabasePlan();
+  const names=fixturePlan.map(item=>item.targetDatabase);
   const exported=new Map<string,{expData:string;recovery:RecoveryEnvelopeV1;inventory:MigrationDatabaseSource}>();
   try{
-    for(const name of names){
-      const db=await CapacitorSqliteDatabase.open({database:name,encrypted:true,encryptionSecretProvider:keys,version:1});
+    for(const {targetDatabase,sourceDatabase} of fixturePlan){
+      const db=await CapacitorSqliteDatabase.open({database:sourceDatabase,encrypted:true,encryptionSecretProvider:keys,version:1});
       try{
         await applyAsyncMigrations(db,migrations);
         await db.run("CREATE TABLE IF NOT EXISTS niway_acceptance_fixture (fixture_id TEXT PRIMARY KEY, marker TEXT NOT NULL)");
-        await db.run("INSERT OR REPLACE INTO niway_acceptance_fixture(fixture_id,marker) VALUES(?,?)",["fixture-"+name,"synthetic-ci-only"]);
-        const [inv,backup,recovery]=await Promise.all([inventory(db,name),adapter.exportEncryptedDatabase(name),adapter.exportRecoveryEnvelope(name,PASS)]);
-        exported.set(name,{expData:backup.expData,recovery,inventory:inv});
-        // SQLite 8.1.1 deleteDatabase requires a registered native connection.
-        // Delete while this connection is still registered; db.close() then
-        // releases the JS/native connection registry entry in the normal path.
-        await (CapacitorSQLite as unknown as {deleteDatabase(options:{database:string}):Promise<void>}).deleteDatabase({database:name});
+        await db.run("INSERT OR REPLACE INTO niway_acceptance_fixture(fixture_id,marker) VALUES(?,?)",["fixture-"+targetDatabase,"synthetic-ci-only"]);
+        const [inv,backup,recovery]=await Promise.all([inventory(db,targetDatabase),adapter.exportEncryptedDatabase(sourceDatabase),adapter.exportRecoveryEnvelope(sourceDatabase,PASS)]);
+        exported.set(targetDatabase,{expData:backup.expData,recovery,inventory:inv});
+        // The source is a disposable CI-only name, never a NIWAY target name.
+        // Delete while the native connection is registered, then close it.
+        await (CapacitorSQLite as unknown as {deleteDatabase(options:{database:string}):Promise<void>}).deleteDatabase({database:sourceDatabase});
       }finally{await db.close();}
     }
     const personal=exported.get(PERSONAL)!;
