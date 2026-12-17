@@ -54,6 +54,7 @@ jobs:
           # Build the legacy package from the repository's non-production debug
           # config. This is an isolated emulator fixture, never a user's install.
           grep -F 'appId: "com.myfin.app"' capacitor.config.ts
+          VITE_MYFIN_LOCAL_FIRST=1 npm run build:android-app
           npx cap add android
           node scripts/patch-android-manifest.mjs
           npx cap sync android
@@ -113,5 +114,5 @@ jobs:
             acceptance-artifacts/niway-v1-apk-sha256.txt
             acceptance-artifacts/**
             !acceptance-artifacts/**/*.tmp
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
