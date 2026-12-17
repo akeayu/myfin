@@ -77,7 +77,7 @@ function importJavaMethod(){
 
 export function patchImportFromJsonSource(source){
   if(source.includes(importMarker))return source;
-  const anchor = "        return statements;\n    }\n\n    /**\n     * Create table schema from Json object";
+  const anchor = "        return statements;\n    }\n\n    /**\n     * Create table schema";
   const count = source.split(anchor).length - 1;
   if(count !== 1)throw new Error("Unsupported ImportFromJson createSchemaStatement boundary; expected one exact return boundary, found "+count+".");
   const restore = [
