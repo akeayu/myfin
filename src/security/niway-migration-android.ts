@@ -18,6 +18,7 @@ interface NativeMigrationBridge {
   promoteMigration(options: { bundleId: string; ownerMetadata: Readonly<Record<string, unknown>> }): Promise<{ promoted: boolean }>;
   rollbackMigration(options: { bundleId: string }): Promise<void>;
   markMigrationSkipped(): Promise<void>;
+  writeAcceptanceFixtureToDownloads(options: { fileName: string; content: string }): Promise<{ saved: boolean; bytes: number }>;
 }
 export interface MigrationJournal {
   readonly journalVersion: number;
@@ -28,6 +29,11 @@ export interface MigrationJournal {
   readonly ownerMetadata?: Readonly<Record<string, unknown>>;
 }
 const bridge = registerPlugin<NativeMigrationBridge>("NiwayMigration");
+
+/** Writes fixed CI fixtures through the one shared native migration bridge proxy. */
+export async function writeNiwayAcceptanceFixtureToDownloads(options: { fileName: string; content: string }): Promise<{ saved: boolean; bytes: number }> {
+  return bridge.writeAcceptanceFixtureToDownloads(options);
+}
 type NativeSqlite = {
   exportToJson(options: { database: string; jsonexportmode: "full"; encrypted: true }): Promise<{ export: Record<string, unknown> }>;
   importFromJson(options: { jsonstring: string }): Promise<{ changes?: { changes?: number } }>;
