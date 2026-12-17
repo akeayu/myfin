@@ -1,14 +1,12 @@
 import { CapacitorSQLite } from "@capacitor-community/sqlite";
-import { registerPlugin } from "@capacitor/core";
 import { AndroidKeystoreSecretProvider, type RecoveryEnvelopeV1 } from "./android-keystore.js";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../storage/capacitor.js";
-import { AndroidNiwayMigrationAdapter } from "./niway-migration-android.js";
+import { AndroidNiwayMigrationAdapter, writeNiwayAcceptanceFixtureToDownloads } from "./niway-migration-android.js";
 import { NiwayMigrationService, type MigrationDatabaseSource, type MigrationSourcePort } from "./niway-migration.js";
 
 const PASS = "NIWAY-CI-Migration-Passphrase-2026";
 const PERSONAL = "myfin_finance_v2";
 const BUSINESS = "myfin_business_0123456789abcdef0123456789abcdef";
-const bridge = registerPlugin<{ writeAcceptanceFixtureToDownloads(options:{fileName:string;content:string}):Promise<{saved:boolean;bytes:number}> }>("NiwayMigration");
 
 function b64(bytes:Uint8Array):string { let raw=""; for(const byte of bytes) raw+=String.fromCharCode(byte); return btoa(raw); }
 async function createV1Fixture(recovery:RecoveryEnvelopeV1,expData:string):Promise<string>{
@@ -58,7 +56,7 @@ export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonl
     source.exportRecoveryEnvelope=async(database)=>exported.get(database)!.recovery;
     const v2=await new NiwayMigrationService(source).exportBundle(PASS);
     for(const [fileName,content] of [["niway-acceptance-v1.json",v1],["niway-acceptance-v2.json",v2]] as const){
-      const result=await bridge.writeAcceptanceFixtureToDownloads({fileName,content});
+      const result=await writeNiwayAcceptanceFixtureToDownloads({fileName,content});
       if(!result.saved||result.bytes!==new TextEncoder().encode(content).length)throw new Error("Android did not persist the complete "+fileName+" fixture.");
     }
     await (CapacitorSQLite as unknown as {clearEncryptionSecret():Promise<void>}).clearEncryptionSecret().catch(()=>undefined);
