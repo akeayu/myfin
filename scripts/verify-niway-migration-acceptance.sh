@@ -55,6 +55,19 @@ capture_myfin_inventory before
 sha256sum "$BASELINE" | tee "$ARTIFACTS/myfin-debug-baseline-apk.sha256"
 pass "Synthetic MYFIN debug baseline package, sentinel, and SQLite inventories captured"
 
+# Keep the synthetic MYFIN package and its data installed for the final
+# byte-for-byte comparison, but stop its WebView/render process before NIWAY
+# starts. Running both WebViews concurrently on the constrained emulator caused
+# system-wide input-dispatch ANRs before DocumentsUI could enumerate Downloads.
+adb shell am force-stop com.myfin.app
+sleep 2
+adb shell pm path com.myfin.app | grep -q 'package:'
+if adb shell pidof com.myfin.app 2>/dev/null | grep -q '[0-9]'; then
+  fail "Synthetic MYFIN process remained active after force-stop"
+  exit 1
+fi
+pass "Synthetic MYFIN package/data retained; background process stopped to protect emulator responsiveness"
+
 wait_marker(){
   local marker="$1" label="$2" timeout="${3:-180}"
   for attempt in $(seq 1 "$timeout"); do
