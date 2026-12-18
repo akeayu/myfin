@@ -85,7 +85,7 @@ def self_test():
     with tempfile.TemporaryDirectory() as td:
         p=pathlib.Path(td)
         (p/"acceptance-report.txt").write_text("PASS: all six scenarios passed\n")
-        (p/"logcat-full.txt").write_text("\n".join(m for _,ms in SCENARIOS for m in ms)+"\nVERIFY_DATABASE_KEY_INTEGRITY_COMPLETE\n")
+        (p/"logcat-full.txt").write_text("\n".join(m for _,ms in SCENARIOS for m in ms)+"\nVERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE\n")
         (p/"owner-unlock-acceptance.log").write_text("NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS\n")
         (p/"v2-fresh-install-database-check.txt").write_text("PERSONAL_DATABASE_ABSENT=PASS\n")
         (p/"v2-restored-database-inventory.txt").write_text("personalSQLite.db\nbusinessSQLite.db\n")
