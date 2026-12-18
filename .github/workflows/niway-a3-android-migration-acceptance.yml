@@ -1,9 +1,3 @@
-      - name: Validate required device acceptance evidence
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/generate-niway-acceptance-report.py --validate --artifacts acceptance-artifacts
 name: NIWAY A3 Android migration acceptance
 on:
   push:
@@ -26,7 +20,7 @@ jobs:
         id: target
         shell: bash
         env:
-          INPUT_SHA: ${{ inputs.target_sha }}
+          INPUT_SHA: ${{ inputs.target_sha || 'd55f7bdaff94211c9b63880f7a59c9cfa6afa25e' }}
           EVENT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -155,6 +149,12 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/generate-niway-acceptance-report.py --artifacts acceptance-artifacts
+      - name: Validate required device acceptance evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate-niway-acceptance-report.py --validate --artifacts acceptance-artifacts
       - name: Upload Android acceptance evidence, including failed runs
         if: always()
         uses: actions/upload-artifact@v4
