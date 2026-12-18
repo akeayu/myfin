@@ -185,9 +185,11 @@ select_fixture(){
   return 1
 }
 assert_no_niway_finance_db(){
+  local phase="${1:-}"
   # Quote the complete remote command so adb's remote shell passes the full
   # predicate to sh -c instead of treating only `test` as its script.
   if adb shell "run-as com.niway.app sh -c 'test ! -e databases/myfin_finance_v2SQLite.db && test ! -e databases/myfin_finance_v2'"; then
+    if [[ "$phase" == "v2" ]]; then printf 'PERSONAL_DATABASE_ABSENT=PASS\\n' | tee "$ARTIFACTS/v2-fresh-install-database-check.txt"; fi
     echo "PASS: NIWAY personal finance database is absent before the import decision"
     return 0
   fi

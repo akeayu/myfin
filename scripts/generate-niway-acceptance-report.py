@@ -31,7 +31,7 @@ def build(p):
     for scenario, markers in SCENARIOS:
         missing=[m for m in markers if m not in log]
         if scenario == "scenario_1_v1_saf_restore":
-            if "VERIFY_DATABASE_KEY_INTEGRITY_COMPLETE" not in log:
+            if "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" not in log:
                 missing.append("SQLCipher integrity verification completion")
             if "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" not in owner_log:
                 missing.append("native owner-unlock acceptance evidence")
@@ -52,8 +52,6 @@ def build(p):
     after=valid_inventory(p,"after")
     unchanged=False
     if before and after:
-        unchanged=all(read(p/f"{prefix}-{phase}{suffix}") for phase in ("before","after")
-                      for prefix,suffix in [("myfin-package"," .txt"),("myfin-sentinel"," .sha256"),("myfin-databases"," .txt"),("myfin-database-names"," .txt")])
         pairs=[("myfin-package-before.txt","myfin-package-after.txt"),
                ("myfin-sentinel-before.sha256","myfin-sentinel-after.sha256"),
                ("myfin-databases-before.txt","myfin-databases-after.txt"),
