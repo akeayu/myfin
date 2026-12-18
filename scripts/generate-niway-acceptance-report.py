@@ -25,6 +25,7 @@ def valid_inventory(p, phase):
             and any(re.search(r"\b[0-9a-fA-F]{64}\b", line) for line in read(hashes).splitlines()))
 
 def build(p):
+    p.mkdir(parents=True, exist_ok=True)
     log = read(p / "logcat-full.txt")
     owner_log = read(p / "owner-unlock-acceptance.log")
     results=[]
@@ -56,7 +57,7 @@ def build(p):
                ("protected-app-sentinel-before.sha256","protected-app-sentinel-after.sha256"),
                ("protected-app-databases-before.txt","protected-app-databases-after.txt"),
                ("protected-app-database-names-before.txt","protected-app-database-names-after.txt")]
-        unchanged=unchanged and all(read(p/a)==read(p/b) for a,b in pairs)
+        unchanged=all(read(p/a)==read(p/b) for a,b in pairs)
     results.append({"id":"scenario_6_protected_app_preservation","status":"PASS" if before and after and unchanged else "NOT_PROVEN",
                     "evidence":{"before_inventory_valid":before,"after_inventory_valid":after,"inventories_identical":unchanged}})
     payload={"report_type":"NIWAY_ANDROID_DEVICE_ACCEPTANCE","scenario_count":6,"scenarios":results,
