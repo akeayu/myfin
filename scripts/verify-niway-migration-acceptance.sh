@@ -16,7 +16,7 @@ capture_myfin_inventory(){
   adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort; fi'" | tee "$ARTIFACTS/myfin-databases-$1.txt"
   adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'" | tee "$ARTIFACTS/myfin-database-names-$1.txt"
 }
-trap 'status=$?; if [[ -s "$ARTIFACTS/myfin-package-before.txt" ]]; then capture_myfin_inventory after || true; fi; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
+trap 'status=$?; if [[ -s "$ARTIFACTS/myfin-package-before.txt" ]]; then capture_myfin_inventory after || true; fi; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -F 'NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS' > "$ARTIFACTS/owner-unlock-acceptance.log" || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
 
 V1_APK="$ARTIFACTS/niway-v1-acceptance.apk"
 V2_APK="$ARTIFACTS/niway-migration-candidate.apk"
@@ -223,7 +223,7 @@ adb logcat -c
 adb shell monkey -p com.niway.app 1 >/dev/null
 wait_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS" "scenario-v2-first-run"
 wait_marker "NIWAY_MIGRATION_FIXTURES_READY:PASS" "scenario-v2-fixture-generation" 240
-assert_no_niway_finance_db
+assert_no_niway_finance_db v2
 pass "V2 fresh-install gate has no pre-created personal finance database"
 select_fixture "niway-acceptance-v2.json"
 wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v2-first"

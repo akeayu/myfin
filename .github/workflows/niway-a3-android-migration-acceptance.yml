@@ -1,3 +1,9 @@
+      - name: Validate required device acceptance evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate-niway-acceptance-report.py --validate --artifacts acceptance-artifacts
 name: NIWAY A3 Android migration acceptance
 on:
   push:
@@ -48,6 +54,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npm run check
+          python3 scripts/generate-niway-acceptance-report.py --self-test
       - name: Build deterministic MYFIN debug preservation baseline
         run: |
           set -euo pipefail
@@ -142,87 +149,12 @@ jobs:
           disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
           script: bash scripts/verify-niway-migration-acceptance.sh
-      - name: Assemble structured emulator evidence and inventories
-        if: always()
-        shell: bash
-        run: |
-          set -u
-          mkdir -p acceptance-artifacts
-          if [[ -s acceptance-artifacts/logcat-full.txt ]]; then
-            cp acceptance-artifacts/logcat-full.txt acceptance-artifacts/emulator-logcat.log
-          fi
-          python3 - <<'PY'
-          import json, pathlib
-          p=pathlib.Path('acceptance-artifacts')
-          raw=(p/'acceptance-report.txt').read_text(errors='replace') if (p/'acceptance-report.txt').exists() else ''
-          # These markers are emitted by pass() only after the corresponding
-          # device assertion succeeds. Match the script's actual output exactly.
-          checks=[
-            ('scenario_1_v1_saf_restore','Real V1 personal backup selected through SAF and restored through production service'),
-            ('scenario_2_v2_saf_selection','V2 fresh-install gate has no pre-created personal finance database'),
-            ('scenario_3_v2_multidatabase_restore','V2 personal and business databases restored, individually verified, and promoted after resume'),
-            ('scenario_4_interrupted_import','V2 import stopped after a real encrypted database restore, integrity check, and durable journal checkpoint'),
-            ('scenario_5_restart_resume','Process restart recovered the persisted IMPORTING journal with one verified database'),
-            ('scenario_6_myfin_preservation','MYFIN package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores')
-          ]
-          scenarios=[{'id':key,'status':'PASS' if marker in raw else 'NOT_EXECUTED','evidence_marker':marker} for key,marker in checks]
-          (p/'six-scenario-report.json').write_text(json.dumps({'report_type':'NIWAY_ANDROID_DEVICE_ACCEPTANCE','scenarios':scenarios},indent=2)+'\n')
-          for phase in ('before','after'):
-            files={
-              'package':p/f'myfin-package-{phase}.txt',
-              'sentinel_sha256':p/f'myfin-sentinel-{phase}.sha256',
-              'database_sha256':p/f'myfin-databases-{phase}.txt',
-              'database_names':p/f'myfin-database-names-{phase}.txt'
-            }
-            data={key:(f.read_text(errors='replace').splitlines() if f.is_file() else []) for key,f in files.items()}
-            captured=all(data.values())
-            payload={'phase':phase,'status':'CAPTURED' if captured else 'NOT_CAPTURED',**data}
-            (p/f'myfin-inventory-{phase}.json').write_text(json.dumps(payload,indent=2)+'\n')
-          PY
-      - name: Validate required device acceptance evidence
+      - name: Generate evidence-derived scenario report and inventories
         if: always()
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json, pathlib, re, sys
-          p=pathlib.Path('acceptance-artifacts')
-          failures=[]
-          report=p/'six-scenario-report.json'
-          if not report.is_file() or report.stat().st_size == 0:
-            failures.append('six-scenario-report.json missing or empty')
-          else:
-            data=json.loads(report.read_text())
-            scenarios=data.get('scenarios',[])
-            if len(scenarios)!=6: failures.append(f'expected 6 scenarios, got {len(scenarios)}')
-            for item in scenarios:
-              if item.get('status')!='PASS': failures.append(f"{item.get('id')}: {item.get('status')}")
-          log=p/'logcat-full.txt'
-          if not log.is_file() or log.stat().st_size==0:
-            failures.append('real logcat-full.txt missing or empty')
-          else:
-            content=log.read_text(errors='replace')
-            if 'NOT_CAPTURED' in content or 'placeholder' in content.lower(): failures.append('logcat contains a placeholder marker')
-            if 'NIWAY_MIGRATION' not in content: failures.append('logcat lacks NIWAY migration runtime evidence')
-          for phase in ('before','after'):
-            inv=p/f'myfin-inventory-{phase}.json'
-            if not inv.is_file() or inv.stat().st_size==0:
-              failures.append(f'{inv.name} missing or empty')
-              continue
-            data=json.loads(inv.read_text())
-            if data.get('status')!='CAPTURED': failures.append(f'{inv.name} status is not CAPTURED')
-            for key in ('package','sentinel_sha256','database_sha256','database_names'):
-              if not data.get(key): failures.append(f'{inv.name} has empty {key}')
-            if not any(re.search(r'\b[0-9a-fA-F]{64}\b',line) for line in data.get('sentinel_sha256',[])):
-              failures.append(f'{inv.name} lacks a real sentinel SHA-256')
-            if not any('com.myfin.app' in line for line in data.get('package',[])):
-              failures.append(f'{inv.name} lacks the MYFIN package path')
-          if failures:
-            print('EVIDENCE_GATE=FAIL')
-            print('\n'.join('- '+x for x in failures))
-            sys.exit(1)
-          print('EVIDENCE_GATE=PASS: six scenarios, real logcat, and non-empty before/after inventories')
-          PY
+          python3 scripts/generate-niway-acceptance-report.py --artifacts acceptance-artifacts
       - name: Upload Android acceptance evidence, including failed runs
         if: always()
         uses: actions/upload-artifact@v4

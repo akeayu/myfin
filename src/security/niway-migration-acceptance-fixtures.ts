@@ -1,5 +1,6 @@
 import { CapacitorSQLite } from "@capacitor-community/sqlite";
 import { AndroidKeystoreSecretProvider, type RecoveryEnvelopeV1 } from "./android-keystore.js";
+import { AndroidLocalOwnerVault } from "./android-owner-vault.js";
 import { CapacitorSqliteDatabase, applyAsyncMigrations, type AsyncSqlMigration } from "../storage/capacitor.js";
 import { AndroidNiwayMigrationAdapter, writeNiwayAcceptanceFixtureToDownloads } from "./niway-migration-android.js";
 import { NiwayMigrationService, type MigrationDatabaseSource, type MigrationSourcePort } from "./niway-migration.js";
@@ -30,6 +31,16 @@ async function inventory(db:CapacitorSqliteDatabase,database:string):Promise<Mig
 /** Builds authentic encrypted SQLite export fixtures on the Android device using its real Keystore. */
 export async function prepareNiwayMigrationAcceptanceFixtures(migrations:readonly AsyncSqlMigration[]):Promise<void>{
   if(!/android/i.test(navigator.userAgent))throw new Error("Android acceptance fixture generation requires native Android.");
+  const ownerVault=new AndroidLocalOwnerVault();
+  if(await ownerVault.hasOwner())throw new Error("Acceptance emulator already contains an owner; refusing to reuse unknown credentials.");
+  const ownerSession=await ownerVault.enroll({
+    displayName:"NIWAY CI Owner",
+    locale:"am",
+    unlockCredential:"NIWAY-CI-Owner-Unlock-2026"
+  });
+  if(!ownerSession.owner?.ownerId || !(await ownerVault.isUnlocked()))
+    throw new Error("Synthetic CI owner enrollment did not establish an unlocked native owner session.");
+  await ownerVault.recordAcceptanceMarker("NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS");
   const keys=new AndroidKeystoreSecretProvider();
   await keys.enableAcceptanceFixtureMode();
   const adapter=new AndroidNiwayMigrationAdapter(keys);

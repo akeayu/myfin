@@ -22,6 +22,10 @@ describe("NIWAY Android migration acceptance fixture regressions",()=>{
   });
   it("exports from disposable fixture names, maps metadata to target names, and deletes before close",async()=>{
     const fixtures=await readFile(new URL("../src/security/niway-migration-acceptance-fixtures.ts",import.meta.url),"utf8");
+    expect(fixtures).toContain("const ownerVault=new AndroidLocalOwnerVault()");
+    expect(fixtures).toContain("await ownerVault.enroll({");
+    expect(fixtures).toContain("await ownerVault.isUnlocked()");
+    expect(fixtures.indexOf("await ownerVault.isUnlocked()")).toBeLessThan(fixtures.indexOf("adapter.exportRecoveryEnvelope(sourceDatabase,PASS)"));
     expect(fixtures).toContain("adapter.exportRecoveryEnvelope(sourceDatabase,PASS)");
     expect(fixtures).not.toContain("adapter.exportRecoveryEnvelope(PASS,sourceDatabase)");
     expect(fixtures).toContain("CapacitorSqliteDatabase.open({database:sourceDatabase");
