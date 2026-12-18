@@ -31,7 +31,7 @@ def build(p):
     for scenario, markers in SCENARIOS:
         missing=[m for m in markers if m not in log]
         if scenario == "scenario_1_v1_saf_restore":
-            if "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" not in log:
+            if "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" not in read(p / "sqlcipher-v1.log"):
                 missing.append("SQLCipher integrity verification completion")
             if "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" not in owner_log:
                 missing.append("native owner-unlock acceptance evidence")
@@ -69,7 +69,7 @@ def validate(p):
     failures=[]
     log=read(p/"logcat-full.txt")
     if not log or "NIWAY_MIGRATION" not in log: failures.append("missing real device migration logcat")
-    if "VERIFY_DATABASE_KEY_ERROR" in log: failures.append("SQLCipher verification recorded an error")
+    if "VERIFY_DATABASE_KEY_ERROR" in log or "VERIFY_DATABASE_KEY_ERROR" in read(p / "sqlcipher-v1.log"): failures.append("SQLCipher verification recorded an error")
     if not (p/"owner-unlock-acceptance.log").is_file() or "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" not in read(p/"owner-unlock-acceptance.log"):
         failures.append("owner unlock was not proven before SQLCipher verification")
     for x in payload["scenarios"]:

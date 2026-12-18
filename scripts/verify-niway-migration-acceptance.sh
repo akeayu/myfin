@@ -204,11 +204,15 @@ adb shell monkey -p com.niway.app 1 >/dev/null
 wait_marker "NIWAY_MIGRATION_GATE_ACCEPTANCE:PASS" "scenario-no-premature-db"
 wait_marker "NIWAY_MIGRATION_JOURNAL_ACCEPTANCE:PASS" "scenario-native-journal"
 wait_marker "NIWAY_MIGRATION_FIXTURES_READY:PASS" "scenario-fixture-generation" 240
+adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -F "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" > "$ARTIFACTS/owner-unlock-acceptance.log"
+grep -Fq "NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS" "$ARTIFACTS/owner-unlock-acceptance.log"
 assert_no_niway_finance_db
 pass "No premature empty personal finance database exists before the user's import decision"
 select_fixture "niway-acceptance-v1.json"
 wait_marker "NIWAY_MIGRATION_SAF_SELECTION_ACCEPTANCE:PASS" "scenario-saf-v1"
 wait_marker "NIWAY_MIGRATION_V1_IMPORT_ACCEPTANCE:PASS" "scenario-v1-restore" 240
+adb logcat -d -s MYFIN_KEYVAULT_TRACE:I '*:S' > "$ARTIFACTS/sqlcipher-v1.log"
+grep -Fq "VERIFY_DATABASE_KEY_CIPHER_INTEGRITY_COMPLETE" "$ARTIFACTS/sqlcipher-v1.log"
 pass "Real V1 personal backup selected through SAF and restored through production service"
 adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v1-restored-database-inventory.txt"
 adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v1-restored-database-checksums.txt"
