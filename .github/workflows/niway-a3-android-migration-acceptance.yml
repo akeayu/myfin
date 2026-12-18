@@ -55,7 +55,7 @@ jobs:
           npm install --no-audit --no-fund
           npm run check
           python3 scripts/generate-niway-acceptance-report.py --self-test
-      - name: Build deterministic MYFIN debug preservation baseline
+      - name: Build deterministic protected-app preservation baseline
         run: |
           set -euo pipefail
           # Build the legacy package from the repository's non-production debug
@@ -68,8 +68,8 @@ jobs:
           chmod +x android/gradlew
           MYFIN_GRADLE_EVIDENCE_DIR=acceptance-artifacts/gradle-myfin-baseline bash scripts/gradle-build-with-maven-retry.sh --stacktrace -p android app:assembleDebug -PmyfinLocalFirst=true
           mkdir -p acceptance-artifacts
-          cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts/myfin-debug-baseline.apk
-          sha256sum acceptance-artifacts/myfin-debug-baseline.apk | tee acceptance-artifacts/myfin-debug-baseline.sha256
+          cp android/app/build/outputs/apk/debug/app-debug.apk acceptance-artifacts/protected-app-debug-baseline.apk
+          sha256sum acceptance-artifacts/protected-app-debug-baseline.apk | tee acceptance-artifacts/protected-app-debug-baseline.sha256
           rm -rf android
       - name: Generate separate NIWAY Android application identity
         run: |

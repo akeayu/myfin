@@ -14,10 +14,10 @@ def read(path):
     return path.read_text(errors="replace") if path.is_file() else ""
 
 def valid_inventory(p, phase):
-    names = p / f"myfin-database-names-{phase}.txt"
-    hashes = p / f"myfin-databases-{phase}.txt"
-    sentinel = p / f"myfin-sentinel-{phase}.sha256"
-    package = p / f"myfin-package-{phase}.txt"
+    names = p / f"protected-app-database-names-{phase}.txt"
+    hashes = p / f"protected-app-databases-{phase}.txt"
+    sentinel = p / f"protected-app-sentinel-{phase}.sha256"
+    package = p / f"protected-app-package-{phase}.txt"
     return (all(x.is_file() and x.stat().st_size for x in (names, hashes, sentinel, package))
             and re.search(r"\b[0-9a-fA-F]{64}\b", read(sentinel)) is not None
             and "com.myfin.app" in read(package)
@@ -52,10 +52,10 @@ def build(p):
     after=valid_inventory(p,"after")
     unchanged=False
     if before and after:
-        pairs=[("myfin-package-before.txt","myfin-package-after.txt"),
-               ("myfin-sentinel-before.sha256","myfin-sentinel-after.sha256"),
-               ("myfin-databases-before.txt","myfin-databases-after.txt"),
-               ("myfin-database-names-before.txt","myfin-database-names-after.txt")]
+        pairs=[("protected-app-package-before.txt","protected-app-package-after.txt"),
+               ("protected-app-sentinel-before.sha256","protected-app-sentinel-after.sha256"),
+               ("protected-app-databases-before.txt","protected-app-databases-after.txt"),
+               ("protected-app-database-names-before.txt","protected-app-database-names-after.txt")]
         unchanged=unchanged and all(read(p/a)==read(p/b) for a,b in pairs)
     results.append({"id":"scenario_6_protected_app_preservation","status":"PASS" if before and after and unchanged else "NOT_PROVEN",
                     "evidence":{"before_inventory_valid":before,"after_inventory_valid":after,"inventories_identical":unchanged}})
@@ -91,10 +91,10 @@ def self_test():
         (p/"v2-restored-database-inventory.txt").write_text("personalSQLite.db\nbusinessSQLite.db\n")
         (p/"v2-restored-database-checksums.txt").write_text("a"*64+"  personalSQLite.db\n"+"b"*64+"  businessSQLite.db\n")
         for phase in ("before","after"):
-            (p/f"myfin-package-{phase}.txt").write_text("package:/data/app/com.myfin.app/base.apk\n")
-            (p/f"myfin-sentinel-{phase}.sha256").write_text("c"*64+"  sentinel.json\n")
-            (p/f"myfin-databases-{phase}.txt").write_text("d"*64+"  fixture.sqlite\n")
-            (p/f"myfin-database-names-{phase}.txt").write_text("fixture.sqlite\n")
+            (p/f"protected-app-package-{phase}.txt").write_text("package:/data/app/com.myfin.app/base.apk\n")
+            (p/f"protected-app-sentinel-{phase}.sha256").write_text("c"*64+"  sentinel.json\n")
+            (p/f"protected-app-databases-{phase}.txt").write_text("d"*64+"  fixture.sqlite\n")
+            (p/f"protected-app-database-names-{phase}.txt").write_text("fixture.sqlite\n")
         payload=build(p)
         assert all(x["status"]=="PASS" for x in payload["scenarios"]), payload
         # A fabricated prose report must never make absent runtime markers pass.

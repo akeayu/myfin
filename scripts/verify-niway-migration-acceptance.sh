@@ -8,29 +8,29 @@ exec > >(tee -a "$ARTIFACTS/emulator-acceptance.log") 2>&1
 pass(){ echo "PASS: $*" | tee -a "$REPORT"; }
 fail(){ echo "FAIL: $*" | tee -a "$REPORT"; }
 scenario_log(){ adb logcat -d -s NIWAY_MIGRATION_ACCEPTANCE:I '*:S' > "$ARTIFACTS/$1.log" 2>&1 || true; }
-capture_myfin_inventory(){
-  adb shell pm path com.myfin.app | tee "$ARTIFACTS/myfin-package-$1.txt"
-  adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/myfin-sentinel-$1.sha256"
+capture_protected_app_inventory(){
+  adb shell pm path com.myfin.app | tee "$ARTIFACTS/protected-app-package-$1.txt"
+  adb shell run-as com.myfin.app sha256sum files/niway-acceptance/baseline.json | tee "$ARTIFACTS/protected-app-sentinel-$1.sha256"
   # Keep the remote shell program quoted as one adb-shell argument. Without
   # this outer quoting, Android's /system/bin/sh sees "then" as a top-level token.
-  adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort; fi'" | tee "$ARTIFACTS/myfin-databases-$1.txt"
-  adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'" | tee "$ARTIFACTS/myfin-database-names-$1.txt"
+  adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then for f in databases/*; do [ -f \"\$f\" ] && sha256sum \"\$f\"; done | sort; fi'" | tee "$ARTIFACTS/protected-app-databases-$1.txt"
+  adb shell "run-as com.myfin.app sh -c 'if [ -d databases ]; then ls -1 databases | sort; fi'" | tee "$ARTIFACTS/protected-app-database-names-$1.txt"
 }
-trap 'status=$?; if [[ -s "$ARTIFACTS/myfin-package-before.txt" ]]; then capture_myfin_inventory after || true; fi; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -F 'NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS' > "$ARTIFACTS/owner-unlock-acceptance.log" || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
+trap 'status=$?; if [[ -s "$ARTIFACTS/protected-app-package-before.txt" ]]; then capture_protected_app_inventory after || true; fi; echo "workflow_exit_code=$status" >> "$REPORT"; adb logcat -d > "$ARTIFACTS/logcat-full.txt" 2>/dev/null || true; adb logcat -d -s MYFIN_OWNER_ACCEPTANCE:I '*:S' | grep -F 'NIWAY_OWNER_UNLOCK_ACCEPTANCE_PASS' > "$ARTIFACTS/owner-unlock-acceptance.log" || true; adb shell pm list packages | grep -E "package:(com\\.myfin\\.app|com\\.niway\\.app)" > "$ARTIFACTS/installed-packages-final.txt" || true; exit "$status"' EXIT
 
 V1_APK="$ARTIFACTS/niway-v1-acceptance.apk"
 V2_APK="$ARTIFACTS/niway-migration-candidate.apk"
-BASELINE="$ARTIFACTS/myfin-debug-baseline.apk"
+BASELINE="$ARTIFACTS/protected-app-debug-baseline.apk"
 test -s "$V1_APK" && test -s "$V2_APK" && test -s "$BASELINE"
 AAPT="$(find "${ANDROID_SDK_ROOT:-${ANDROID_HOME}}/build-tools" -type f -name aapt -perm -111 | sort -V | tail -n 1)"
 test -x "$AAPT"
 "$AAPT" dump badging "$BASELINE" | grep -F "package: name='com.myfin.app'"
 "$AAPT" dump badging "$V1_APK" | grep -F "package: name='com.niway.app'"
 "$AAPT" dump badging "$V2_APK" | grep -F "package: name='com.niway.app'"
-pass "APK identity check: isolated MYFIN baseline and NIWAY acceptance candidates have distinct package IDs"
+pass "APK identity check: isolated protected application baseline and NIWAY acceptance candidates have distinct package IDs"
 
-# Install a synthetic CI-only MYFIN debug build. Never uninstall, clear, or import
-# production MYFIN data; all commands are scoped to this disposable GitHub emulator.
+# Install a synthetic CI-only protected application debug build. Never uninstall, clear, or import
+# production protected application data; all commands are scoped to this disposable GitHub emulator.
 adb install "$BASELINE"
 adb shell monkey -p com.myfin.app 1 >/dev/null
 sleep 3
@@ -39,7 +39,7 @@ SENTINEL='{"fixtureId":"niway-myfin-debug-preservation-v1","ownerId":"niway-ci-o
 printf '%s' "$SENTINEL" | adb exec-in run-as com.myfin.app sh -c 'cat > files/niway-acceptance/baseline.json'
 python3 - <<'PY'
 import sqlite3
-path = "acceptance-artifacts/myfin-baseline-fixture.sqlite"
+path = "acceptance-artifacts/protected-app-baseline-fixture.sqlite"
 db = sqlite3.connect(path)
 db.execute("PRAGMA journal_mode=DELETE")
 db.execute("CREATE TABLE acceptance_accounts (id TEXT PRIMARY KEY, currency TEXT NOT NULL, balance_minor INTEGER NOT NULL)")
@@ -50,10 +50,10 @@ db.commit()
 db.execute("VACUUM")
 db.close()
 PY
-adb exec-in run-as com.myfin.app sh -c 'cat > databases/niway_acceptance_fixture.sqlite' < "$ARTIFACTS/myfin-baseline-fixture.sqlite"
-capture_myfin_inventory before
-sha256sum "$BASELINE" | tee "$ARTIFACTS/myfin-debug-baseline-apk.sha256"
-pass "Synthetic MYFIN debug baseline package, sentinel, and SQLite inventories captured"
+adb exec-in run-as com.myfin.app sh -c 'cat > databases/niway_acceptance_fixture.sqlite' < "$ARTIFACTS/protected-app-baseline-fixture.sqlite"
+capture_protected_app_inventory before
+sha256sum "$BASELINE" | tee "$ARTIFACTS/protected-app-debug-baseline-apk.sha256"
+pass "Synthetic protected application debug baseline package, sentinel, and SQLite inventories captured"
 
 # Keep the synthetic MYFIN package and its data installed for the final
 # byte-for-byte comparison, but stop its WebView/render process before NIWAY
@@ -63,10 +63,10 @@ adb shell am force-stop com.myfin.app
 sleep 2
 adb shell pm path com.myfin.app | grep -q 'package:'
 if adb shell pidof com.myfin.app 2>/dev/null | grep -q '[0-9]'; then
-  fail "Synthetic MYFIN process remained active after force-stop"
+  fail "Synthetic protected application process remained active after force-stop"
   exit 1
 fi
-pass "Synthetic MYFIN package/data retained; background process stopped to protect emulator responsiveness"
+pass "Synthetic protected application package/data retained; background process stopped to protect emulator responsiveness"
 
 wait_marker(){
   local marker="$1" label="$2" timeout="${3:-180}"
@@ -240,17 +240,17 @@ pass "V2 personal and business databases restored, individually verified, and pr
 adb shell run-as com.niway.app sh -c 'test -d databases && ls -la databases' | tee "$ARTIFACTS/v2-restored-database-inventory.txt"
 adb shell run-as com.niway.app sh -c 'test -d databases && for f in databases/*; do [ -f "$f" ] && sha256sum "$f"; done | sort' | tee "$ARTIFACTS/v2-restored-database-checksums.txt"
 
-# Scenario 6: prove the separate MYFIN debug installation and deterministic
+# Scenario 6: prove the separate protected application debug installation and deterministic
 # database/data baseline remain byte-for-byte unchanged after both restore paths.
-capture_myfin_inventory after
-diff -u "$ARTIFACTS/myfin-package-before.txt" "$ARTIFACTS/myfin-package-after.txt"
-diff -u "$ARTIFACTS/myfin-sentinel-before.sha256" "$ARTIFACTS/myfin-sentinel-after.sha256"
-diff -u "$ARTIFACTS/myfin-databases-before.txt" "$ARTIFACTS/myfin-databases-after.txt"
-diff -u "$ARTIFACTS/myfin-database-names-before.txt" "$ARTIFACTS/myfin-database-names-after.txt"
+capture_protected_app_inventory after
+diff -u "$ARTIFACTS/protected-app-package-before.txt" "$ARTIFACTS/protected-app-package-after.txt"
+diff -u "$ARTIFACTS/protected-app-sentinel-before.sha256" "$ARTIFACTS/protected-app-sentinel-after.sha256"
+diff -u "$ARTIFACTS/protected-app-databases-before.txt" "$ARTIFACTS/protected-app-databases-after.txt"
+diff -u "$ARTIFACTS/protected-app-database-names-before.txt" "$ARTIFACTS/protected-app-database-names-after.txt"
 adb shell pm list packages | grep -E 'package:(com\\.myfin\\.app|com\\.niway\\.app)' | tee "$ARTIFACTS/installed-packages-after.txt"
-pass "MYFIN package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores"
+pass "protected application package path, sentinel bytes, and SQLite database inventory unchanged after V1 and V2 restores"
 
-pass "ACCEPTANCE COMPLETE: SAF selection; durable multi-database journal; interrupted restore/restart/resume; no premature empty DB; V1 restore; V2 multi-DB restore; MYFIN preservation"
+pass "ACCEPTANCE COMPLETE: SAF selection; durable multi-database journal; interrupted restore/restart/resume; no premature empty DB; V1 restore; V2 multi-DB restore; protected application preservation"
 echo "candidate_apk_sha256=$(cut -d' ' -f1 niway-migration-apk-sha256.txt)" | tee -a "$REPORT"
 echo "v1_apk_sha256=$(cut -d' ' -f1 "$ARTIFACTS/niway-v1-apk-sha256.txt")" | tee -a "$REPORT"
 echo "all_six_scenarios=PASS" | tee -a "$REPORT"
